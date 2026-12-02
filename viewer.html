@@ -49,7 +49,7 @@ canvas{width:100%;display:block;background:#0a0a0c;border:1px solid var(--line);
 #kknav a.on{color:#fff;background:linear-gradient(180deg,rgba(255,255,255,.2),rgba(255,255,255,.07));box-shadow:inset 0 1px 0 rgba(255,255,255,.22)}
 body{padding-bottom:96px!important}
 </style></head><body>
-<header class="bar"><span class="logo"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l8 4.5v9L12 21l-8-4.5v-9z"/><path d="M12 12l8-4.5M12 12v9M12 12L4 7.5"/></svg></span><div><h1>عارض الالتقاط <span style="font-size:11px;font-weight:700;color:#7ee787;border:1px solid #2ea04355;border-radius:8px;padding:2px 7px;vertical-align:middle">v3</span></h1><p>المرحلة ب · كله جوه المتصفح ومفيش حاجة بتترفع · v3 (٢ ديسمبر): بناء مجسّم + حفظ GLB/OBJ/PLY/STL</p></div></header>
+<header class="bar"><span class="logo"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l8 4.5v9L12 21l-8-4.5v-9z"/><path d="M12 12l8-4.5M12 12v9M12 12L4 7.5"/></svg></span><div><h1>عارض الالتقاط <span style="font-size:11px;font-weight:700;color:#7ee787;border:1px solid #2ea04355;border-radius:8px;padding:2px 7px;vertical-align:middle">v4</span></h1><p>المرحلة ب · كله جوه المتصفح ومفيش حاجة بتترفع · v4 (٢ ديسمبر): بناء مجسّم سريع WebGL + حفظ GLB/OBJ/PLY/STL</p></div></header>
 <label class="btn drop card" style="display:flex"><svg class="ic" width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 16V4M7 9l5-5 5 5"/><path d="M5 15v4h14v-4"/></svg><span>اختار ملف الالتقاط (zip)</span><small>اللي نزل من صفحة الالتقاط</small><input id="file" type="file" accept=".zip,application/zip,application/octet-stream" hidden></label>
 <div id="msg" class="box" hidden></div>
 <div id="app" hidden>
@@ -125,7 +125,7 @@ async function drawFrame(){
   const lw=Math.max(2,W/220);
   if(cube.c&&cube.show)drawCube(cx,f,cube.c,cube.s,lw);
   if(pickA){const pr=pickA.f===i?{u:pickA.u,v:pickA.v}:null;if(pr){cx.strokeStyle='#ff0';cx.lineWidth=lw;cx.beginPath();cx.arc(pr.u,pr.v,W/28,0,7);cx.moveTo(pr.u-W/16,pr.v);cx.lineTo(pr.u+W/16,pr.v);cx.moveTo(pr.u,pr.v-W/16);cx.lineTo(pr.u,pr.v+W/16);cx.stroke()}}
-  $('fl').textContent=(i+1)+' / '+poses.length;$('sl').value=i;draw3();
+  $('fl').textContent=(i+1)+' / '+poses.length;$('sl').value=i;glDirty=glOverlayDirty=true;draw3();
 }
 function drawCube(c2,f,C,S,lw){
   const h=S/2,V=[];for(const x of[-1,1])for(const y of[-1,1])for(const z of[-1,1])V.push([C[0]+x*h,C[1]+y*h,C[2]+z*h]);
@@ -161,19 +161,20 @@ $('size').oninput=e=>{cube.s=e.target.value/100;seat();$('sizev').textContent=e.
 $('sl').oninput=e=>{cur=+e.target.value;drawFrame()};
 $('play').onclick=()=>{playing=!playing;$('play').classList.toggle('p',playing);clearInterval(timer);if(playing){const dt=Math.max(60,(poses[poses.length-1].time_ms-poses[0].time_ms)/(poses.length-1));timer=setInterval(async()=>{cur=(cur+1)%poses.length;await drawFrame()},dt)}};
 // ---------- 3D orbit view
-const c3=$('cv3'),x3=c3.getContext('2d');let yaw=0.6,pitch=0.45,dist=3,center=[0,0,0],floorY=0,sharpThr=0;
+const c3=$('cv3');let gl=null;try{gl=c3.getContext('webgl2',{antialias:true,alpha:false})||c3.getContext('webgl',{antialias:true,alpha:false})}catch(e){gl=null}
+const x3=gl?null:c3.getContext('2d');let yaw=0.6,pitch=0.45,dist=3,center=[0,0,0],floorY=0,sharpThr=0,glDirty=true,glOverlayDirty=true;
 
 const baseY=()=>cube.floor!=null?cube.floor:cube.by;
 function seat(){if(cube.c&&cube.base&&baseY()!=null)cube.c[1]=baseY()+cube.s/2}
 function fit(){const pts=poses.map(p=>[p.camera_to_world[12],p.camera_to_world[13],p.camera_to_world[14]]);if(cube.c)pts.push(cube.c);
   if(room&&room.tris.length)for(let i=0;i<room.tris.length;i+=23)pts.push(room.tris[i].p[0]);
   const mn=[0,1,2].map(a=>Math.min(...pts.map(p=>p[a]))),mx=[0,1,2].map(a=>Math.max(...pts.map(p=>p[a])));center=mn.map((v,i)=>(v+mx[i])/2);
-  const pm=[0,1,2].map(a=>Math.min(...poses.map(p=>p.camera_to_world[12+a])));floorY=pm[1]-1.3;dist=Math.max(3,Math.hypot(...sub(mx,mn))*1.7+1.5)}
+  const pm=[0,1,2].map(a=>Math.min(...poses.map(p=>p.camera_to_world[12+a])));floorY=pm[1]-1.3;dist=Math.max(3,Math.hypot(...sub(mx,mn))*1.7+1.5);glDirty=glOverlayDirty=true}
 function proj3(p){let d=sub(p,center);const cy=Math.cos(yaw),sy=Math.sin(yaw),cp=Math.cos(pitch),sp=Math.sin(pitch);
   let x=d[0]*cy-d[2]*sy,z=d[0]*sy+d[2]*cy,y=d[1];let y2=y*cp-z*sp,z2=y*sp+z*cp;z2+=dist;if(z2<0.1)return null;
   const f=c3.width*0.9;return {x:c3.width/2+f*x/z2,y:c3.height/2-f*y2/z2,z:z2}}
 function line3(a,b,col,w){const p=proj3(a),q=proj3(b);if(!p||!q)return;x3.strokeStyle=col;x3.lineWidth=w;x3.beginPath();x3.moveTo(p.x,p.y);x3.lineTo(q.x,q.y);x3.stroke()}
-function draw3(){
+function draw3_2d(){
   if(!poses.length)return;c3.width=900;c3.height=520;c3.style.aspectRatio='900/520';x3.fillStyle='#1e1e22';x3.fillRect(0,0,900,520);
   const g=1.2;for(let i=-4;i<=4;i++){line3([center[0]+i*.5,floorY,center[2]-2],[center[0]+i*.5,floorY,center[2]+2],'#444',1);line3([center[0]-2,floorY,center[2]+i*.5],[center[0]+2,floorY,center[2]+i*.5],'#444',1)}
   const pos=poses.map(p=>[p.camera_to_world[12],p.camera_to_world[13],p.camera_to_world[14]]);
@@ -197,6 +198,74 @@ function drawMesh3(){ // painter's algorithm, sorted per redraw; Lambert headlig
     x3.beginPath();x3.moveTo(P[0].x,P[0].y);x3.lineTo(P[1].x,P[1].y);x3.lineTo(P[2].x,P[2].y);x3.closePath();
     x3.fillStyle=`rgb(${r},${g},${b})`;x3.fill();
     x3.strokeStyle=`rgb(${r},${g},${b})`;x3.lineWidth=0.6;x3.stroke()}}
+// ---------- WebGL renderer: indexed buffers, one draw call for mesh, on-demand
+let glpM=null,glpL=null,glMesh=null,glMeshDirty=true,glOv=null;
+function glProg(vs,fs){const c=(t,src)=>{const h=gl.createShader(t);gl.shaderSource(h,src);gl.compileShader(h);return h};
+  const p=gl.createProgram();gl.attachShader(p,c(gl.VERTEX_SHADER,vs));gl.attachShader(p,c(gl.FRAGMENT_SHADER,fs));gl.linkProgram(p);return p}
+if(gl){
+  glpM=glProg('attribute vec3 aP;attribute vec3 aN;attribute vec3 aC;uniform mat4 uP;uniform mat4 uV;varying vec3 vC;void main(){vec4 vp=uV*vec4(aP,1.);vec3 nv=normalize(mat3(uV[0].xyz,uV[1].xyz,uV[2].xyz)*aN);float l=0.62+0.38*abs(nv.z);vC=aC*l;gl_Position=uP*vp;}',
+    'precision mediump float;varying vec3 vC;void main(){gl_FragColor=vec4(vC,1.);}');
+  glpL=glProg('attribute vec3 aP;attribute vec3 aC;uniform mat4 uP;uniform mat4 uV;varying vec3 vC;void main(){vC=aC;gl_Position=uP*uV*vec4(aP,1.);gl_PointSize=7.;}',
+    'precision mediump float;varying vec3 vC;void main(){gl_FragColor=vec4(vC,1.);}');
+}
+function glViewM(){const cy=Math.cos(yaw),sy=Math.sin(yaw),cp=Math.cos(pitch),sp=Math.sin(pitch),c0=center[0],c1=center[1],c2=center[2];
+  const tx=-(cy*c0-sy*c2),ty=-(-sp*sy*c0+cp*c1-sp*cy*c2),tz=dist-(cp*sy*c0+sp*c1+cp*cy*c2);
+  return new Float32Array([cy,-sp*sy,cp*sy,0,0,cp,sp,0,-sy,-sp*cy,cp*cy,0,tx,ty,tz,1])}
+function glProjM(w,h){const fpx=w*0.9,r=(w/2)/fpx,t=(h/2)/fpx,n=0.05,fr=200;
+  return new Float32Array([1/r,0,0,0,0,1/t,0,0,0,0,(fr+n)/(fr-n),1,0,0,-2*fr*n/(fr-n),0])}
+function glBuildMesh(){if(glMesh){gl.deleteBuffer(glMesh.p);gl.deleteBuffer(glMesh.nr);gl.deleteBuffer(glMesh.c);gl.deleteBuffer(glMesh.i)}
+  const {vs,vc,idx}=meshData(),nv=vs.length,pos=new Float32Array(nv*3),col=new Float32Array(nv*3),nrm=new Float32Array(nv*3);
+  for(let i=0;i<nv;i++){const o=i*3;pos[o]=vs[i][0];pos[o+1]=vs[i][1];pos[o+2]=vs[i][2];col[o]=vc[i][0]/255;col[o+1]=vc[i][1]/255;col[o+2]=vc[i][2]/255}
+  const ix=new Uint32Array(idx.length*3);
+  for(let t=0;t<idx.length;t++){const[a,b,c]=idx[t];ix[t*3]=a;ix[t*3+1]=b;ix[t*3+2]=c;
+    const e1=[vs[b][0]-vs[a][0],vs[b][1]-vs[a][1],vs[b][2]-vs[a][2]],e2=[vs[c][0]-vs[a][0],vs[c][1]-vs[a][1],vs[c][2]-vs[a][2]];
+    const n=[e1[1]*e2[2]-e1[2]*e2[1],e1[2]*e2[0]-e1[0]*e2[2],e1[0]*e2[1]-e1[1]*e2[0]];
+    for(const v of[a,b,c]){const o=v*3;nrm[o]+=n[0];nrm[o+1]+=n[1];nrm[o+2]+=n[2]}}
+  for(let i=0;i<nv;i++){const o=i*3,l=Math.hypot(nrm[o],nrm[o+1],nrm[o+2])||1;nrm[o]/=l;nrm[o+1]/=l;nrm[o+2]/=l}
+  const mk=(a,T)=>{const b=gl.createBuffer();gl.bindBuffer(T,b);gl.bufferData(T,a,gl.STATIC_DRAW);return b};
+  glMesh={p:mk(pos,gl.ARRAY_BUFFER),nr:mk(nrm,gl.ARRAY_BUFFER),c:mk(col,gl.ARRAY_BUFFER),i:mk(ix,gl.ELEMENT_ARRAY_BUFFER),cnt:ix.length}}
+function glBuildOverlay(){if(glOv){gl.deleteBuffer(glOv.b)}
+  const seg=[],dot=[];
+  const L=(a,b,c)=>{seg.push(...a,...c,...b,...c)};
+  for(let i=-4;i<=4;i++){L([center[0]+i*.5,floorY,center[2]-2],[center[0]+i*.5,floorY,center[2]+2],[.27,.27,.27]);L([center[0]-2,floorY,center[2]+i*.5],[center[0]+2,floorY,center[2]+i*.5],[.27,.27,.27])}
+  const pos=poses.map(p=>[p.camera_to_world[12],p.camera_to_world[13],p.camera_to_world[14]]);
+  for(let i=1;i<pos.length;i++)L(pos[i-1],pos[i],[.24,.86,.52]);
+  const f=poses[cur],m=f.camera_to_world,o=pos[cur],k=intr(f),dd=0.25;
+  const corner=(sx,sy)=>{const d=[sx*k.W/2/k.fx,sy*k.H/2/k.fy,-1];return add(o,mul(add(add(mul([m[0],m[1],m[2]],d[0]),mul([m[4],m[5],m[6]],d[1])),mul([m[8],m[9],m[10]],d[2])),dd))};
+  const cs=[corner(-1,1),corner(1,1),corner(1,-1),corner(-1,-1)];
+  cs.forEach((c,i)=>{L(o,c,[1,.84,.04]);L(c,cs[(i+1)%4],[1,.84,.04])});
+  if(cube.c&&cube.show){const h=cube.s/2,V=[];for(const x of[-1,1])for(const y of[-1,1])for(const z of[-1,1])V.push([cube.c[0]+x*h,cube.c[1]+y*h,cube.c[2]+z*h]);
+    for(let a=0;a<8;a++)for(let b=a+1;b<8;b++)if(((a^b)&(a^b)-1)===0)L(V[a],V[b],[1,.23,.19])}
+  poses.forEach((p,i)=>{if(p.sharpness!=null&&p.sharpness<sharpThr)dot.push(...pos[i],1,.27,.27)});
+  const nseg=seg.length/6;
+  const buf=new Float32Array(seg.length+dot.length);buf.set(seg);buf.set(dot,seg.length);
+  const b=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,b);gl.bufferData(gl.ARRAY_BUFFER,buf,gl.STATIC_DRAW);
+  glOv={b,nseg,ndot:dot.length/6}}
+function draw3gl(){
+  const cw=Math.max(320,Math.min(900,Math.round((c3.clientWidth||430)*Math.min(devicePixelRatio||1,1.25)))),ch=Math.round(cw*520/900);
+  if(c3.width!==cw||c3.height!==ch){c3.width=cw;c3.height=ch;c3.style.aspectRatio='900/520'}
+  gl.viewport(0,0,cw,ch);gl.clearColor(0.118,0.118,0.133,1);gl.enable(gl.DEPTH_TEST);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
+  const uP=glProjM(cw,ch),uV=glViewM();
+  if(room&&room.show&&room.tris.length){
+    if(glMeshDirty){glMeshDirty=false;glBuildMesh()}
+    gl.useProgram(glpM);
+    gl.uniformMatrix4fv(gl.getUniformLocation(glpM,'uP'),false,uP);
+    gl.uniformMatrix4fv(gl.getUniformLocation(glpM,'uV'),false,uV);
+    const bind=(b,nm)=>{const l=gl.getAttribLocation(glpM,nm);gl.bindBuffer(gl.ARRAY_BUFFER,b);gl.enableVertexAttribArray(l);gl.vertexAttribPointer(l,3,gl.FLOAT,false,0,0)};
+    bind(glMesh.p,'aP');bind(glMesh.nr,'aN');bind(glMesh.c,'aC');
+    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,glMesh.i);
+    gl.drawElements(gl.TRIANGLES,glMesh.cnt,gl.UNSIGNED_INT,0)}
+  if(glOverlayDirty){glOverlayDirty=false;glBuildOverlay()}
+  if(glOv){
+    gl.useProgram(glpL);
+    gl.uniformMatrix4fv(gl.getUniformLocation(glpL,'uP'),false,uP);
+    gl.uniformMatrix4fv(gl.getUniformLocation(glpL,'uV'),false,uV);
+    const lP=gl.getAttribLocation(glpL,'aP'),lC=gl.getAttribLocation(glpL,'aC');
+    gl.bindBuffer(gl.ARRAY_BUFFER,glOv.b);
+    gl.enableVertexAttribArray(lP);gl.vertexAttribPointer(lP,3,gl.FLOAT,false,24,0);
+    gl.enableVertexAttribArray(lC);gl.vertexAttribPointer(lC,3,gl.FLOAT,false,24,12);
+    gl.drawArrays(gl.LINES,0,glOv.nseg*2);
+    if(glOv.ndot)gl.drawArrays(gl.POINTS,glOv.nseg*2,glOv.ndot)}}
 // ---- plane-sweep room builder (on-device, metric depth from ARCore poses)
 async function grayOf(i,W,H,ST,GW,GH){const bmp=await frameBitmap(i);const c=document.createElement('canvas');c.width=W;c.height=H;const x=c.getContext('2d',{willReadFrequently:true});x.drawImage(bmp,0,0,W,H);const d=x.getImageData(0,0,W,H).data;const g=new Float32Array(W*H);for(let p=0,j=0;p<W*H;p++,j+=4)g[p]=.299*d[j]+.587*d[j+1]+.114*d[j+2];const cs=new Uint8Array(GW*GH*3);for(let gy=0;gy<GH;gy++)for(let gx=0;gx<GW;gx++){const si=((gy*ST)*W+gx*ST)*4,di=(gy*GW+gx)*3;cs[di]=d[si];cs[di+1]=d[si+1];cs[di+2]=d[si+2]}return {g,cs}}
 $('build').onclick=async()=>{
@@ -322,7 +391,7 @@ $('build').onclick=async()=>{
       camC=camC.map(v=>v/poses.length);
       const fw=[cen[0]-camC[0],cen[1]-camC[1],cen[2]-camC[2]],fh=Math.hypot(fw[0],fw[2])||1e-6;
       center=cen;yaw=Math.atan2(-fw[0],-fw[2]);pitch=Math.max(0.1,Math.min(1.2,Math.atan2(-fw[1],fh)+0.35));
-      const spread=Math.max(mx[0]-mn[0],mx[1]-mn[1],mx[2]-mn[2]);dist=Math.max(0.8,spread*1.1)}
+      const spread=Math.max(mx[0]-mn[0],mx[1]-mn[1],mx[2]-mn[2]);dist=Math.max(0.8,spread*1.1);glDirty=glOverlayDirty=true}
     else fit();
     if(floor){floorY=floor.off/(floor.nn[1]||1e-9);
       if(!isFinite(floorY)||Math.abs(floorY-center[1])>3)floorY=[Math.min(...poses.map(p=>p.camera_to_world[13]))][0]-1.3;
@@ -334,7 +403,7 @@ $('build').onclick=async()=>{
       `النقاط: <b>${pts.length}</b> | المثلثات: <b>${tris.length}</b><br>`+
       (floor?`مستوى أفقي: ${floor.inl} نقطة، خطأ RMS ${(floor.rms*100).toFixed(1)} سم (اتحط كأرضية تقريبية)<br>`:`الأرضية مش واضحة في التصوير ده.<br>`)+
       `دقة العمق المتوقعة عند ${dmed.toFixed(1)} م: حوالي ${sig} سم${B<0.05?' (المسافة المقطوعة أثناء التصوير صغيرة - العمق تقريبي. امشِ خطوتين وأنت بتصوّر)':''}`;
-    bm.hidden=true;$('exports').hidden=false;draw3();
+    bm.hidden=true;$('exports').hidden=false;glMeshDirty=true;glDirty=glOverlayDirty=true;draw3();
   }catch(e){bm.hidden=false;bm.innerHTML='<span class="bad">فشل البناء: '+e.message+'</span>'}
   clearInterval(hb);$('build').disabled=false;document.title='BUILD_DONE'};
 // ---------- exporters (all on-device, nothing uploaded)
@@ -398,10 +467,11 @@ function expGLB(){const {vs,vc,idx}=meshData();
 document.querySelectorAll('[data-exp]').forEach(b=>b.onclick=()=>{
   if(!room.tris.length)return;
   ({glb:expGLB,obj:expOBJ,ply:expPLY,stl:expSTL})[b.dataset.exp]()});
+function draw3(){if(gl){if(!glDirty)return;glDirty=false;draw3gl()}else draw3_2d()}
 let drag=null;c3.addEventListener('pointerdown',e=>{drag=[e.clientX,e.clientY];c3.setPointerCapture(e.pointerId)});
-c3.addEventListener('pointermove',e=>{if(!drag)return;yaw+=(e.clientX-drag[0])*0.01;pitch=Math.max(-1.5,Math.min(1.5,pitch+(e.clientY-drag[1])*0.01));drag=[e.clientX,e.clientY];draw3()});
+c3.addEventListener('pointermove',e=>{if(!drag)return;yaw+=(e.clientX-drag[0])*0.01;pitch=Math.max(-1.5,Math.min(1.5,pitch+(e.clientY-drag[1])*0.01));drag=[e.clientX,e.clientY];glDirty=true;draw3()});
 c3.addEventListener('pointerup',()=>drag=null);
-c3.addEventListener('wheel',e=>{e.preventDefault();dist*=e.deltaY>0?1.1:0.9;draw3()},{passive:false});
+c3.addEventListener('wheel',e=>{e.preventDefault();dist*=e.deltaY>0?1.1:0.9;glDirty=true;draw3()},{passive:false});
 // ---------- load
 async function load(buf){
   $('msg').hidden=false;$('msg').textContent='بقرا الملف...';
