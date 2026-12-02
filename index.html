@@ -1,0 +1,184 @@
+<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>التقاط المشهد</title>
+<style>
+body{font-family:system-ui,sans-serif;margin:0;padding:16px;background:#fdfcfb;color:#3b2a27;line-height:1.6}
+h1{font-size:22px;margin:0 0 8px}button{font-size:18px;padding:14px 20px;border:0;border-radius:10px;background:#4a3430;color:#fff;width:100%;margin:6px 0}
+button.s{background:#e8dfda;color:#3b2a27}button:disabled{opacity:.5}
+.box{background:#f1ece8;border-radius:10px;padding:10px 12px;margin:10px 0}.ok{color:#2f8f6f;font-weight:700}.no{color:#b3261e;font-weight:700}
+#ov{display:none;position:fixed;inset:0;pointer-events:none;color:#fff;font-size:16px}
+#ov .top{position:absolute;top:10px;left:10px;right:10px;background:#000a;border-radius:10px;padding:8px 12px;pointer-events:none}
+#ov .bot{position:absolute;bottom:20px;left:16px;right:16px;display:flex;gap:10px;pointer-events:auto}
+#ov button{margin:0;flex:1}#ov button.rec{background:#c62828}
+a.dl{display:block;text-align:center;background:#2f8f6f;color:#fff;border-radius:10px;padding:14px;text-decoration:none;font-size:18px;margin:8px 0}
+</style></head><body>
+<h1>التقاط المشهد (المرحلة أ)</h1>
+<p>بيسجل صور الكاميرا + مكان وزاوية الموبايل في كل صورة، وبيطلّع ملف zip.</p>
+<div class="box">1. اضغط "ابدأ". اسمح بالكاميرا.<br>2. على الشاشة اضغط "سجّل"، وامشي حوالين الغرفة ببطء وصوّب على كل الأسطح (الحيطان والأرضية والأثاث). حركة ناعمة، من غير لفّة سريعة.<br>3. اضغط "وقف" وبعدين "إنهاء"، وحمّل الملف.</div>
+<button id="start">ابدأ</button>
+<button id="sim" class="s" hidden>تجربة بدون كاميرا (بيانات وهمية)</button>
+<div id="msg" class="box" hidden></div>
+<div id="out"></div>
+<div id="ov"><div class="top" id="st">جاهز</div><div class="bot"><button id="rec">سجّل</button><button id="fin" class="s">إنهاء</button></div></div>
+<canvas id="c" width="16" height="16" style="position:absolute;width:1px;height:1px;opacity:0"></canvas>
+<script>
+// store-only zip writer
+const CRC_T=(()=>{const t=new Uint32Array(256);for(let n=0;n<256;n++){let c=n;for(let k=0;k<8;k++)c=c&1?0xEDB88320^(c>>>1):c>>>1;t[n]=c>>>0}return t})();
+function crc32(u8){let c=0xFFFFFFFF;for(let i=0;i<u8.length;i++)c=CRC_T[(c^u8[i])&255]^(c>>>8);return(c^0xFFFFFFFF)>>>0}
+// files: [{name:string, data:Uint8Array}] -> Blob
+function makeZip(files){
+  const enc=new TextEncoder();const parts=[];const central=[];let offset=0;
+  const d=new Date();const dt=((d.getFullYear()-1980)<<9)|((d.getMonth()+1)<<5)|d.getDate();const tm=(d.getHours()<<11)|(d.getMinutes()<<5)|(d.getSeconds()>>1);
+  for(const f of files){
+    const name=enc.encode(f.name);const crc=crc32(f.data);const size=f.data.length;
+    const h=new DataView(new ArrayBuffer(30));
+    h.setUint32(0,0x04034b50,true);h.setUint16(4,20,true);h.setUint16(6,0x0800,true);h.setUint16(8,0,true);h.setUint16(10,tm,true);h.setUint16(12,dt,true);
+    h.setUint32(14,crc,true);h.setUint32(18,size,true);h.setUint32(22,size,true);h.setUint16(26,name.length,true);h.setUint16(28,0,true);
+    parts.push(h.buffer,name,f.data);
+    const c=new DataView(new ArrayBuffer(46));
+    c.setUint32(0,0x02014b50,true);c.setUint16(4,20,true);c.setUint16(6,20,true);c.setUint16(8,0x0800,true);c.setUint16(10,0,true);c.setUint16(12,tm,true);c.setUint16(14,dt,true);
+    c.setUint32(16,crc,true);c.setUint32(20,size,true);c.setUint32(24,size,true);c.setUint16(28,name.length,true);c.setUint32(42,offset,true);
+    central.push(c.buffer,name);
+    offset+=30+name.length+size;
+  }
+  let csize=0;for(const p of central)csize+=p.byteLength;
+  const e=new DataView(new ArrayBuffer(22));
+  e.setUint32(0,0x06054b50,true);e.setUint16(8,files.length,true);e.setUint16(10,files.length,true);e.setUint32(12,csize,true);e.setUint32(16,offset,true);
+  return new Blob([...parts,...central,e.buffer],{type:'application/zip'});
+}
+
+const $=id=>document.getElementById(id);
+const Q=new URLSearchParams(location.search);
+const MAXLONG=+(Q.get('size')||960), FPS=+(Q.get('fps')||10), MAXFRAMES=+(Q.get('max')||600), FLIP=Q.get('flip')!=='0';
+let frames=[];   // {i,t,transform,proj,w,h,jpegP}
+let recording=false, session=null, enabled=[], camW=0, camH=0, noCam=0, lostTrack=0;
+function msg(html,cls){const m=$('msg');m.hidden=false;m.innerHTML=html;m.className='box '+(cls||'')}
+if(Q.get('sim')==='1')$('sim').hidden=false;
+
+// ---- encoder: ImageData-like (RGBA, top-down) -> jpeg Blob
+const enc=document.createElement('canvas');const ectx=enc.getContext('2d');
+function jpegFrom(rgba,w,h){return new Promise(res=>{enc.width=w;enc.height=h;ectx.putImageData(new ImageData(new Uint8ClampedArray(rgba.buffer,rgba.byteOffset,rgba.byteLength),w,h),0,0);enc.toBlob(b=>res(b),'image/jpeg',0.85)})}
+
+// ---- GL: camera texture -> small RGBA readback
+let gl,prog,vbuf,fbo,tgt,tw=0,th=0,binding;
+function glInit(){
+  gl=$('c').getContext('webgl',{xrCompatible:true,antialias:false,alpha:true,preserveDrawingBuffer:false});
+  const vs='attribute vec2 p;varying vec2 uv;void main(){uv=p*.5+.5;gl_Position=vec4(p,0.,1.);}';
+  const fs='precision mediump float;varying vec2 uv;uniform sampler2D t;void main(){gl_FragColor=vec4(texture2D(t,uv).rgb,1.);}';
+  const mk=(ty,src)=>{const s=gl.createShader(ty);gl.shaderSource(s,src);gl.compileShader(s);if(!gl.getShaderParameter(s,gl.COMPILE_STATUS))throw new Error(gl.getShaderInfoLog(s));return s};
+  prog=gl.createProgram();gl.attachShader(prog,mk(gl.VERTEX_SHADER,vs));gl.attachShader(prog,mk(gl.FRAGMENT_SHADER,fs));gl.linkProgram(prog);
+  vbuf=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,vbuf);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([-1,-1,1,-1,-1,1,1,1]),gl.STATIC_DRAW);
+  fbo=gl.createFramebuffer();tgt=gl.createTexture();
+}
+function ensureTarget(w,h){
+  if(tw===w&&th===h)return;tw=w;th=h;
+  gl.bindTexture(gl.TEXTURE_2D,tgt);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,w,h,0,gl.RGBA,gl.UNSIGNED_BYTE,null);
+  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);
+}
+function readCamera(camTex,w,h,layerFb){
+  const k=Math.min(1,MAXLONG/Math.max(w,h));const ow=Math.round(w*k),oh=Math.round(h*k);ensureTarget(ow,oh);
+  gl.bindFramebuffer(gl.FRAMEBUFFER,fbo);gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.TEXTURE_2D,tgt,0);
+  gl.viewport(0,0,ow,oh);gl.disable(gl.DEPTH_TEST);gl.disable(gl.BLEND);gl.useProgram(prog);
+  gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,camTex);gl.uniform1i(gl.getUniformLocation(prog,'t'),0);
+  const loc=gl.getAttribLocation(prog,'p');gl.bindBuffer(gl.ARRAY_BUFFER,vbuf);gl.enableVertexAttribArray(loc);gl.vertexAttribPointer(loc,2,gl.FLOAT,false,0,0);
+  gl.drawArrays(gl.TRIANGLE_STRIP,0,4);
+  const px=new Uint8Array(ow*oh*4);gl.readPixels(0,0,ow,oh,gl.RGBA,gl.UNSIGNED_BYTE,px);
+  gl.bindFramebuffer(gl.FRAMEBUFFER,layerFb);
+  // readPixels is bottom-up; flip rows so output is top-down (FLIP default). ?flip=0 keeps raw order.
+  if(!FLIP)return {px,ow,oh};
+  const row=ow*4,out=new Uint8Array(px.length);for(let y=0;y<oh;y++)out.set(px.subarray((oh-1-y)*row,(oh-y)*row),y*row);
+  return {px:out,ow,oh};
+}
+
+// ---- session
+async function start(){
+  const xr=navigator.xr;
+  if(!isSecureContext){msg('الصفحة لازم تتفتح من https أو localhost.','no');return}
+  if(!xr){msg('المتصفح مفيهوش WebXR. استخدم Chrome.','no');return}
+  try{if(!await xr.isSessionSupported('immersive-ar')){msg('الموبايل ده مش بيدعم AR في Chrome (غالبًا ARCore مش شغال).','no');return}}catch(e){msg('خطأ: '+e.name,'no');return}
+  frames=[];recording=false;noCam=0;lostTrack=0;$('out').innerHTML='';
+  try{
+    if(!gl)glInit();
+    const s=await xr.requestSession('immersive-ar',{requiredFeatures:['local'],optionalFeatures:['camera-access','dom-overlay','hit-test'],domOverlay:{root:$('ov')}});
+    session=s;enabled=Array.from(s.enabledFeatures||[]);
+    binding=enabled.includes('camera-access')&&window.XRWebGLBinding?new XRWebGLBinding(s,gl):null;
+    await s.updateRenderState({baseLayer:new XRWebGLLayer(s,gl)});
+    const ref=await s.requestReferenceSpace('local');
+    $('ov').style.display='block';$('rec').textContent='سجّل';$('rec').className='rec';
+    $('st').textContent=binding?'جاهز. اتحرك ببطء لحد ما التتبع يثبت، وبعدين سجّل.':'تحذير: Chrome رفض camera-access. هيتسجل مكان الكاميرا بس من غير صور.';
+    let last=-1e9;let busy=0;
+    s.addEventListener('end',()=>{recording=false;$('ov').style.display='none';session=null;finish()});
+    const loop=(t,fr)=>{
+      s.requestAnimationFrame(loop);
+      const lay=s.renderState.baseLayer;gl.bindFramebuffer(gl.FRAMEBUFFER,lay.framebuffer);gl.clearColor(0,0,0,0);gl.clear(gl.COLOR_BUFFER_BIT);
+      const pose=fr.getViewerPose(ref);if(!pose){lostTrack++;return}
+      const v=pose.views[0];
+      if(recording){
+        const el=(t-t0)/1000;$('st').textContent='تسجيل: '+frames.length+' صورة، '+el.toFixed(0)+' ث'+(pose.emulatedPosition?' (التتبع ضعيف)':'');
+        if(t-last>=1000/FPS&&busy<4&&frames.length<MAXFRAMES){
+          last=t;const rec={i:frames.length,t:t,transform:Array.from(v.transform.matrix),proj:Array.from(v.projectionMatrix),emu:!!pose.emulatedPosition,w:0,h:0,jpegP:null};
+          if(binding&&v.camera){
+            try{
+              const tex=binding.getCameraImage(v.camera);const r=readCamera(tex,v.camera.width,v.camera.height,lay.framebuffer);
+              camW=v.camera.width;camH=v.camera.height;rec.w=r.ow;rec.h=r.oh;busy++;
+              rec.jpegP=jpegFrom(r.px,r.ow,r.oh).then(b=>{busy--;return b});
+            }catch(e){noCam++;rec.err=String(e.message||e).slice(0,80)}
+          }else noCam++;
+          frames.push(rec);
+        }
+        if(frames.length>=MAXFRAMES){recording=false;$('rec').textContent='سجّل';$('st').textContent='وصلنا للحد الأقصى ('+MAXFRAMES+' صورة). اضغط إنهاء.'}
+      }
+    };
+    let t0=0;
+    $('rec').onclick=()=>{
+      if(!recording){recording=true;t0=performance.now();last=-1e9;$('rec').textContent='وقف';$('rec').className='s'}
+      else{recording=false;$('rec').textContent='سجّل';$('rec').className='rec';$('st').textContent='اتوقف: '+frames.length+' صورة. اضغط سجّل لإكمال، أو إنهاء.'}
+    };
+    $('fin').onclick=()=>s.end();
+    ['beforexrselect'].forEach(e=>{$('rec').addEventListener(e,ev=>ev.preventDefault());$('fin').addEventListener(e,ev=>ev.preventDefault())});
+    s.requestAnimationFrame(loop);
+  }catch(e){msg('الجلسة ما بدأتش: '+e.name+' '+String(e.message||'').slice(0,100)+'<br>لو طلب "Google Play Services for AR" ثبّته وجرّب تاني.','no')}
+}
+
+// ---- export
+function intrinsics(f){
+  const P=f.proj,W=f.w,H=f.h;return {fx:P[0]*W/2,fy:P[5]*H/2,cx:(1-P[8])*W/2,cy:(1+P[9])*H/2,width:W,height:H};
+}
+async function finish(){
+  if(!frames.length){msg('مفيش صور اتسجلت.','no');return}
+  msg('بجهز الملف... ('+frames.length+' إطار)');
+  const files=[];let ok=0;const poses=[];
+  for(const f of frames){
+    let name=null;
+    if(f.jpegP){const b=await f.jpegP;if(b){name='frames/'+String(f.i+1).padStart(6,'0')+'.jpg';files.push({name,data:new Uint8Array(await b.arrayBuffer())});ok++}}
+    poses.push({index:f.i,time_ms:f.t,file:name,camera_to_world:f.transform,projection:f.proj,emulated_position:f.emu,width:f.w,height:f.h,error:f.err||undefined});
+  }
+  const first=frames.find(f=>f.w);
+  const meta={format:'kk-capture-v1',created:new Date().toISOString(),user_agent:navigator.userAgent,frames_total:frames.length,frames_with_image:ok,
+    target_fps:FPS,image_long_side_max:MAXLONG,vertical_flip_applied:FLIP,raw_camera_size:[camW,camH],enabled_features:enabled,
+    reference_space:'local',units:'meters',matrix_order:'column-major (WebXR/OpenGL), camera_to_world',
+    intrinsics_from_first_frame:first?intrinsics(first):null,sim:!!window.__sim};
+  files.unshift({name:'poses.json',data:new TextEncoder().encode(JSON.stringify(poses))});
+  files.unshift({name:'meta.json',data:new TextEncoder().encode(JSON.stringify(meta,null,1))});
+  const blob=makeZip(files);const url=URL.createObjectURL(blob);
+  const fn='capture-'+new Date().toISOString().replace(/[:.]/g,'-').slice(0,19)+'.zip';
+  msg('تمام: '+ok+' صورة من '+frames.length+' إطار، الحجم '+(blob.size/1048576).toFixed(1)+' MB.'+(ok<frames.length?'<br><span class="no">بعض الإطارات من غير صورة ('+(frames.length-ok)+').</span>':''),ok?'ok':'no');
+  $('out').innerHTML='<a class="dl" download="'+fn+'" href="'+url+'">حمّل '+fn+'</a>';
+}
+
+// ---- sim (no camera): synthetic frames + orbit poses, to test the export path
+async function sim(){
+  window.__sim=true;frames=[];enabled=['sim'];FPS_SIM=30;
+  const cv=document.createElement('canvas');cv.width=320;cv.height=240;const x=cv.getContext('2d');
+  for(let i=0;i<FPS_SIM;i++){
+    x.fillStyle='hsl('+(i*12)+',60%,50%)';x.fillRect(0,0,320,240);x.fillStyle='#fff';x.font='60px sans-serif';x.fillText(String(i+1),120,140);
+    const img=x.getImageData(0,0,320,240);const a=i/FPS_SIM*Math.PI/2;
+    const m=[Math.cos(a),0,-Math.sin(a),0, 0,1,0,0, Math.sin(a),0,Math.cos(a),0, Math.sin(a)*2,1.5,Math.cos(a)*2,1];
+    const P=[2.1,0,0,0, 0,2.8,0,0, 0.01,-0.02,-1.002,-1, 0,0,-0.2,0];
+    frames.push({i,t:i*100,transform:m,proj:P,emu:false,w:320,h:240,jpegP:jpegFrom(new Uint8Array(img.data.buffer),320,240)});
+  }
+  await finish();
+}
+let FPS_SIM=0;
+$('start').onclick=start;$('sim').onclick=sim;
+if(Q.get('autosim')==='1')sim();
+</script></body></html>
