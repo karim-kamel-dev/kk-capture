@@ -10,9 +10,9 @@ button.s{background:#e8dfda;color:#3b2a27}button:disabled{opacity:.5}
 #ov button{margin:0;flex:1}#ov button.rec{background:#c62828}
 a.dl{display:block;text-align:center;background:#2f8f6f;color:#fff;border-radius:10px;padding:14px;text-decoration:none;font-size:18px;margin:8px 0}
 </style></head><body>
-<h1>التقاط المشهد (المرحلة أ)</h1>
+<h1>التقاط المشهد (المرحلة أ)</h1><p><a href="viewer.html">فتح العارض (المرحلة ب)</a></p>
 <p>بيسجل صور الكاميرا + مكان وزاوية الموبايل في كل صورة، وبيطلّع ملف zip.</p>
-<div class="box">1. اضغط "ابدأ". اسمح بالكاميرا.<br>2. على الشاشة اضغط "سجّل"، وامشي حوالين الغرفة ببطء وصوّب على كل الأسطح (الحيطان والأرضية والأثاث). حركة ناعمة، من غير لفّة سريعة.<br>3. اضغط "وقف" وبعدين "إنهاء"، وحمّل الملف.</div>
+<div class="box">1. اضغط "ابدأ". اسمح بالكاميرا.<br>2. على الشاشة اضغط "سجّل"، وامشي حوالين الغرفة ببطء وصوّب على كل الأسطح (الحيطان والأرضية والأثاث). حركة ناعمة، من غير لفّة سريعة. سجّل 30 ثانية على الأقل، وخلّي كل جزء يظهر من أكتر من زاوية.<br>3. اضغط "وقف" وبعدين "إنهاء"، وحمّل الملف.</div>
 <button id="start">ابدأ</button>
 <button id="sim" class="s" hidden>تجربة بدون كاميرا (بيانات وهمية)</button>
 <div id="msg" class="box" hidden></div>
@@ -47,9 +47,16 @@ function makeZip(files){
 
 const $=id=>document.getElementById(id);
 const Q=new URLSearchParams(location.search);
-const MAXLONG=+(Q.get('size')||960), FPS=+(Q.get('fps')||10), MAXFRAMES=+(Q.get('max')||600), FLIP=Q.get('flip')!=='0';
+const MAXLONG=+(Q.get('size')||1440), FPS=+(Q.get('fps')||8), MAXFRAMES=+(Q.get('max')||400), FLIP=Q.get('flip')!=='0';
 let frames=[];   // {i,t,transform,proj,w,h,jpegP}
-let recording=false, session=null, enabled=[], camW=0, camH=0, noCam=0, lostTrack=0;
+let recording=false, session=null, enabled=[], camW=0, camH=0, noCam=0, lostTrack=0, prevCap=null, tip='';
+const MIN_FRAMES=Math.round(FPS*30);
+function sharpness(px,w,h){
+  const st=3,gw=Math.floor(w/st),gh=Math.floor(h/st);const g=new Float32Array(gw*gh);
+  for(let y=0;y<gh;y++)for(let x=0;x<gw;x++){const i=((y*st)*w+(x*st))*4;g[y*gw+x]=0.299*px[i]+0.587*px[i+1]+0.114*px[i+2]}
+  let sum=0,sum2=0,n=0;for(let y=1;y<gh-1;y++)for(let x=1;x<gw-1;x++){const i=y*gw+x;const l=4*g[i]-g[i-1]-g[i+1]-g[i-gw]-g[i+gw];sum+=l;sum2+=l*l;n++}
+  const m=sum/n;return +(sum2/n-m*m).toFixed(2)}
+function angleBetween(a,b){const d=a[0]*b[0]+a[1]*b[1]+a[2]*b[2];return Math.acos(Math.max(-1,Math.min(1,d)))*180/Math.PI}
 function msg(html,cls){const m=$('msg');m.hidden=false;m.innerHTML=html;m.className='box '+(cls||'')}
 if(Q.get('sim')==='1')$('sim').hidden=false;
 
@@ -98,7 +105,7 @@ async function start(){
   frames=[];recording=false;noCam=0;lostTrack=0;$('out').innerHTML='';
   try{
     if(!gl)glInit();
-    const s=await xr.requestSession('immersive-ar',{requiredFeatures:['local'],optionalFeatures:['camera-access','dom-overlay','hit-test'],domOverlay:{root:$('ov')}});
+    const s=await xr.requestSession('immersive-ar',{requiredFeatures:['local'],optionalFeatures:['camera-access','dom-overlay','hit-test','depth-sensing'],domOverlay:{root:$('ov')},depthSensing:{usagePreference:['cpu-optimized'],dataFormatPreference:['luminance-alpha','float32']}});
     session=s;enabled=Array.from(s.enabledFeatures||[]);
     binding=enabled.includes('camera-access')&&window.XRWebGLBinding?new XRWebGLBinding(s,gl):null;
     await s.updateRenderState({baseLayer:new XRWebGLLayer(s,gl)});
@@ -113,16 +120,21 @@ async function start(){
       const pose=fr.getViewerPose(ref);if(!pose){lostTrack++;return}
       const v=pose.views[0];
       if(recording){
-        const el=(t-t0)/1000;$('st').textContent='تسجيل: '+frames.length+' صورة، '+el.toFixed(0)+' ث'+(pose.emulatedPosition?' (التتبع ضعيف)':'');
+        const el=(t-t0)/1000;const left=Math.max(0,MIN_FRAMES-frames.length);$('st').innerHTML='تسجيل: '+frames.length+' صورة، '+el.toFixed(0)+' ث'+(pose.emulatedPosition?' (التتبع ضعيف)':'')+'<br>'+(left?'كمّل، محتاج على الأقل '+left+' صورة كمان (حوالي '+Math.ceil(left/FPS)+' ث)':'عدد الصور كفاية، كمّل لو لسه فيه أجزاء من الغرفة')+(tip?'<br><b>'+tip+'</b>':'');
         if(t-last>=1000/FPS&&busy<4&&frames.length<MAXFRAMES){
-          last=t;const rec={i:frames.length,t:t,transform:Array.from(v.transform.matrix),proj:Array.from(v.projectionMatrix),emu:!!pose.emulatedPosition,w:0,h:0,jpegP:null};
+          last=t;{const p0=v.transform.position;const m=v.transform.matrix;const fw=[-m[8],-m[9],-m[10]];
+          if(prevCap){const dt=(t-prevCap.t)/1000,sp=Math.hypot(p0.x-prevCap.p[0],p0.y-prevCap.p[1],p0.z-prevCap.p[2])/dt,rot=angleBetween(fw,prevCap.fw)/dt;
+            tip=rot>70?'بطّئ اللفّة، الصورة هتبقى مهزوزة':(sp>0.6?'بطّئ المشي':'');}
+          prevCap={t:t,p:[p0.x,p0.y,p0.z],fw:fw};}
+          const rec={i:frames.length,t:t,transform:Array.from(v.transform.matrix),proj:Array.from(v.projectionMatrix),emu:!!pose.emulatedPosition,w:0,h:0,jpegP:null};
           if(binding&&v.camera){
             try{
               const tex=binding.getCameraImage(v.camera);const r=readCamera(tex,v.camera.width,v.camera.height,lay.framebuffer);
-              camW=v.camera.width;camH=v.camera.height;rec.w=r.ow;rec.h=r.oh;busy++;
+              camW=v.camera.width;camH=v.camera.height;rec.w=r.ow;rec.h=r.oh;rec.sharp=sharpness(r.px,r.ow,r.oh);busy++;
               rec.jpegP=jpegFrom(r.px,r.ow,r.oh).then(b=>{busy--;return b});
             }catch(e){noCam++;rec.err=String(e.message||e).slice(0,80)}
           }else noCam++;
+          if(enabled.includes('depth-sensing')){try{const d=fr.getDepthInformation(v);if(d){rec.depth={w:d.width,h:d.height,rawToM:d.rawValueToMeters,bytes:new Uint8Array(d.data.slice(0)),nv:Array.from(d.normDepthBufferFromNormView.matrix)}}}catch(e){}}
           frames.push(rec);
         }
         if(frames.length>=MAXFRAMES){recording=false;$('rec').textContent='سجّل';$('st').textContent='وصلنا للحد الأقصى ('+MAXFRAMES+' صورة). اضغط إنهاء.'}
@@ -146,14 +158,15 @@ function intrinsics(f){
 async function finish(){
   if(!frames.length){msg('مفيش صور اتسجلت.','no');return}
   msg('بجهز الملف... ('+frames.length+' إطار)');
-  const files=[];let ok=0;const poses=[];
+  const files=[];let ok=0,ndepth=0;const poses=[];
   for(const f of frames){
     let name=null;
     if(f.jpegP){const b=await f.jpegP;if(b){name='frames/'+String(f.i+1).padStart(6,'0')+'.jpg';files.push({name,data:new Uint8Array(await b.arrayBuffer())});ok++}}
-    poses.push({index:f.i,time_ms:f.t,file:name,camera_to_world:f.transform,projection:f.proj,emulated_position:f.emu,width:f.w,height:f.h,error:f.err||undefined});
+    let dep=null;if(f.depth){const dn='depth/'+String(f.i+1).padStart(6,'0')+'.bin';files.push({name:dn,data:f.depth.bytes});dep={file:dn,width:f.depth.w,height:f.depth.h,raw_value_to_meters:f.depth.rawToM,norm_depth_from_norm_view:f.depth.nv,format:'16-bit little endian (luminance-alpha), meters = raw * raw_value_to_meters'};ndepth++}
+    poses.push({index:f.i,time_ms:f.t,file:name,sharpness:f.sharp,depth:dep,camera_to_world:f.transform,projection:f.proj,emulated_position:f.emu,width:f.w,height:f.h,error:f.err||undefined});
   }
   const first=frames.find(f=>f.w);
-  const meta={format:'kk-capture-v1',created:new Date().toISOString(),user_agent:navigator.userAgent,frames_total:frames.length,frames_with_image:ok,
+  const meta={format:'kk-capture-v1',created:new Date().toISOString(),user_agent:navigator.userAgent,frames_total:frames.length,frames_with_image:ok,frames_with_depth:ndepth,
     target_fps:FPS,image_long_side_max:MAXLONG,vertical_flip_applied:FLIP,raw_camera_size:[camW,camH],enabled_features:enabled,
     reference_space:'local',units:'meters',matrix_order:'column-major (WebXR/OpenGL), camera_to_world',
     intrinsics_from_first_frame:first?intrinsics(first):null,sim:!!window.__sim};
