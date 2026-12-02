@@ -1,0 +1,157 @@
+<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>عارض الالتقاط</title>
+<style>
+body{font-family:system-ui,sans-serif;margin:0;padding:14px;background:#fdfcfb;color:#3b2a27;line-height:1.5;max-width:900px;margin-inline:auto}
+h1{font-size:21px;margin:0 0 6px}h2{font-size:16px;margin:14px 0 6px}
+button,label.btn{font-size:16px;padding:10px 14px;border:0;border-radius:9px;background:#4a3430;color:#fff;margin:3px 0}
+button.s{background:#e8dfda;color:#3b2a27}button.on{background:#2f8f6f}button:disabled{opacity:.5}
+.box{background:#f1ece8;border-radius:10px;padding:9px 12px;margin:8px 0;font-size:14px}.bad{color:#b3261e}.good{color:#2f8f6f}
+canvas{width:100%;display:block;background:#222;border-radius:10px;touch-action:none}
+input[type=range]{width:100%}.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}.row>*{flex:0 0 auto}
+.grow{flex:1 1 140px!important}small{color:#777}
+</style></head><body>
+<h1>عارض الالتقاط (المرحلة ب)</h1>
+<p><small>بيفتح ملف الـ zip من صفحة الالتقاط. كل حاجة بتحصل جوه المتصفح ومفيش حاجة بتترفع.</small></p>
+<label class="btn">اختار ملف الالتقاط (zip)<input id="file" type="file" accept=".zip,application/zip,application/octet-stream" hidden></label>
+<div id="msg" class="box" hidden></div>
+<div id="app" hidden>
+ <div id="stats" class="box"></div>
+ <h2>الفيديو مع المكعب المثبّت على المشهد</h2>
+ <canvas id="cv"></canvas>
+ <div class="row"><button id="play">تشغيل</button><input id="sl" class="grow" type="range" min="0" max="0" value="0"><span id="fl"></span></div>
+ <h2>المكعب التجريبي</h2>
+ <div class="row"><button id="pick" class="s">ثبّت المكعب: اضغط نقطة في فريمين</button><button id="front" class="s">قدّام الكاميرا</button><button id="hide" class="s">إخفاء</button></div>
+ <div class="row"><span>الحجم</span><input id="size" class="grow" type="range" min="5" max="100" value="30"><span id="sizev">30 سم</span></div>
+ <div id="pickmsg" class="box" hidden></div>
+ <h2>مسار الكاميرا (اسحب للتدوير)</h2>
+ <canvas id="cv3"></canvas>
+ <p><small>الخط الأخضر مسار الكاميرا. النقط الحمراء فريمات مهزوزة. المستطيل = الأرضية (تقديرية).</small></p>
+</div>
+<script>
+const $=id=>document.getElementById(id);
+const Q=new URLSearchParams(location.search);
+// ---------- zip reader (stored or deflate)
+async function readZip(buf){
+  const dv=new DataView(buf),u8=new Uint8Array(buf);let e=-1;
+  for(let i=buf.byteLength-22;i>=Math.max(0,buf.byteLength-70000);i--){if(dv.getUint32(i,true)===0x06054b50){e=i;break}}
+  if(e<0)throw new Error('مش ملف zip');
+  const n=dv.getUint16(e+10,true);let p=dv.getUint32(e+16,true);const out={};const dec=new TextDecoder();
+  for(let k=0;k<n;k++){
+    if(dv.getUint32(p,true)!==0x02014b50)throw new Error('zip تالف');
+    const method=dv.getUint16(p+10,true),csize=dv.getUint32(p+20,true),nl=dv.getUint16(p+28,true),el=dv.getUint16(p+30,true),cl=dv.getUint16(p+32,true),lo=dv.getUint32(p+42,true);
+    const name=dec.decode(u8.subarray(p+46,p+46+nl));
+    const lnl=dv.getUint16(lo+26,true),lel=dv.getUint16(lo+28,true),ds=lo+30+lnl+lel;
+    out[name]={method,start:ds,size:csize};p+=46+nl+el+cl;
+  }
+  out.get=async name=>{const f=out[name];if(!f)return null;const raw=u8.subarray(f.start,f.start+f.size);
+    if(f.method===0)return raw;
+    if(f.method===8){const s=new Blob([raw]).stream().pipeThrough(new DecompressionStream('deflate-raw'));return new Uint8Array(await new Response(s).arrayBuffer())}
+    throw new Error('طريقة ضغط غير مدعومة')};
+  return out;
+}
+// ---------- math (column-major 4x4)
+const sub=(a,b)=>[a[0]-b[0],a[1]-b[1],a[2]-b[2]],dot=(a,b)=>a[0]*b[0]+a[1]*b[1]+a[2]*b[2],add=(a,b)=>[a[0]+b[0],a[1]+b[1],a[2]+b[2]],mul=(a,s)=>[a[0]*s,a[1]*s,a[2]*s];
+const cross=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]];
+function toCam(m,X){const d=sub(X,[m[12],m[13],m[14]]);return [dot([m[0],m[1],m[2]],d),dot([m[4],m[5],m[6]],d),dot([m[8],m[9],m[10]],d)]} // WebXR cam coords (x right,y up,z back)
+function intr(f){const P=f.projection,W=f.width,H=f.height;return {fx:P[0]*W/2,fy:P[5]*H/2,cx:(1-P[8])*W/2,cy:(1+P[9])*H/2,W,H}}
+function project(f,X){const c=toCam(f.camera_to_world,X);const z=-c[2];if(z<0.05)return null;const k=intr(f);return {u:k.fx*c[0]/z+k.cx,v:k.fy*(-c[1])/z+k.cy,z}}
+function rayOf(f,u,v){const k=intr(f),m=f.camera_to_world;const d=[(u-k.cx)/k.fx,-(v-k.cy)/k.fy,-1];
+  return {o:[m[12],m[13],m[14]],d:add(add(mul([m[0],m[1],m[2]],d[0]),mul([m[4],m[5],m[6]],d[1])),mul([m[8],m[9],m[10]],d[2]))}}
+function closest(r1,r2){const w=sub(r1.o,r2.o),a=dot(r1.d,r1.d),b=dot(r1.d,r2.d),c=dot(r2.d,r2.d),d=dot(r1.d,w),e=dot(r2.d,w),den=a*c-b*b;
+  if(Math.abs(den)<1e-9)return null;const s=(b*e-c*d)/den,t=(a*e-b*d)/den;const p1=add(r1.o,mul(r1.d,s)),p2=add(r2.o,mul(r2.d,t));
+  return {p:mul(add(p1,p2),.5),gap:Math.hypot(...sub(p1,p2)),s,t,ang:Math.acos(Math.min(1,Math.abs(b)/Math.sqrt(a*c)))*180/Math.PI}}
+// ---------- state
+let meta,poses=[],zip,cur=0,playing=false,timer=null,cube={c:null,s:0.3,show:true},pickA=null,picking=false;
+const cache=new Map();
+async function frameBitmap(i){
+  if(cache.has(i)){const b=cache.get(i);cache.delete(i);cache.set(i,b);return b}
+  const f=poses[i];if(!f.file)return null;const bytes=await zip.get(f.file);
+  const bmp=await createImageBitmap(new Blob([bytes],{type:'image/jpeg'}));cache.set(i,bmp);
+  if(cache.size>24){const k=cache.keys().next().value;cache.get(k).close();cache.delete(k)}return bmp}
+// ---------- frame view
+const cv=$('cv'),cx=cv.getContext('2d');let shown=null;
+async function drawFrame(){
+  const i=cur,f=poses[i];const bmp=await frameBitmap(i);if(i!==cur)return;
+  const W=f.width,H=f.height;cv.width=W;cv.height=H;cv.style.aspectRatio=W+'/'+H;cv.style.maxHeight='78vh';cv.style.margin='0 auto';cv.style.width='auto';cv.style.maxWidth='100%';
+  if(bmp)cx.drawImage(bmp,0,0,W,H);else{cx.fillStyle='#444';cx.fillRect(0,0,W,H)}
+  const lw=Math.max(2,W/220);
+  if(cube.c&&cube.show)drawCube(cx,f,cube.c,cube.s,lw);
+  if(pickA){const pr=pickA.f===i?{u:pickA.u,v:pickA.v}:null;if(pr){cx.strokeStyle='#ff0';cx.lineWidth=lw;cx.beginPath();cx.arc(pr.u,pr.v,W/28,0,7);cx.moveTo(pr.u-W/16,pr.v);cx.lineTo(pr.u+W/16,pr.v);cx.moveTo(pr.u,pr.v-W/16);cx.lineTo(pr.u,pr.v+W/16);cx.stroke()}}
+  $('fl').textContent=(i+1)+' / '+poses.length;$('sl').value=i;draw3();
+}
+function drawCube(c2,f,C,S,lw){
+  const h=S/2,V=[];for(const x of[-1,1])for(const y of[-1,1])for(const z of[-1,1])V.push([C[0]+x*h,C[1]+y*h,C[2]+z*h]);
+  const P=V.map(v=>project(f,v));const faces=[[0,1,3,2],[4,5,7,6],[0,1,5,4],[2,3,7,6],[0,2,6,4],[1,3,7,5]];
+  const fs=faces.filter(q=>q.every(k=>P[k])).map(q=>({q,z:q.reduce((s,k)=>s+P[k].z,0)/4})).sort((a,b)=>b.z-a.z);
+  for(const F of fs){c2.beginPath();F.q.forEach((k,j)=>j?c2.lineTo(P[k].u,P[k].v):c2.moveTo(P[k].u,P[k].v));c2.closePath();c2.fillStyle='rgba(230,60,50,0.28)';c2.fill()}
+  c2.strokeStyle='#ff3b30';c2.lineWidth=lw;
+  for(let a=0;a<8;a++)for(let b=a+1;b<8;b++){if(((a^b)&(a^b)-1)===0&&P[a]&&P[b]){c2.beginPath();c2.moveTo(P[a].u,P[a].v);c2.lineTo(P[b].u,P[b].v);c2.stroke()}}
+  const o=project(f,C);if(o){const ax=[[1,0,0,'#f44'],[0,1,0,'#4f4'],[0,0,1,'#48f']];for(const[a,b,c3,col]of ax){const e=project(f,[C[0]+a*S*.9,C[1]+b*S*.9,C[2]+c3*S*.9]);if(e){c2.strokeStyle=col;c2.lineWidth=lw*1.5;c2.beginPath();c2.moveTo(o.u,o.v);c2.lineTo(e.u,e.v);c2.stroke()}}}
+}
+cv.addEventListener('pointerdown',ev=>{
+  if(!picking)return;const r=cv.getBoundingClientRect(),f=poses[cur];
+  const u=(ev.clientX-r.left)/r.width*f.width,v=(ev.clientY-r.top)/r.height*f.height;
+  if(!pickA){pickA={f:cur,u,v};$('pickmsg').hidden=false;$('pickmsg').innerHTML='تمام. دلوقتي حرّك الشريط لفريم تاني (بعيد عن ده بحوالي 10 فريمات أو أكتر، والموبايل اتحرك) واضغط <b>نفس النقطة بالظبط</b> على الجسم.';drawFrame();return}
+  const A=poses[pickA.f];if(Math.abs(cur-pickA.f)<4){$('pickmsg').innerHTML='<span class="bad">الفريم قريب جدًا من الأول. اختار فريم أبعد.</span>';return}
+  const R=closest(rayOf(A,pickA.u,pickA.v),rayOf(f,u,v));
+  if(!R||R.s<=0||R.t<=0||R.ang<1.5){$('pickmsg').innerHTML='<span class="bad">النقطتين مش بيدّوا مكان واضح (زاوية صغيرة أو ورا الكاميرا). جرّب فريم أبعد.</span>';pickA=null;return}
+  cube.c=R.p;fit();cube.show=true;picking=false;pickA=null;$('pick').className='s';
+  $('pickmsg').innerHTML='<span class="good">اتثبّت.</span> البعد عن الكاميرا حوالي '+(Math.hypot(...sub(R.p,[f.camera_to_world[12],f.camera_to_world[13],f.camera_to_world[14]]))).toFixed(2)+' م، والفرق بين الشعاعين '+(R.gap*100).toFixed(1)+' سم (كل ما قل كان أدق). شغّل الفيديو وشوف هل لسه ثابت.'+(R.ang<6?'<br><span class="bad">الزاوية بين الفريمين '+R.ang.toFixed(1)+' درجة بس، فالمكان تقريبي وممكن يغلط بحوالي '+((Math.hypot(...sub(R.p,A.camera_to_world.slice(12,15)))*(5/intr(f).fx))/(R.ang*Math.PI/180)).toFixed(2)+' م لو الضغطة غلطت 5 بكسل. اختار فريمين أبعد عن بعض (امشي أكتر وانت بتسجل).</span>':'');
+  drawFrame()});
+$('pick').onclick=()=>{picking=!picking;pickA=null;$('pick').className=picking?'on':'s';$('pickmsg').hidden=!picking;if(picking)$('pickmsg').textContent='اضغط على نقطة في الصورة (مثلاً ركن الترابيزة أو الأرضية).';drawFrame()};
+$('front').onclick=()=>{const m=poses[cur].camera_to_world;const fw=[-m[8],-m[9],-m[10]];cube.c=add([m[12],m[13],m[14]],mul(fw,1.5));fit();cube.show=true;$('pickmsg').hidden=false;$('pickmsg').textContent='المكعب على بعد 1.5 م قدام الكاميرا في الفريم ده.';drawFrame()};
+$('hide').onclick=()=>{cube.show=!cube.show;drawFrame()};
+$('size').oninput=e=>{cube.s=e.target.value/100;$('sizev').textContent=e.target.value+' سم';drawFrame()};
+$('sl').oninput=e=>{cur=+e.target.value;drawFrame()};
+$('play').onclick=()=>{playing=!playing;$('play').textContent=playing?'إيقاف':'تشغيل';clearInterval(timer);if(playing){const dt=Math.max(60,(poses[poses.length-1].time_ms-poses[0].time_ms)/(poses.length-1));timer=setInterval(async()=>{cur=(cur+1)%poses.length;await drawFrame()},dt)}};
+// ---------- 3D orbit view
+const c3=$('cv3'),x3=c3.getContext('2d');let yaw=0.6,pitch=0.45,dist=3,center=[0,0,0],floorY=0,sharpThr=0;
+function fit(){const pts=poses.map(p=>[p.camera_to_world[12],p.camera_to_world[13],p.camera_to_world[14]]);if(cube.c)pts.push(cube.c);
+  const mn=[0,1,2].map(a=>Math.min(...pts.map(p=>p[a]))),mx=[0,1,2].map(a=>Math.max(...pts.map(p=>p[a])));center=mn.map((v,i)=>(v+mx[i])/2);
+  const pm=[0,1,2].map(a=>Math.min(...poses.map(p=>p.camera_to_world[12+a])));floorY=pm[1]-1.3;dist=Math.max(3,Math.hypot(...sub(mx,mn))*1.7+1.5)}
+function proj3(p){let d=sub(p,center);const cy=Math.cos(yaw),sy=Math.sin(yaw),cp=Math.cos(pitch),sp=Math.sin(pitch);
+  let x=d[0]*cy-d[2]*sy,z=d[0]*sy+d[2]*cy,y=d[1];let y2=y*cp-z*sp,z2=y*sp+z*cp;z2+=dist;if(z2<0.1)return null;
+  const f=c3.width*0.9;return {x:c3.width/2+f*x/z2,y:c3.height/2-f*y2/z2,z:z2}}
+function line3(a,b,col,w){const p=proj3(a),q=proj3(b);if(!p||!q)return;x3.strokeStyle=col;x3.lineWidth=w;x3.beginPath();x3.moveTo(p.x,p.y);x3.lineTo(q.x,q.y);x3.stroke()}
+function draw3(){
+  if(!poses.length)return;c3.width=900;c3.height=520;c3.style.aspectRatio='900/520';x3.fillStyle='#1e1e22';x3.fillRect(0,0,900,520);
+  const g=1.2;for(let i=-4;i<=4;i++){line3([center[0]+i*.5,floorY,center[2]-2],[center[0]+i*.5,floorY,center[2]+2],'#444',1);line3([center[0]-2,floorY,center[2]+i*.5],[center[0]+2,floorY,center[2]+i*.5],'#444',1)}
+  const pos=poses.map(p=>[p.camera_to_world[12],p.camera_to_world[13],p.camera_to_world[14]]);
+  for(let i=1;i<pos.length;i++)line3(pos[i-1],pos[i],'#3ddc84',3);
+  poses.forEach((p,i)=>{if(p.sharpness!=null&&p.sharpness<sharpThr){const q=proj3(pos[i]);if(q){x3.fillStyle='#f44';x3.beginPath();x3.arc(q.x,q.y,4,0,7);x3.fill()}}});
+  const f=poses[cur],m=f.camera_to_world,o=pos[cur],k=intr(f),dd=0.25;
+  const corner=(sx,sy)=>{const d=[sx*k.W/2/k.fx,sy*k.H/2/k.fy,-1];return add(o,mul(add(add(mul([m[0],m[1],m[2]],d[0]),mul([m[4],m[5],m[6]],d[1])),mul([m[8],m[9],m[10]],d[2])),dd))};
+  const cs=[corner(-1,1),corner(1,1),corner(1,-1),corner(-1,-1)];
+  cs.forEach((c,i)=>{line3(o,c,'#ffd60a',2);line3(c,cs[(i+1)%4],'#ffd60a',2)});
+  if(cube.c&&cube.show){const h=cube.s/2,V=[];for(const x of[-1,1])for(const y of[-1,1])for(const z of[-1,1])V.push([cube.c[0]+x*h,cube.c[1]+y*h,cube.c[2]+z*h]);
+    for(let a=0;a<8;a++)for(let b=a+1;b<8;b++)if(((a^b)&(a^b)-1)===0)line3(V[a],V[b],'#ff3b30',2)}
+}
+let drag=null;c3.addEventListener('pointerdown',e=>{drag=[e.clientX,e.clientY];c3.setPointerCapture(e.pointerId)});
+c3.addEventListener('pointermove',e=>{if(!drag)return;yaw+=(e.clientX-drag[0])*0.01;pitch=Math.max(-1.5,Math.min(1.5,pitch+(e.clientY-drag[1])*0.01));drag=[e.clientX,e.clientY];draw3()});
+c3.addEventListener('pointerup',()=>drag=null);
+c3.addEventListener('wheel',e=>{e.preventDefault();dist*=e.deltaY>0?1.1:0.9;draw3()},{passive:false});
+// ---------- load
+async function load(buf){
+  $('msg').hidden=false;$('msg').textContent='بقرا الملف...';
+  try{
+    zip=await readZip(buf);const dec=new TextDecoder();
+    meta=JSON.parse(dec.decode(await zip.get('meta.json')));poses=JSON.parse(dec.decode(await zip.get('poses.json')));
+  }catch(e){$('msg').innerHTML='<span class="bad">فشل: '+e.message+'</span>';return}
+  poses=poses.filter(p=>p.width>0);if(!poses.length){$('msg').innerHTML='<span class="bad">مفيش صور في الملف.</span>';return}
+  cache.clear();cur=0;cube={c:null,s:0.3,show:true};
+  const pos=poses.map(p=>[p.camera_to_world[12],p.camera_to_world[13],p.camera_to_world[14]]);
+  let len=0;for(let i=1;i<pos.length;i++)len+=Math.hypot(...sub(pos[i],pos[i-1]));
+  const mn=[0,1,2].map(a=>Math.min(...pos.map(p=>p[a]))),mx=[0,1,2].map(a=>Math.max(...pos.map(p=>p[a])));
+  
+  const sh=poses.map(p=>p.sharpness).filter(v=>v!=null).sort((a,b)=>a-b);const med=sh.length?sh[sh.length>>1]:null;sharpThr=med?med*0.5:0;
+  const blur=med?sh.filter(v=>v<sharpThr).length:null;const dur=(poses[poses.length-1].time_ms-poses[0].time_ms)/1000;
+  const k=intr(poses[0]);const emu=poses.filter(p=>p.emulated_position).length;const nd=poses.filter(p=>p.depth).length;
+  $('stats').innerHTML='الفريمات: <b>'+poses.length+'</b> | المدة: <b>'+dur.toFixed(1)+' ث</b> | طول المسار: <b>'+len.toFixed(2)+' م</b><br>الصورة: '+k.W+'×'+k.H+' | العدسة: fx '+k.fx.toFixed(0)+' | تتبع ضعيف: '+emu+' فريم'+(blur!=null?' | فريمات مهزوزة: '+blur+' من '+sh.length:' | بدون قياس حدة')+' | عمق: '+nd+' فريم'+(dur<20?'<br><span class="bad">المدة قصيرة. للغرفة كاملة سجّل 30 ثانية أو أكتر.</span>':'');
+  $('sl').max=poses.length-1;$('msg').hidden=true;$('app').hidden=false;
+  fit();const qf=+Q.get('frame');if(qf)cur=Math.min(qf,poses.length-1);
+  const qc=Q.get('cube');if(qc){const a=qc.split(',').map(Number);cube.c=[a[0],a[1],a[2]];fit();if(a[3]){cube.s=a[3];$('size').value=a[3]*100;$('sizev').textContent=Math.round(a[3]*100)+' سم'}}
+  const qo=Q.get('orbit');if(qo){const a=qo.split(',').map(Number);yaw=a[0];pitch=a[1]}
+  await drawFrame();
+}
+$('file').onchange=async e=>{const f=e.target.files[0];if(f)load(await f.arrayBuffer())};
+if(Q.get('zip'))fetch(Q.get('zip')).then(r=>r.arrayBuffer()).then(load).catch(e=>{$('msg').hidden=false;$('msg').textContent='فشل التحميل: '+e.message});
+</script></body></html>
