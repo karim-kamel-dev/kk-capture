@@ -82,7 +82,7 @@ a.dl{display:flex;align-items:center;justify-content:center;gap:8px;text-align:c
 #kknav a svg{width:21px;height:21px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
 #kknav a.on{color:#fff;background:linear-gradient(180deg,rgba(255,255,255,.2),rgba(255,255,255,.07));box-shadow:inset 0 1px 0 rgba(255,255,255,.22)}
 body:has(#cam.on) #kknav,body:has(#ov[style*="block"]) #kknav{display:none}
-</style></head><body>
+html.xr,html.xr body{background:transparent!important}html.xr body::before,html.xr body::after{display:none!important}html.xr #ov,html.xr #ov::backdrop,#ov::backdrop{background:transparent!important}html.xr #gd{display:none!important}html.xr #ov *{-webkit-backdrop-filter:none!important;backdrop-filter:none!important}html.xr #ov .top,html.xr #ov button{background:rgba(18,18,20,.72)!important}html.xr #ov button.rec{background:linear-gradient(180deg,rgba(255,100,90,.85),rgba(190,40,40,.7))!important}html.xr #ov.photo #rec{background:radial-gradient(circle at 35% 25%,rgba(255,255,255,.9),rgba(255,255,255,.55))!important}html.xr #shot{background:radial-gradient(circle at 35% 25%,rgba(255,255,255,.9),rgba(255,255,255,.5))!important}html.xr #ov #place{background:linear-gradient(180deg,rgba(150,235,205,.6),rgba(70,160,130,.4))!important}</style></head><body>
 <header class="bar"><span class="logo"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l8 4.5v9L12 21l-8-4.5v-9z"/><path d="M12 12l8-4.5M12 12v9M12 12L4 7.5"/></svg></span><div><h1>التقاط المشهد</h1><p>المرحلة أ · مسح الغرفة بالكاميرا</p></div></header>
 <section class="card hero">
 <button id="start" aria-label="ابدأ"><svg class="ic" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8h3l1.6-2h6.8L17 8h3v11H4z"/><circle cx="12" cy="13.5" r="3.5"/></svg></button>
@@ -235,7 +235,7 @@ const GUIDE=(()=>{
       pts.forEach((p,i)=>{const x=p[0],y=p[1];i?ctx.lineTo(x,y):ctx.moveTo(x,y)});ctx.closePath();
       if(c.st===2){ctx.fillStyle='rgba(80,230,170,.18)';ctx.strokeStyle='rgba(140,255,205,.95)';ctx.lineWidth=1.1*k}
       else if(c.st===1||c.vis){ctx.fillStyle='rgba(255,190,70,.07)';ctx.strokeStyle='rgba(255,205,110,.8)';ctx.lineWidth=.9*k}
-      else{ctx.fillStyle='rgba(255,255,255,.012)';ctx.strokeStyle='rgba(255,255,255,.32)';ctx.lineWidth=.7*k}
+      else{ctx.fillStyle='rgba(255,255,255,.03)';ctx.strokeStyle='rgba(255,255,255,.5)';ctx.lineWidth=.8*k}
       ctx.fill();ctx.stroke()}}
   function ring(ctx,S,m){ctx.clearRect(0,0,S,S);const c=S/2,r0=S*.30,r1=S*.47;
     for(let i=0;i<12;i++){const rq=cells.filter(x=>x.req&&Math.abs(((x.yaw-i*30+540)%360)-180)<=15),done=rq.every(x=>x.st===2),part=rq.some(x=>x.st>0);
@@ -264,7 +264,7 @@ async function start(){
   frames=[];recording=false;noCam=0;lostTrack=0;$('out').innerHTML='';GUIDE.reset();
   try{
     if(!gl)glInit();
-    const s=await xr.requestSession('immersive-ar',{requiredFeatures:['local'],optionalFeatures:['camera-access','dom-overlay','hit-test','depth-sensing'],domOverlay:{root:$('ov')},depthSensing:{usagePreference:['cpu-optimized'],dataFormatPreference:['luminance-alpha','float32']}});
+    document.documentElement.classList.add('xr');let s;try{s=await xr.requestSession('immersive-ar',{requiredFeatures:['local'],optionalFeatures:['camera-access','dom-overlay','hit-test','depth-sensing'],domOverlay:{root:$('ov')},depthSensing:{usagePreference:['cpu-optimized'],dataFormatPreference:['luminance-alpha','float32']}});}catch(e){document.documentElement.classList.remove('xr');throw e}
     session=s;enabled=Array.from(s.enabledFeatures||[]);
     binding=enabled.includes('camera-access')&&window.XRWebGLBinding?new XRWebGLBinding(s,gl):null;
     await s.updateRenderState({baseLayer:new XRWebGLLayer(s,gl)});
@@ -273,12 +273,17 @@ async function start(){
     $('st').textContent=binding?'جاهز. اتحرك ببطء لحد ما التتبع يثبت، وبعدين سجّل.':'تحذير: Chrome رفض camera-access. هيتسجل مكان الكاميرا بس من غير صور.';
     let last=-1e9;let busy=0;let hs=null,lastHit=null,curM=null;
     if(enabled.includes('hit-test')){try{s.requestReferenceSpace('viewer').then(vs=>s.requestHitTestSource({space:vs})).then(h=>{hs=h}).catch(()=>{})}catch(e){}}
-    s.addEventListener('end',()=>{recording=false;$('ov').style.display='none';session=null;finish()});
-    const loop=(t,fr)=>{
+    s.addEventListener('end',()=>{document.documentElement.classList.remove('xr');recording=false;$('ov').style.display='none';session=null;finish()});
+    const GDX=document.createElement('canvas');window.__gdx=GDX;const sizeGDX=()=>{const d=Math.min(window.devicePixelRatio||1,2),W=Math.round(innerWidth*d),H=Math.round(innerHeight*d);if(GDX.width!==W||GDX.height!==H){GDX.width=W;GDX.height=H}};
+let gq=null;const drawGridGL=lay=>{try{if(!gq){const sh=(t,c)=>{const o=gl.createShader(t);gl.shaderSource(o,c);gl.compileShader(o);return o};const p=gl.createProgram();gl.attachShader(p,sh(gl.VERTEX_SHADER,'attribute vec2 a;varying vec2 v;void main(){v=a*.5+.5;gl_Position=vec4(a,0.,1.);}'));gl.attachShader(p,sh(gl.FRAGMENT_SHADER,'precision mediump float;varying vec2 v;uniform sampler2D t;void main(){gl_FragColor=texture2D(t,v);}'));gl.linkProgram(p);window.__gqlog=gl.getProgramInfoLog(p)||'linked:'+gl.getProgramParameter(p,gl.LINK_STATUS);const b=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,b);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([-1,-1,1,-1,-1,1,1,1]),gl.STATIC_DRAW);const tx=gl.createTexture();gq={p,b,tx,a:gl.getAttribLocation(p,'a')}}
+if(!GDX.width||!GDX.height)return;gl.bindFramebuffer(gl.FRAMEBUFFER,lay.framebuffer);gl.viewport(0,0,lay.framebufferWidth,lay.framebufferHeight);gl.disable(gl.DEPTH_TEST);gl.disable(gl.CULL_FACE);gl.disable(gl.SCISSOR_TEST);gl.enable(gl.BLEND);gl.blendFunc(gl.ONE,gl.ONE_MINUS_SRC_ALPHA);
+gl.useProgram(gq.p);gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,gq.tx);gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL,true);gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL,true);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);
+gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,GDX);gl.bindBuffer(gl.ARRAY_BUFFER,gq.b);gl.enableVertexAttribArray(gq.a);gl.vertexAttribPointer(gq.a,2,gl.FLOAT,false,0,0);gl.drawArrays(gl.TRIANGLE_STRIP,0,4);gl.disable(gl.BLEND);gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL,false);gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL,false);gl.disableVertexAttribArray(gq.a);window.__gqe=gl.getError()}catch(e){window.__gqerr=String(e)}};
+const loop=(t,fr)=>{
       s.requestAnimationFrame(loop);
       const lay=s.renderState.baseLayer;gl.bindFramebuffer(gl.FRAMEBUFFER,lay.framebuffer);gl.clearColor(0,0,0,0);gl.clear(gl.COLOR_BUFFER_BIT);
       const pose=fr.getViewerPose(ref);if(!pose){lostTrack++;return}
-      const v=pose.views[0];lastHit=null;if(hs){try{const r=fr.getHitTestResults(hs);if(r.length){const hp=r[0].getPose(ref);if(hp)lastHit=[hp.transform.position.x,hp.transform.position.y,hp.transform.position.z]}}catch(e){}}curM=v.transform.matrix;if(GUIDE.kind==='obj'&&GUIDE.anchor)GUIDE.preview(v.projectionMatrix,v.transform.matrix);sizeGuide();{const mm=v.transform.matrix;GUIDE.motion(mm,t);if(!GUIDE.started)GUIDE.arm(mm);GUIDE.draw($('gd').getContext('2d'),$('gd').width,$('gd').height,v.projectionMatrix,mm);if(!(t-(window.__hl||0)<200)){window.__hl=t;hud(frames.length,mm);$('pcount').textContent='صور: '+frames.filter(f=>f.photo).length}}
+      const v=pose.views[0];lastHit=null;if(hs){try{const r=fr.getHitTestResults(hs);if(r.length){const hp=r[0].getPose(ref);if(hp)lastHit=[hp.transform.position.x,hp.transform.position.y,hp.transform.position.z]}}catch(e){}}curM=v.transform.matrix;if(GUIDE.kind==='obj'&&GUIDE.anchor)GUIDE.preview(v.projectionMatrix,v.transform.matrix);sizeGDX();{const mm=v.transform.matrix;GUIDE.motion(mm,t);if(!GUIDE.started)GUIDE.arm(mm);GUIDE.draw(GDX.getContext('2d'),GDX.width,GDX.height,v.projectionMatrix,mm);if(!(t-(window.__hl||0)<200)){window.__hl=t;hud(frames.length,mm);$('pcount').textContent='صور: '+frames.filter(f=>f.photo).length}}
       if(photoReq){photoReq=false;const mm=v.transform.matrix;
         if(GUIDE.tooFast()){$('st').textContent='ثبّت الموبايل لحظة وبعدين صوّر تاني';}
         else if(!GUIDE.canShoot(v.projectionMatrix,mm)){$('st').textContent='صوّب على الجسم وخلّي المسافة بين 15 و100 سم'}
@@ -308,7 +313,7 @@ async function start(){
         }
         if(frames.length>=MAXFRAMES){recording=false;$('rec').textContent='سجّل';$('st').textContent='وصلنا للحد الأقصى ('+MAXFRAMES+' صورة). اضغط إنهاء.'}
       }
-    };
+    drawGridGL(lay);};
     let t0=0;
     $('rec').onclick=()=>{
       if(mode!=='video'){if(mode==='object'&&GUIDE.kind!=='obj'){$('st').textContent='حدّد مكان الجسم الأول: صوّب على الطاولة واضغط "حط الجسم هنا"';return}GUIDE.begin();photoReq=true;return}
