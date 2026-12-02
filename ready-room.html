@@ -114,9 +114,9 @@ const PH=[['Sofa_01','Poly Haven كنبة'],['ArmChair_01','Poly Haven كرسي'
  const b=document.createElement('optgroup');b.label='Poly Haven (مجسمات حقيقية)';PH.forEach(k=>{const o=document.createElement('option');o.value='p:'+k[0];o.textContent=k[1];b.appendChild(o)});$('cat').appendChild(b)}
 const loader=new GLTFLoader();const MAPC={"ArmChair_01": [0, 1], "ClassicNightstand_01": [2], "Shelf_01": [3], "Sofa_01": [4], "WoodenTable_01": [5], "bedDouble": [5], "bedSingle": [5], "bookcaseClosedWide": [5], "bookcaseOpen": [6], "books": [6], "cabinetBedDrawerTable": [6], "cabinetTelevision": [6], "chair": [6], "chairDesk": [6], "chairModernCushion": [6], "coatRackStanding": [6], "computerScreen": [6], "desk": [6], "deskCorner": [6], "doorway": [6], "kitchenFridge": [7], "lampRoundFloor": [7], "lampSquareFloor": [7], "lampSquareTable": [7], "laptop": [7], "loungeChair": [7], "loungeChairRelax": [7], "loungeDesignSofa": [7], "loungeSofa": [7], "loungeSofaCorner": [7], "pillow": [7], "plantSmall1": [7], "pottedPlant": [7], "rugRectangle": [7], "rugRound": [7], "sideTable": [7], "stoolBar": [7], "table": [7], "tableCoffee": [7], "tableGlass": [8], "tableRound": [8], "televisionModern": [8], "trashcan": [8], "wallWindow": [8]};
 function loadScript(u){return new Promise((ok,no)=>{const e=document.createElement('script');e.src=u;e.onload=ok;e.onerror=no;document.head.appendChild(e)})}
-const loadedC={};
+const loadedC={};let loadChain=Promise.resolve();
 function loadMD(id,cb,fail){window.MD=window.MD||{};const need=(MAPC[id]||[]);
- Promise.all(need.map(n=>loadedC[n]||(loadedC[n]=loadScript('models-data/md-'+n+'.js')))).then(()=>{const b=atob(MD[id]),u=new Uint8Array(b.length);for(let i=0;i<b.length;i++)u[i]=b.charCodeAt(i);cb(u.buffer)}).catch(fail)}
+ need.reduce((p,n)=>p.then(()=>loadedC[n]||(loadedC[n]=loadScript('models-data/md-'+n+'.js'))),loadChain).then(()=>{const b=atob(MD[id]),u=new Uint8Array(b.length);for(let i=0;i<b.length;i++)u[i]=b.charCodeAt(i);cb(u.buffer)}).catch(fail)}
 function addModel(key,x=0,z=0,ry=0,sc=1,col=null){
  const kind=key[0],id=key.slice(2),dim=kind=='k'?(KEN.find(k=>k[0]==id)||[,,1])[2]:null;
  const G=new THREE.Group();G.userData={name:(kind=='k'?(KEN.find(k=>k[0]==id)||[,id])[1]:(PH.find(k=>k[0]==id)||[,id])[1]),sc,col:null,model:key};
