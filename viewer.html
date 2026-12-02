@@ -49,7 +49,7 @@ canvas{width:100%;display:block;background:#0a0a0c;border:1px solid var(--line);
 #kknav a.on{color:#fff;background:linear-gradient(180deg,rgba(255,255,255,.2),rgba(255,255,255,.07));box-shadow:inset 0 1px 0 rgba(255,255,255,.22)}
 body{padding-bottom:96px!important}
 </style></head><body>
-<header class="bar"><span class="logo"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l8 4.5v9L12 21l-8-4.5v-9z"/><path d="M12 12l8-4.5M12 12v9M12 12L4 7.5"/></svg></span><div><h1>عارض الالتقاط <span style="font-size:11px;font-weight:700;color:#7ee787;border:1px solid #2ea04355;border-radius:8px;padding:2px 7px;vertical-align:middle">v6</span></h1><p>المرحلة ب · كله جوه المتصفح ومفيش حاجة بتترفع · v5 (٢ ديسمبر): WebGL سريع + تنظيم بالمستويات + حفظ GLB/OBJ/PLY/STL</p></div></header>
+<header class="bar"><span class="logo"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l8 4.5v9L12 21l-8-4.5v-9z"/><path d="M12 12l8-4.5M12 12v9M12 12L4 7.5"/></svg></span><div><h1>عارض الالتقاط <span style="font-size:11px;font-weight:700;color:#7ee787;border:1px solid #2ea04355;border-radius:8px;padding:2px 7px;vertical-align:middle">v7</span></h1><p>المرحلة ب · كله جوه المتصفح ومفيش حاجة بتترفع · v5 (٢ ديسمبر): WebGL سريع + تنظيم بالمستويات + حفظ GLB/OBJ/PLY/STL</p></div></header>
 <label class="btn drop card" style="display:flex"><svg class="ic" width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 16V4M7 9l5-5 5 5"/><path d="M5 15v4h14v-4"/></svg><span>اختار ملف الالتقاط (zip)</span><small>اللي نزل من صفحة الالتقاط</small><input id="file" type="file" accept=".zip,application/zip,application/octet-stream" hidden></label>
 <div id="msg" class="box" hidden></div>
 <div id="app" hidden>
@@ -570,7 +570,7 @@ $('build').onclick=async()=>{
           const med=er[er.length>>1];aiFit.push({n:idx.length,med});
           if(a<=0||med>0.35){aiFit[aiFit.length-1].rejected=true;continue}
           km.est=new Uint8Array(GW*GH);
-          for(let pi=0;pi<GW*GH;pi++){if(km.d3[pi])continue;const iv=a*rel[pi]+b;if(iv<=1/8)continue;const d=1/Math.min(iv,1/0.3);
+          for(let pi=0;pi<GW*GH;pi++){if(km.d3[pi])continue;const iv=a*rel[pi]+b;if(iv<=1/7)continue;const d=1/Math.min(iv,1/0.3);
             km.d3[pi]=d;km.conf[pi]=1;km.est[pi]=1;nAI++}
         }
       }catch(e){aiFit.push({err:String(e.message||e)})}
@@ -605,26 +605,26 @@ $('build').onclick=async()=>{
       for(let pi=0;pi<GW*GH;pi++){if(!km.conf[pi]||!km.d3[pi])continue;
         const r=unP(km,pi,km.d3[pi]);
         for(let pj=0;pj<planes.length;pj++){const pl=planes[pj];
-          if(Math.abs(dot(pl.nn,[r[0],r[1],r[2]])-pl.off)<(km.est&&km.est[pi]?0.25:0.045)){
+          if(Math.abs(dot(pl.nn,[r[0],r[1],r[2]])-pl.off)<(km.est&&km.est[pi]?0.15:0.045)){
             const o=[km.m0[12],km.m0[13],km.m0[14]],dn=dot(pl.nn,r[3]);
-            if(Math.abs(dn)>0.25){const t=(pl.off-dot(pl.nn,o))/dn;if(t>0.2&&t<10){km.d3[pi]=t;km.planeTag[pi]=pj;nSnap++}}
+            const isE=km.est&&km.est[pi];if(Math.abs(dn)>(isE?0.5:0.25)){const t=(pl.off-dot(pl.nn,o))/dn;const d0=km.d3[pi];if(t>0.2&&t<10&&Math.abs(t-d0)<=(isE?Math.max(0.15,0.08*d0):Math.max(0.1,0.05*d0))){km.d3[pi]=t;km.planeTag[pi]=pj;nSnap++}}
             break}}}
     }
     // fill empty pixels strictly inside a plane region: >=5/8 neighbors on the same plane, iterate to convergence
     // (interior-only: never crosses a boundary where other-depth data exists, so recesses like windows survive)
     let nFill=0;
     for(const km of kdmaps){
-      for(let pass=0;pass<8;pass++){
+      for(let pass=0;pass<3;pass++){
         const tag=Int8Array.from(km.planeTag),dep=Float32Array.from(km.d3),out=[];
         for(let gy=1;gy<GH-1;gy++)for(let gx=1;gx<GW-1;gx++){const pi=gy*GW+gx;
           if(dep[pi])continue;
           const cnt=[0,0,0,0,0,0];
           for(let dy=-1;dy<=1;dy++)for(let dx=-1;dx<=1;dx++){const t=tag[(gy+dy)*GW+gx+dx];if(t>=0)cnt[t]++}
-          let pj=-1;for(let j=0;j<planes.length;j++)if(cnt[j]>=4&&(pj<0||cnt[j]>cnt[pj]))pj=j;
+          let pj=-1;for(let j=0;j<planes.length;j++)if(cnt[j]>=5&&(pj<0||cnt[j]>cnt[pj]))pj=j;
           if(pj<0)continue;
           const gx2=gx*ST,gy2=gy*ST,dd=[(gx2-km.k0.cx)/km.k0.fx,-(gy2-km.k0.cy)/km.k0.fy,-1],l=Math.hypot(...dd);
           const dn=(km.m0[0]*dd[0]+km.m0[4]*dd[1]+km.m0[8]*dd[2])*planes[pj].nn[0]/l+(km.m0[1]*dd[0]+km.m0[5]*dd[1]+km.m0[9]*dd[2])*planes[pj].nn[1]/l+(km.m0[2]*dd[0]+km.m0[6]*dd[1]+km.m0[10]*dd[2])*planes[pj].nn[2]/l;
-          if(Math.abs(dn)<0.2)continue;
+          if(Math.abs(dn)<0.45)continue;
           const o=[km.m0[12],km.m0[13],km.m0[14]],t=(planes[pj].off-dot(planes[pj].nn,o))/dn;
           if(t>0.2&&t<10)out.push([pi,pj,t])}
         for(const[pi,pj,t]of out){km.d3[pi]=t;km.planeTag[pi]=pj;km.conf[pi]=1;nFill++}
@@ -640,8 +640,9 @@ $('build').onclick=async()=>{
       const okd=(i,j,k)=>conf[i]&&conf[j]&&conf[k]&&d3[i]&&d3[j]&&d3[k]&&Math.abs(d3[i]-d3[j])/d3[i]<0.10&&Math.abs(d3[i]-d3[k])/d3[i]<0.10&&Math.abs(d3[j]-d3[k])/d3[j]<0.10;
       const GS=nAI>150000?2:1; // decimate display/export mesh on dense AI-filled builds (triangle budget)
       for(let gy=0;gy<GH-GS;gy+=GS)for(let gx=0;gx<GW-GS;gx+=GS){const a=gy*GW+gx,b=a+GS,c=a+GS*GW,e=a+GS*GW+GS;
-        if(okd(a,b,c)){tris.push({p:[un(a,d3[a]),un(b,d3[b]),un(c,d3[c])],c:colG(a),cv:[colG(a),colG(b),colG(c)]});pts.push(un(a,d3[a]))}
-        if(okd(b,e,c)){tris.push({p:[un(b,d3[b]),un(e,d3[e]),un(c,d3[c])],c:colG(b),cv:[colG(b),colG(e),colG(c)]});pts.push(un(b,d3[b]))}
+        const stretch=(P,Q,R_)=>{const dd=d3[a]||1,lim=4*GS*ST*dd/k0.fx+0.04;const e1=[Q[0]-P[0],Q[1]-P[1],Q[2]-P[2]],e2=[R_[0]-P[0],R_[1]-P[1],R_[2]-P[2]],nn=[e1[1]*e2[2]-e1[2]*e2[1],e1[2]*e2[0]-e1[0]*e2[2],e1[0]*e2[1]-e1[1]*e2[0]],nl=Math.hypot(nn[0],nn[1],nn[2])||1e-12,rr=[P[0]-m0[12],P[1]-m0[13],P[2]-m0[14]],rl=Math.hypot(rr[0],rr[1],rr[2])||1e-12;if(Math.abs(nn[0]*rr[0]+nn[1]*rr[1]+nn[2]*rr[2])/(nl*rl)<0.2)return false;return Math.hypot(P[0]-Q[0],P[1]-Q[1],P[2]-Q[2])<lim&&Math.hypot(P[0]-R_[0],P[1]-R_[1],P[2]-R_[2])<lim&&Math.hypot(Q[0]-R_[0],Q[1]-R_[1],Q[2]-R_[2])<lim};
+        if(okd(a,b,c)&&stretch(un(a,d3[a]),un(b,d3[b]),un(c,d3[c]))){tris.push({p:[un(a,d3[a]),un(b,d3[b]),un(c,d3[c])],c:colG(a),cv:[colG(a),colG(b),colG(c)]});pts.push(un(a,d3[a]))}
+        if(okd(b,e,c)&&stretch(un(b,d3[b]),un(e,d3[e]),un(c,d3[c]))){tris.push({p:[un(b,d3[b]),un(e,d3[e]),un(c,d3[c])],c:colG(b),cv:[colG(b),colG(e),colG(c)]});pts.push(un(b,d3[b]))}
         else if(conf[a]&&d3[a])pts.push(un(a,d3[a]))}
     }
     const up=[0,0,0];for(const p of poses){up[0]+=p.camera_to_world[4];up[1]+=p.camera_to_world[5];up[2]+=p.camera_to_world[6]}const ul=Math.hypot(...up);up[0]/=ul;up[1]/=ul;up[2]/=ul;
