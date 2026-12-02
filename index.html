@@ -107,7 +107,7 @@ html.xr,html.xr body{background:transparent!important}html.xr body::before,html.
 <div id="msg" class="box" hidden></div>
 <div id="out"></div>
 
-<div id="ov"><div id="flash"></div><div id="pcount"></div><canvas id="gd"></canvas><div class="top"><div id="st">جاهز</div><div class="hud"><canvas id="ring" width="120" height="120"></canvas><div class="meters"><div class="m"><span id="ml">المسافة</span><i class="mbar"><b id="mb"></b></i><em id="mv">0 / 1.5 م</em></div><div class="m"><span>التغطية</span><i class="mbar"><b id="mc"></b></i><em id="mcv">0%</em></div><div class="chip okc" id="spd">السرعة تمام</div></div></div></div><div class="mode"><button id="modeV" class="on">فيديو</button><button id="modeP" class="s">صور</button><button id="modeO" class="s">جسم</button></div><div id="ret"></div><button id="place" class="s" hidden>حط الجسم هنا</button><div class="bot"><button id="rec">سجّل</button><button id="shot" aria-label="صوّرة" hidden></button><button id="fin" class="s">إنهاء</button></div></div>
+<div id="ov"><div id="flash"></div><div id="pcount"></div><canvas id="gd"></canvas><div class="top"><div id="st">جاهز</div><div class="hud"><canvas id="ring" width="120" height="120"></canvas><div class="meters"><div class="m"><span id="ml">المسافة</span><i class="mbar"><b id="mb"></b></i><em id="mv">0 / 1.5 م</em></div><div class="m"><span>التغطية</span><i class="mbar"><b id="mc"></b></i><em id="mcv">0%</em></div><div class="chip okc" id="spd">السرعة تمام</div></div></div></div><div class="mode"><button id="modeV" class="on">فيديو</button><button id="modeP" class="s">صور</button><button id="modeO" class="s">جسم</button></div><div id="ret"></div><button id="place" class="s" hidden>حط الجسم هنا</button><button id="replace" class="s" hidden>غيّر المكان</button><div class="seg" style="position:absolute;bottom:208px;left:0;right:0;display:flex;gap:6px;justify-content:center;pointer-events:auto"><button class="s nj" data-d="L" hidden>◀</button><button class="s nj" data-d="F" hidden>▲</button><button class="s nj" data-d="B" hidden>▼</button><button class="s nj" data-d="R" hidden>▶</button></div><div class="bot"><button id="rec">سجّل</button><button id="shot" aria-label="صوّرة" hidden></button><button id="fin" class="s">إنهاء</button></div></div>
 <canvas id="c" width="16" height="16" style="position:absolute;width:1px;height:1px;opacity:0"></canvas>
 <script>
 // store-only zip writer
@@ -285,14 +285,14 @@ async function start(){
   frames=[];recording=false;noCam=0;lostTrack=0;$('out').innerHTML='';GUIDE.reset();
   try{
     if(!gl)glInit();
-    document.documentElement.classList.add('xr');let s;try{s=await xr.requestSession('immersive-ar',{requiredFeatures:['local'],optionalFeatures:['camera-access','dom-overlay','hit-test','depth-sensing'],domOverlay:{root:$('ov')},depthSensing:{usagePreference:['cpu-optimized'],dataFormatPreference:['luminance-alpha','float32']}});}catch(e){document.documentElement.classList.remove('xr');throw e}
+    document.documentElement.classList.add('xr');let s;try{s=await xr.requestSession('immersive-ar',{requiredFeatures:['local'],optionalFeatures:['camera-access','dom-overlay','hit-test','depth-sensing','anchors'],domOverlay:{root:$('ov')},depthSensing:{usagePreference:['cpu-optimized'],dataFormatPreference:['luminance-alpha','float32']}});}catch(e){document.documentElement.classList.remove('xr');throw e}
     session=s;enabled=Array.from(s.enabledFeatures||[]);
     binding=enabled.includes('camera-access')&&window.XRWebGLBinding?new XRWebGLBinding(s,gl):null;
     await s.updateRenderState({baseLayer:new XRWebGLLayer(s,gl)});
     const ref=await s.requestReferenceSpace('local');
     $('ov').style.display='block';$('rec').textContent='سجّل';$('rec').className='rec';
     $('st').textContent=binding?'جاهز. اتحرك ببطء لحد ما التتبع يثبت، وبعدين سجّل.':'تحذير: Chrome رفض camera-access. هيتسجل مكان الكاميرا بس من غير صور.';
-    let last=-1e9;let busy=0;let hs=null,lastHit=null,curM=null;
+    let last=-1e9;let busy=0;let hs=null,lastHit=null,curM=null;let xrAnchor=null,pendingAnchor=null;
     if(enabled.includes('hit-test')){try{s.requestReferenceSpace('viewer').then(vs=>s.requestHitTestSource({space:vs})).then(h=>{hs=h}).catch(()=>{})}catch(e){}}
     s.addEventListener('end',()=>{document.documentElement.classList.remove('xr');recording=false;$('ov').style.display='none';session=null;finish()});
     const GDX=document.createElement('canvas');window.__gdx=GDX;const sizeGDX=()=>{const d=Math.min(window.devicePixelRatio||1,2),W=Math.round(innerWidth*d),H=Math.round(innerHeight*d);if(GDX.width!==W||GDX.height!==H){GDX.width=W;GDX.height=H}};
@@ -304,6 +304,8 @@ const loop=(t,fr)=>{
       s.requestAnimationFrame(loop);
       const lay=s.renderState.baseLayer;gl.bindFramebuffer(gl.FRAMEBUFFER,lay.framebuffer);gl.clearColor(0,0,0,0);gl.clear(gl.COLOR_BUFFER_BIT);
       const pose=fr.getViewerPose(ref);if(!pose){lostTrack++;return}
+      if(pendingAnchor&&fr.createAnchor){const pp=pendingAnchor;pendingAnchor=null;try{fr.createAnchor(new XRRigidTransform({x:pp[0],y:pp[1],z:pp[2]}),ref).then(a=>{xrAnchor=a}).catch(()=>{})}catch(e){}}
+      if(xrAnchor){try{const ap=fr.getPose(xrAnchor.anchorSpace,ref);if(ap){const q=ap.transform.position;GUIDE.moveAnchor([q.x,q.y,q.z])}}catch(e){}}
       const v=pose.views[0];lastHit=null;if(hs){try{const r=fr.getHitTestResults(hs);if(r.length){const hp=r[0].getPose(ref);if(hp)lastHit=[hp.transform.position.x,hp.transform.position.y,hp.transform.position.z]}}catch(e){}}curM=v.transform.matrix;if(GUIDE.kind==='obj'&&GUIDE.anchor)GUIDE.preview(v.projectionMatrix,v.transform.matrix);sizeGDX();{const mm=v.transform.matrix;GUIDE.motion(mm,t);if(mode==='object'&&GUIDE.kind!=='obj')drawPlaceHint(GDX.getContext('2d'),GDX.width,GDX.height,v.projectionMatrix,mm,lastHit);else{if(!GUIDE.started)GUIDE.arm(mm);GUIDE.draw(GDX.getContext('2d'),GDX.width,GDX.height,v.projectionMatrix,mm);}if(!(t-(window.__hl||0)<200)){window.__hl=t;hud(frames.length,mm);$('pcount').textContent='صور: '+frames.filter(f=>f.photo).length}}
       if(photoReq){photoReq=false;const mm=v.transform.matrix;
         if(GUIDE.tooFast()){$('st').textContent='ثبّت الموبايل لحظة وبعدين صوّر تاني';}
@@ -345,13 +347,19 @@ const loop=(t,fr)=>{
       $('modeV').className=m==='video'?'on':'s';$('modeP').className=m==='photo'?'on':'s';$('modeO').className=m==='object'?'on':'s';
       $('rec').textContent=m==='video'?'سجّل':'';$('rec').className='rec';$('shot').hidden=!(m==='video'&&recording);
       if(m!=='video'){recording=false}
-      if((m==='object')!==(was==='obj')){GUIDE.reset()}
-      $('place').hidden=!(m==='object'&&GUIDE.kind!=='obj');$('ret').style.display=$('place').hidden?'none':'block';
+      $('place').hidden=!(m==='object'&&GUIDE.kind!=='obj');$('replace').hidden=!(m==='object'&&GUIDE.kind==='obj');document.querySelectorAll('.nj').forEach(b=>b.hidden=$('replace').hidden);
+      $('ret').style.display=$('place').hidden?'none':'block';
       if(m==='photo')$('st').textContent='وضع الصور: ثبّت الموبايل وصوّر كل اتجاه، لحد ما المربعات تبقى خضرا.';
       if(m==='object')$('st').textContent='وضع الجسم: صوّب على الطاولة عند الجسم واضغط "حط الجسم هنا"، وبعدين لفّ حواليه وصوّر.'};
     $('place').onclick=()=>{const m=curM;if(!m)return;const pos=placeCandidate(m,lastHit);
-      GUIDE.configObject(pos,m);$('place').hidden=true;$('ret').style.display='none';$('st').textContent='اتحدد. لفّ حوالين الجسم ببطء وصوّر من كل اتجاه لحد ما القبّة تبقى خضرا.'};
-    $('shot').onclick=()=>{photoReq=true};['place','shot'].forEach(i=>$(i).addEventListener('beforexrselect',ev=>ev.preventDefault()));
+      if(xrAnchor){try{xrAnchor.delete()}catch(e){}xrAnchor=null}pendingAnchor=pos;
+      GUIDE.configObject(pos,m);$('place').hidden=true;$('replace').hidden=false;document.querySelectorAll('.nj').forEach(b=>b.hidden=false);$('ret').style.display='none';$('st').textContent='اتحدد. لو مش مظبوط: انقله بالأسهم أو اضغط "غيّر المكان". لفّ حوالين الجسم ببطء وصوّر.'};
+    $('replace').onclick=()=>{if(xrAnchor){try{xrAnchor.delete()}catch(e){}xrAnchor=null}pendingAnchor=null;GUIDE.reset();$('place').hidden=false;$('replace').hidden=true;document.querySelectorAll('.nj').forEach(b=>b.hidden=true);$('ret').style.display='block';$('st').textContent='صوّب على الجسم واضغط "حط الجسم هنا"'};
+    document.querySelectorAll('.nj').forEach(b=>b.onclick=()=>{const m=curM,a=GUIDE.anchor;if(!m||!a)return;
+      let r=[m[0],0,m[2]],f=[-m[8],0,-m[10]];const n=v=>{const l=Math.hypot(v[0],v[2])||1;return [v[0]/l,0,v[2]/l]};r=n(r);f=n(f);const st=.02;
+      const d=b.dataset.d;const mv=d==='L'?[-r[0],0,-r[2]]:d==='R'?r:d==='F'?f:[-f[0],0,-f[2]];
+      const p=[a[0]+mv[0]*st,a[1]+mv[1]*st,a[2]+mv[2]*st];GUIDE.moveAnchor(p);pendingAnchor=p});
+    $('shot').onclick=()=>{photoReq=true};['place','shot','replace'].forEach(i=>$(i).addEventListener('beforexrselect',ev=>ev.preventDefault()));document.querySelectorAll('.nj').forEach(b=>b.addEventListener('beforexrselect',ev=>ev.preventDefault()));
     $('modeV').onclick=()=>setMode('video');$('modeP').onclick=()=>setMode('photo');$('modeO').onclick=()=>setMode('object');['modeV','modeP','modeO'].forEach(i=>$(i).addEventListener('beforexrselect',ev=>ev.preventDefault()));if(Q.get('mode')==='object')setMode('object');
     $('fin').onclick=()=>{const g=GUIDE.status(mode==='object'?GUIDE.OBJ_MIN:mode==='photo'?40:MIN_FRAMES,frames.length);if(g.ok||Q.get('relax')==='1'||performance.now()-armT<4000){s.end();return}armT=performance.now();$('st').innerHTML='لسه ناقص: '+g.miss.join('، ')+'<br><b>اضغط إنهاء تاني لو عايز تنهي دلوقتي.</b>'};
     ['beforexrselect'].forEach(e=>{$('rec').addEventListener(e,ev=>ev.preventDefault());$('fin').addEventListener(e,ev=>ev.preventDefault())});
