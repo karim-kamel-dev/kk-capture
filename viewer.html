@@ -60,7 +60,10 @@ body{padding-bottom:96px!important}
  <section class="card"><h2><svg class="ic" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l8 4.5v9L12 21l-8-4.5v-9z"/><path d="M12 12l8-4.5M12 12v9M12 12L4 7.5"/></svg>المكعب التجريبي</h2>
   <div class="seg"><button id="pick" class="s"><svg class="ic" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 21s7-6.2 7-11.5A7 7 0 005 9.5C5 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/></svg>ثبّت المكعب</button><button id="front" class="s"><svg class="ic" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg>قدّام الكاميرا</button><button id="hide" class="s"><svg class="ic" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.6-6.5 10-6.5S22 12 22 12s-3.6 6.5-10 6.5S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>إخفاء</button></div>
   <div id="pickmsg" class="box" hidden></div>
-  <div class="row" style="margin-top:14px"><span>الحجم</span><input id="size" class="grow" type="range" min="5" max="100" value="30"><span id="sizev" class="mut">30 سم</span></div></section>
+  <div class="row" style="margin-top:14px"><span>الحجم</span><input id="size" class="grow" type="range" min="5" max="100" value="30"><span id="sizev" class="mut">30 سم</span></div>
+  <div class="seg" style="margin-top:10px"><button id="pickfloor" class="s">حدد الأرضية/الترابيزة</button><button id="basetg" class="on">القاعدة على السطح</button></div>
+  <div class="seg" style="margin-top:10px;grid-template-columns:repeat(3,1fr)"><button id="mL" class="s">شمال</button><button id="mF" class="s">أبعد</button><button id="mR" class="s">يمين</button><button id="mB" class="s">أقرب</button><button id="mU" class="s">فوق</button><button id="mD" class="s">تحت</button></div>
+</section>
  <section class="card"><h2><svg class="ic" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l8 4.5v9L12 21l-8-4.5v-9z"/><path d="M12 12l8-4.5M12 12v9M12 12L4 7.5"/></svg>مسار الكاميرا (اسحب للتدوير)</h2>
   <canvas id="cv3"></canvas>
   <p class="mut" style="margin:10px 0 0">الخط الأخضر مسار الكاميرا. النقط الحمراء فريمات مهزوزة. المستطيل = الأرضية (تقديرية).</p></section>
@@ -100,7 +103,7 @@ function closest(r1,r2){const w=sub(r1.o,r2.o),a=dot(r1.d,r1.d),b=dot(r1.d,r2.d)
   if(Math.abs(den)<1e-9)return null;const s=(b*e-c*d)/den,t=(a*e-b*d)/den;const p1=add(r1.o,mul(r1.d,s)),p2=add(r2.o,mul(r2.d,t));
   return {p:mul(add(p1,p2),.5),gap:Math.hypot(...sub(p1,p2)),s,t,ang:Math.acos(Math.min(1,Math.abs(b)/Math.sqrt(a*c)))*180/Math.PI}}
 // ---------- state
-let meta,poses=[],zip,cur=0,playing=false,timer=null,cube={c:null,s:0.3,show:true},pickA=null,picking=false;
+let pickKind='obj',meta,poses=[],zip,cur=0,playing=false,timer=null,cube={c:null,s:0.3,show:true,base:true,by:null,floor:null},pickA=null,picking=false;
 const cache=new Map();
 async function frameBitmap(i){
   if(cache.has(i)){const b=cache.get(i);cache.delete(i);cache.set(i,b);return b}
@@ -134,17 +137,28 @@ cv.addEventListener('pointerdown',ev=>{
   const A=poses[pickA.f];if(Math.abs(cur-pickA.f)<4){$('pickmsg').innerHTML='<span class="bad">الفريم قريب جدًا من الأول. اختار فريم أبعد.</span>';return}
   const R=closest(rayOf(A,pickA.u,pickA.v),rayOf(f,u,v));
   if(!R||R.s<=0||R.t<=0||R.ang<1.5){$('pickmsg').innerHTML='<span class="bad">النقطتين مش بيدّوا مكان واضح (زاوية صغيرة أو ورا الكاميرا). جرّب فريم أبعد.</span>';pickA=null;return}
-  cube.c=R.p;fit();cube.show=true;picking=false;pickA=null;$('pick').className='s';
+  if(pickKind==='floor'){cube.floor=R.p[1];if(!cube.c)cube.c=R.p.slice();seat()}else{cube.c=R.p.slice();cube.by=R.p[1];if(cube.base&&cube.floor==null)cube.c[1]=cube.by+cube.s/2;else seat()}fit();cube.show=true;picking=false;pickA=null;$('pick').className='s';$('pickfloor').className='s';
   $('pickmsg').innerHTML='<span class="good">اتثبّت.</span> البعد عن الكاميرا حوالي '+(Math.hypot(...sub(R.p,[f.camera_to_world[12],f.camera_to_world[13],f.camera_to_world[14]]))).toFixed(2)+' م، والفرق بين الشعاعين '+(R.gap*100).toFixed(1)+' سم (كل ما قل كان أدق). شغّل الفيديو وشوف هل لسه ثابت.'+(R.ang<6?'<br><span class="bad">الزاوية بين الفريمين '+R.ang.toFixed(1)+' درجة بس، فالمكان تقريبي وممكن يغلط بحوالي '+((Math.hypot(...sub(R.p,A.camera_to_world.slice(12,15)))*(5/intr(f).fx))/(R.ang*Math.PI/180)).toFixed(2)+' م لو الضغطة غلطت 5 بكسل. اختار فريمين أبعد عن بعض (امشي أكتر وانت بتسجل).</span>':'');
   drawFrame()});
-$('pick').onclick=()=>{picking=!picking;pickA=null;$('pick').className=picking?'on':'s';$('pickmsg').hidden=!picking;if(picking)$('pickmsg').textContent='اضغط على نقطة في الصورة (مثلاً ركن الترابيزة أو الأرضية).';drawFrame()};
-$('front').onclick=()=>{const m=poses[cur].camera_to_world;const fw=[-m[8],-m[9],-m[10]];cube.c=add([m[12],m[13],m[14]],mul(fw,1.5));fit();cube.show=true;$('pickmsg').hidden=false;$('pickmsg').textContent='المكعب على بعد 1.5 م قدام الكاميرا في الفريم ده.';drawFrame()};
+$('pick').onclick=()=>{pickKind='obj';picking=!picking;pickA=null;$('pick').className=picking?'on':'s';$('pickmsg').hidden=!picking;if(picking)$('pickmsg').textContent='اضغط على نقطة في الصورة (مثلاً ركن الترابيزة أو الأرضية).';drawFrame()};
+$('front').onclick=()=>{const m=poses[cur].camera_to_world;const fw=[-m[8],-m[9],-m[10]];cube.c=add([m[12],m[13],m[14]],mul(fw,1.5));cube.by=null;if(cube.floor!=null)seat();fit();cube.show=true;$('pickmsg').hidden=false;$('pickmsg').textContent='المكعب على بعد 1.5 م قدام الكاميرا، وارتفاعه تقريبي (ممكن يبان عايم). اضغط "حدد الأرضية/الترابيزة" عشان قاعدته تتحط على السطح.';drawFrame()};
+
+$('pickfloor').onclick=()=>{pickKind='floor';picking=!picking;pickA=null;$('pickfloor').className=picking?'on':'s';$('pickmsg').hidden=!picking;if(picking)$('pickmsg').textContent='اضغط على نقطة على الأرض أو سطح الترابيزة اللي الجسم عليها، وبعدين نفس النقطة في فريم تاني. القاعدة هتتحط على الارتفاع ده.';drawFrame()};
+$('basetg').onclick=()=>{cube.base=!cube.base;$('basetg').className=cube.base?'on':'s';seat();drawFrame()};
+function nudge(dir){if(!cube.c)return;const m=poses[cur].camera_to_world;let r=[m[0],0,m[2]],f=[-m[8],0,-m[10]];const n=v=>{const l=Math.hypot(v[0],v[2])||1;return [v[0]/l,0,v[2]/l]};r=n(r);f=n(f);const st=.05;
+  if(dir==='L')cube.c=add(cube.c,mul(r,-st));if(dir==='R')cube.c=add(cube.c,mul(r,st));if(dir==='F')cube.c=add(cube.c,mul(f,st));if(dir==='B')cube.c=add(cube.c,mul(f,-st));
+  if(dir==='U'){cube.c[1]+=st;if(cube.base){const b=cube.c[1]-cube.s/2;if(cube.floor!=null)cube.floor=b;else cube.by=b}}if(dir==='D'){cube.c[1]-=st;if(cube.base){const b=cube.c[1]-cube.s/2;if(cube.floor!=null)cube.floor=b;else cube.by=b}}
+  fit();drawFrame()}
+for(const d of 'LRFBUD')$('m'+d).onclick=()=>nudge(d);
 $('hide').onclick=()=>{cube.show=!cube.show;drawFrame()};
-$('size').oninput=e=>{cube.s=e.target.value/100;$('sizev').textContent=e.target.value+' سم';drawFrame()};
+$('size').oninput=e=>{cube.s=e.target.value/100;seat();$('sizev').textContent=e.target.value+' سم';drawFrame()};
 $('sl').oninput=e=>{cur=+e.target.value;drawFrame()};
 $('play').onclick=()=>{playing=!playing;$('play').classList.toggle('p',playing);clearInterval(timer);if(playing){const dt=Math.max(60,(poses[poses.length-1].time_ms-poses[0].time_ms)/(poses.length-1));timer=setInterval(async()=>{cur=(cur+1)%poses.length;await drawFrame()},dt)}};
 // ---------- 3D orbit view
 const c3=$('cv3'),x3=c3.getContext('2d');let yaw=0.6,pitch=0.45,dist=3,center=[0,0,0],floorY=0,sharpThr=0;
+
+const baseY=()=>cube.floor!=null?cube.floor:cube.by;
+function seat(){if(cube.c&&cube.base&&baseY()!=null)cube.c[1]=baseY()+cube.s/2}
 function fit(){const pts=poses.map(p=>[p.camera_to_world[12],p.camera_to_world[13],p.camera_to_world[14]]);if(cube.c)pts.push(cube.c);
   const mn=[0,1,2].map(a=>Math.min(...pts.map(p=>p[a]))),mx=[0,1,2].map(a=>Math.max(...pts.map(p=>p[a])));center=mn.map((v,i)=>(v+mx[i])/2);
   const pm=[0,1,2].map(a=>Math.min(...poses.map(p=>p.camera_to_world[12+a])));floorY=pm[1]-1.3;dist=Math.max(3,Math.hypot(...sub(mx,mn))*1.7+1.5)}
@@ -177,7 +191,7 @@ async function load(buf){
     meta=JSON.parse(dec.decode(await zip.get('meta.json')));poses=JSON.parse(dec.decode(await zip.get('poses.json')));
   }catch(e){$('msg').innerHTML='<span class="bad">فشل: '+e.message+'</span>';return}
   poses=poses.filter(p=>p.width>0);if(!poses.length){$('msg').innerHTML='<span class="bad">مفيش صور في الملف.</span>';return}
-  cache.clear();cur=0;cube={c:null,s:0.3,show:true};
+  cache.clear();cur=0;cube={c:null,s:0.3,show:true,base:true,by:null,floor:null};
   const pos=poses.map(p=>[p.camera_to_world[12],p.camera_to_world[13],p.camera_to_world[14]]);
   let len=0;for(let i=1;i<pos.length;i++)len+=Math.hypot(...sub(pos[i],pos[i-1]));
   const mn=[0,1,2].map(a=>Math.min(...pos.map(p=>p[a]))),mx=[0,1,2].map(a=>Math.max(...pos.map(p=>p[a])));
