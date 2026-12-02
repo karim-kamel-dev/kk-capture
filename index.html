@@ -189,11 +189,11 @@ function readCamera(camTex,w,h,layerFb){
 
 // ---- guided coverage (AR-style grid), baseline, speed
 const GUIDE=(()=>{
-  let NY=60,PB=Array.from({length:21},(_,i)=>-60+i*6),R=2,PH=3,kind='room';const TARGET_BASE=1.5,PAR=0.4,REQ_COV=0.7,MAXSP=0.3,MAXROT=40,OBJ_MIN=50;
+  let NY=60,PB=Array.from({length:21},(_,i)=>-60+i*6),R=2,PH=3,DR=2,kind='room';const TARGET_BASE=1.5,PAR=0.4,REQ_COV=0.7,MAXSP=0.3,MAXROT=40,OBJ_MIN=50;
   const rad=Math.PI/180;let cells=[],anchor=null,yaw0=0,started=false,minx=1e9,maxx=-1e9,minz=1e9,maxz=-1e9,nrec=0,prev=null,sp=0,rot=0;
   const dirv=(y,p)=>{const a=(y+yaw0)*rad,b=p*rad;return [Math.sin(a)*Math.cos(b),Math.sin(b),-Math.cos(a)*Math.cos(b)]};
-  function roomCfg(){NY=60;PB=Array.from({length:21},(_,i)=>-60+i*6);R=2;PH=3;kind='room'}
-  function configObject(pos,m){NY=18;PB=[10,30,50,70];R=0.15;PH=10;kind='obj';cells=[];for(let pb=0;pb<PB.length;pb++)for(let yi=0;yi<NY;yi++)cells.push({yi,pb,yaw:yi*360/NY,pit:PB[pb],seen:0,p1:null,far:0,st:0,req:true,vis:false});
+  function roomCfg(){NY=60;PB=Array.from({length:21},(_,i)=>-60+i*6);R=2;PH=3;DR=2;kind='room'}
+  function configObject(pos,m){NY=18;PB=[10,30,50,70];R=0.15;PH=10;DR=0.09;kind='obj';cells=[];for(let pb=0;pb<PB.length;pb++)for(let yi=0;yi<NY;yi++)cells.push({yi,pb,yaw:yi*360/NY,pit:PB[pb],seen:0,p1:null,far:0,st:0,req:true,vis:false});
     anchor=pos.slice();const q=pose(m),fw=[-q.b[0],-q.b[1],-q.b[2]];yaw0=Math.atan2(fw[0],-fw[2])/rad+180;started=true;nrec=0;minx=minz=1e9;maxx=maxz=-1e9}
   function reset(){roomCfg();cells=[];for(let pb=0;pb<PB.length;pb++)for(let yi=0;yi<NY;yi++)cells.push({yi,pb,yaw:yi*360/NY,pit:PB[pb],seen:0,p1:null,far:0,st:0,req:pb>=5&&pb<=15,vis:false});
     started=false;minx=minz=1e9;maxx=maxz=-1e9;nrec=0;prev=null;sp=rot=0;anchor=null}
@@ -202,7 +202,7 @@ const GUIDE=(()=>{
     const cx=q.r[0]*d[0]+q.r[1]*d[1]+q.r[2]*d[2],cy=q.u[0]*d[0]+q.u[1]*d[1]+q.u[2]*d[2],cz=q.b[0]*d[0]+q.b[1]*d[1]+q.b[2]*d[2];
     const x=P[0]*cx+P[4]*cy+P[8]*cz+P[12],y=P[1]*cx+P[5]*cy+P[9]*cz+P[13],w=P[3]*cx+P[7]*cy+P[11]*cz+P[15];
     return {w,nx:x/w,ny:y/w}}
-  const at=(y,p)=>{const d=dirv(y,p);return [anchor[0]+d[0]*R,anchor[1]+d[1]*R,anchor[2]+d[2]*R]};
+  const at=(y,p)=>{const d=dirv(y,p),rr=DR;return [anchor[0]+d[0]*rr,anchor[1]+d[1]*rr,anchor[2]+d[2]*rr]};
   function arm(m){if(kind==='obj')return; // before recording starts the grid follows the user and faces their heading
     const q=pose(m);anchor=q.p.slice();const fw=[-q.b[0],-q.b[1],-q.b[2]];yaw0=Math.atan2(fw[0],-fw[2])/rad}
   function motion(m,t){const q=pose(m),fw=[-q.b[0],-q.b[1],-q.b[2]];
@@ -254,8 +254,29 @@ function hud(frames_n,m){
   s.textContent=fast?(GUIDE.rot>GUIDE.MAXROT?'بطّئ اللفّة':'بطّئ المشي'):'السرعة تمام';
   GUIDE.ring($('ring').getContext('2d'),120,m)}
 function sizeGuide(){const c=$('gd'),d=window.devicePixelRatio||1;const W=Math.round(innerWidth*d),H=Math.round(innerHeight*d);if(c.width!==W||c.height!==H){c.width=W;c.height=H}}
-
-// ---- session
+// pre-placement hint for object mode: small dashed ring + dome silhouette at the candidate spot (hit-test point or 45cm ahead)
+function placeCandidate(m,hit){const q={b:[m[8],m[9],m[10]],p:[m[12],m[13],m[14]]};return hit?[hit[0],hit[1]+0.05,hit[2]]:[q.p[0]-q.b[0]*0.45,q.p[1]-q.b[1]*0.45,q.p[2]-q.b[2]*0.45]}
+function drawPlaceHint(ctx,W,H,P,m,hit){
+  ctx.clearRect(0,0,W,H);
+  const q={r:[m[0],m[1],m[2]],u:[m[4],m[5],m[6]],b:[m[8],m[9],m[10]],p:[m[12],m[13],m[14]]};
+  const proj=X=>{const d=[X[0]-q.p[0],X[1]-q.p[1],X[2]-q.p[2]];
+    const cx=q.r[0]*d[0]+q.r[1]*d[1]+q.r[2]*d[2],cy=q.u[0]*d[0]+q.u[1]*d[1]+q.u[2]*d[2],cz=q.b[0]*d[0]+q.b[1]*d[1]+q.b[2]*d[2];
+    const x=P[0]*cx+P[4]*cy+P[8]*cz+P[12],y=P[1]*cx+P[5]*cy+P[9]*cz+P[13],w=P[3]*cx+P[7]*cy+P[11]*cz+P[15];
+    if(w<0.08)return null;return [(x/w*.5+.5)*W,(1-(y/w*.5+.5))*H]};
+  const c=placeCandidate(m,hit),R=0.09,k=W/430;
+  ctx.strokeStyle='rgba(150,235,205,.95)';ctx.lineWidth=1.6*k;ctx.setLineDash([6*k,5*k]);ctx.shadowColor='rgba(0,0,0,.55)';ctx.shadowBlur=2*k;
+  ctx.beginPath();let on=false;
+  for(let i=0;i<=36;i++){const a=i/36*2*Math.PI;const pt=proj([c[0]+Math.cos(a)*R,c[1]-0.05,c[2]+Math.sin(a)*R]);
+    if(!pt){on=false;continue}on?ctx.lineTo(pt[0],pt[1]):ctx.moveTo(pt[0],pt[1]);on=true}
+  ctx.stroke();
+  const fw=[-q.b[0],0,-q.b[2]],fl=Math.hypot(fw[0],fw[2])||1;fw[0]/=fl;fw[2]/=fl;const right=[-fw[2],0,fw[0]];
+  ctx.beginPath();on=false;
+  for(let i=0;i<=24;i++){const a=i/24*Math.PI;
+    const pt=proj([c[0]+Math.cos(a)*R*right[0],c[1]+Math.sin(a)*R,c[2]+Math.cos(a)*R*right[2]]);
+    if(!pt){on=false;continue}on?ctx.lineTo(pt[0],pt[1]):ctx.moveTo(pt[0],pt[1]);on=true}
+  ctx.stroke();ctx.setLineDash([]);
+  const cc=proj(c);if(cc){ctx.beginPath();ctx.arc(cc[0],cc[1],3.2*k,0,7);ctx.fillStyle='rgba(150,235,205,.95)';ctx.fill()}
+}
 async function start(){
   const xr=navigator.xr;
   if(!isSecureContext){msg('الصفحة لازم تتفتح من https أو localhost.','no');return}
@@ -283,7 +304,7 @@ const loop=(t,fr)=>{
       s.requestAnimationFrame(loop);
       const lay=s.renderState.baseLayer;gl.bindFramebuffer(gl.FRAMEBUFFER,lay.framebuffer);gl.clearColor(0,0,0,0);gl.clear(gl.COLOR_BUFFER_BIT);
       const pose=fr.getViewerPose(ref);if(!pose){lostTrack++;return}
-      const v=pose.views[0];lastHit=null;if(hs){try{const r=fr.getHitTestResults(hs);if(r.length){const hp=r[0].getPose(ref);if(hp)lastHit=[hp.transform.position.x,hp.transform.position.y,hp.transform.position.z]}}catch(e){}}curM=v.transform.matrix;if(GUIDE.kind==='obj'&&GUIDE.anchor)GUIDE.preview(v.projectionMatrix,v.transform.matrix);sizeGDX();{const mm=v.transform.matrix;GUIDE.motion(mm,t);if(!GUIDE.started)GUIDE.arm(mm);GUIDE.draw(GDX.getContext('2d'),GDX.width,GDX.height,v.projectionMatrix,mm);if(!(t-(window.__hl||0)<200)){window.__hl=t;hud(frames.length,mm);$('pcount').textContent='صور: '+frames.filter(f=>f.photo).length}}
+      const v=pose.views[0];lastHit=null;if(hs){try{const r=fr.getHitTestResults(hs);if(r.length){const hp=r[0].getPose(ref);if(hp)lastHit=[hp.transform.position.x,hp.transform.position.y,hp.transform.position.z]}}catch(e){}}curM=v.transform.matrix;if(GUIDE.kind==='obj'&&GUIDE.anchor)GUIDE.preview(v.projectionMatrix,v.transform.matrix);sizeGDX();{const mm=v.transform.matrix;GUIDE.motion(mm,t);if(mode==='object'&&GUIDE.kind!=='obj')drawPlaceHint(GDX.getContext('2d'),GDX.width,GDX.height,v.projectionMatrix,mm,lastHit);else{if(!GUIDE.started)GUIDE.arm(mm);GUIDE.draw(GDX.getContext('2d'),GDX.width,GDX.height,v.projectionMatrix,mm);}if(!(t-(window.__hl||0)<200)){window.__hl=t;hud(frames.length,mm);$('pcount').textContent='صور: '+frames.filter(f=>f.photo).length}}
       if(photoReq){photoReq=false;const mm=v.transform.matrix;
         if(GUIDE.tooFast()){$('st').textContent='ثبّت الموبايل لحظة وبعدين صوّر تاني';}
         else if(!GUIDE.canShoot(v.projectionMatrix,mm)){$('st').textContent='صوّب على الجسم وخلّي المسافة بين 15 و100 سم'}
@@ -328,7 +349,7 @@ const loop=(t,fr)=>{
       $('place').hidden=!(m==='object'&&GUIDE.kind!=='obj');$('ret').style.display=$('place').hidden?'none':'block';
       if(m==='photo')$('st').textContent='وضع الصور: ثبّت الموبايل وصوّر كل اتجاه، لحد ما المربعات تبقى خضرا.';
       if(m==='object')$('st').textContent='وضع الجسم: صوّب على الطاولة عند الجسم واضغط "حط الجسم هنا"، وبعدين لفّ حواليه وصوّر.'};
-    $('place').onclick=()=>{let pos;const m=curM;if(!m)return;if(lastHit)pos=[lastHit[0],lastHit[1]+0.05,lastHit[2]];else pos=[m[12]-m[8]*0.45,m[13]-m[9]*0.45,m[14]-m[10]*0.45];
+    $('place').onclick=()=>{const m=curM;if(!m)return;const pos=placeCandidate(m,lastHit);
       GUIDE.configObject(pos,m);$('place').hidden=true;$('ret').style.display='none';$('st').textContent='اتحدد. لفّ حوالين الجسم ببطء وصوّر من كل اتجاه لحد ما القبّة تبقى خضرا.'};
     $('shot').onclick=()=>{photoReq=true};['place','shot'].forEach(i=>$(i).addEventListener('beforexrselect',ev=>ev.preventDefault()));
     $('modeV').onclick=()=>setMode('video');$('modeP').onclick=()=>setMode('photo');$('modeO').onclick=()=>setMode('object');['modeV','modeP','modeO'].forEach(i=>$(i).addEventListener('beforexrselect',ev=>ev.preventDefault()));if(Q.get('mode')==='object')setMode('object');
@@ -463,6 +484,14 @@ function guideSim(gt){ // local preview of the overlay with a scripted walk (no 
   if(PH)$('pcount').textContent='صور: '+np;
   if(!m)m=mat(0);GUIDE.draw($('gd').getContext('2d'),$('gd').width,$('gd').height,P,m);hud(K,m);
   $('st').innerHTML='تسجيل: '+K+' صورة، '+Math.round(K/8)+' ث';}
+if(Q.get('objhint')==='1'){ // pre-placement state: hint ring only, no full-screen grid
+  const ov=$('ov');ov.style.display='block';ov.classList.add('simcam','photo','obj');sizeGuide();$('modeV').className='s';$('modeO').className='on';$('rec').textContent='';
+  const P=[3.108,0,0,0,0,1.378,0,0,0,0,-1.002,-1,0,0,-0.2,0];
+  const A=[0,0.85,-0.3];const p=[0.25,1.35,0.15];const f=[A[0]-p[0],A[1]-p[1],A[2]-p[2]],l=Math.hypot(...f);f[0]/=l;f[1]/=l;f[2]/=l;const rr0=[-f[2],0,f[0]],rl=Math.hypot(rr0[0],rr0[2]),rr=[rr0[0]/rl,0,rr0[2]/rl],b=[-f[0],-f[1],-f[2]];
+  const up=[b[1]*rr[2]-b[2]*rr[1],b[2]*rr[0]-b[0]*rr[2],b[0]*rr[1]-b[1]*rr[0]];const m=[rr[0],rr[1],rr[2],0,up[0],up[1],up[2],0,b[0],b[1],b[2],0,p[0],p[1],p[2],1];
+  drawPlaceHint($('gd').getContext('2d'),$('gd').width,$('gd').height,P,m,A);
+  $('place').hidden=false;$('ret').style.display='block';$('st').textContent='حدّد مكان الجسم الأول: صوّب على الطاولة واضغط "حط الجسم هنا"';
+}
 if(Q.get('cleantest')==='1')cleanTest();
 if(Q.get('guidesim')){if(Q.get('obj')==='1')objSim(+Q.get('guidesim'));else guideSim(+Q.get('guidesim'))}
 $('start').onclick=start;$('sim').onclick=sim;
