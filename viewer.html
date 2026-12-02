@@ -43,6 +43,11 @@ canvas{width:100%;display:block;background:#0a0a0c;border:1px solid var(--line);
 #play.p::before{border:0;width:14px;height:16px;margin:0;background:linear-gradient(90deg,#fff 35%,transparent 35% 65%,#fff 65%)}
 #fl{font-variant-numeric:tabular-nums;color:var(--mut);font-size:13px;min-width:62px;text-align:end}
 #pickmsg{margin:12px 0 0}
+#kknav{position:fixed;left:50%;transform:translateX(-50%);bottom:max(10px,env(safe-area-inset-bottom));z-index:60;display:flex;gap:2px;padding:6px;border-radius:24px;background:rgba(24,25,29,.62);border:1px solid rgba(255,255,255,.16);backdrop-filter:blur(20px) saturate(150%);-webkit-backdrop-filter:blur(20px) saturate(150%);box-shadow:inset 0 1px 0 rgba(255,255,255,.14),0 12px 34px rgba(0,0,0,.5);direction:rtl;width:min(94vw,440px)}
+#kknav a{flex:1;display:flex;flex-direction:column;align-items:center;gap:3px;padding:8px 4px 7px;border-radius:18px;color:#9b9ca4;text-decoration:none;font:600 11.5px/1.2 system-ui,-apple-system,"Segoe UI",Tahoma,sans-serif}
+#kknav a svg{width:21px;height:21px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+#kknav a.on{color:#fff;background:linear-gradient(180deg,rgba(255,255,255,.2),rgba(255,255,255,.07));box-shadow:inset 0 1px 0 rgba(255,255,255,.22)}
+body{padding-bottom:96px!important}
 </style></head><body>
 <header class="bar"><span class="logo"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l8 4.5v9L12 21l-8-4.5v-9z"/><path d="M12 12l8-4.5M12 12v9M12 12L4 7.5"/></svg></span><div><h1>عارض الالتقاط</h1><p>المرحلة ب · كله جوه المتصفح ومفيش حاجة بتترفع</p></div></header>
 <label class="btn drop card" style="display:flex"><svg class="ic" width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 16V4M7 9l5-5 5 5"/><path d="M5 15v4h14v-4"/></svg><span>اختار ملف الالتقاط (zip)</span><small>اللي نزل من صفحة الالتقاط</small><input id="file" type="file" accept=".zip,application/zip,application/octet-stream" hidden></label>
@@ -60,7 +65,7 @@ canvas{width:100%;display:block;background:#0a0a0c;border:1px solid var(--line);
   <canvas id="cv3"></canvas>
   <p class="mut" style="margin:10px 0 0">الخط الأخضر مسار الكاميرا. النقط الحمراء فريمات مهزوزة. المستطيل = الأرضية (تقديرية).</p></section>
 </div>
-<nav class="tabs"><a href="index.html" class="tab"><svg class="ic" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8h3l1.6-2h6.8L17 8h3v11H4z"/><circle cx="12" cy="13.5" r="3.5"/></svg><span>التقاط</span></a><a href="viewer.html" class="tab on"><svg class="ic" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l8 4.5v9L12 21l-8-4.5v-9z"/><path d="M12 12l8-4.5M12 12v9M12 12L4 7.5"/></svg><span>العارض</span></a></nav>
+
 <script>
 const $=id=>document.getElementById(id);
 const Q=new URLSearchParams(location.search);
@@ -189,4 +194,6 @@ async function load(buf){
 }
 $('file').onchange=async e=>{const f=e.target.files[0];if(f)load(await f.arrayBuffer())};
 if(Q.get('zip'))fetch(Q.get('zip')).then(r=>r.arrayBuffer()).then(load).catch(e=>{$('msg').hidden=false;$('msg').textContent='فشل التحميل: '+e.message});
-</script></body></html>
+</script><nav id="kknav" aria-label="التبويبات"><a href="index.html" data-t="room"><svg viewBox="0 0 24 24"><path d="M3 10.5L12 3l9 7.5V20H3z"/><path d="M9.5 20v-6h5v6"/></svg>غرفة</a><a href="index.html?mode=object" data-t="object"><svg viewBox="0 0 24 24"><path d="M12 3l8 4.5v9L12 21l-8-4.5v-9z"/><path d="M12 12l8-4.5M12 12v9M12 12L4 7.5"/></svg>جسم</a><a href="face.html" data-t="face"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><circle cx="9" cy="10.5" r=".6"/><circle cx="15" cy="10.5" r=".6"/><path d="M8.7 15c1.9 1.7 4.7 1.7 6.6 0"/></svg>وش</a><a href="viewer.html" data-t="viewer"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="3"/><path d="M10 9.5l5 2.5-5 2.5z"/></svg>عارض</a></nav>
+<script>(function(){var p=location.pathname.split('/').pop()||'index.html',m=new URLSearchParams(location.search).get('mode'),t=p==='face.html'?'face':p==='viewer.html'?'viewer':(m==='object'?'object':'room');document.querySelectorAll('#kknav a').forEach(function(a){a.classList.toggle('on',a.dataset.t===t)})})()</script>
+</body></html>
