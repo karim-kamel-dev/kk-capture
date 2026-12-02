@@ -1,31 +1,66 @@
 <!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>عارض الالتقاط</title>
 <style>
-body{font-family:system-ui,sans-serif;margin:0;padding:14px;background:#fdfcfb;color:#3b2a27;line-height:1.5;max-width:900px;margin-inline:auto}
-h1{font-size:21px;margin:0 0 6px}h2{font-size:16px;margin:14px 0 6px}
-button,label.btn{font-size:16px;padding:10px 14px;border:0;border-radius:9px;background:#4a3430;color:#fff;margin:3px 0}
-button.s{background:#e8dfda;color:#3b2a27}button.on{background:#2f8f6f}button:disabled{opacity:.5}
-.box{background:#f1ece8;border-radius:10px;padding:9px 12px;margin:8px 0;font-size:14px}.bad{color:#b3261e}.good{color:#2f8f6f}
-canvas{width:100%;display:block;background:#222;border-radius:10px;touch-action:none}
-input[type=range]{width:100%}.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}.row>*{flex:0 0 auto}
-.grow{flex:1 1 140px!important}small{color:#777}
+:root{--g1:rgba(255,255,255,.14);--g2:rgba(255,255,255,.04);--line:rgba(255,255,255,.16);--tx:#f1f1f4;--mut:#9b9ca4;--acc:#e9eaee;--ok:#7fe0bd;--bad:#ff8a80}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html{background:#08080a}
+body{margin:0;font-family:system-ui,-apple-system,"Segoe UI",Tahoma,sans-serif;color:var(--tx);line-height:1.55;min-height:100vh;padding:14px 14px 104px;max-width:560px;margin-inline:auto;position:relative;overflow-x:hidden}
+body::before{content:"";position:fixed;inset:0;z-index:-2;background:radial-gradient(900px 600px at 100% -5%,#41434a 0,transparent 60%),radial-gradient(700px 600px at -10% 55%,#2f3034 0,transparent 60%),radial-gradient(800px 500px at 90% 110%,#3a3b40 0,transparent 60%),linear-gradient(165deg,#0a0a0c,#151618 60%,#0c0c0e)}
+body::after{content:"";position:fixed;z-index:-1;width:300px;height:300px;border-radius:50%;top:22%;left:-90px;background:radial-gradient(circle,rgba(255,255,255,.16),transparent 68%);filter:blur(28px);animation:float 14s ease-in-out infinite alternate}
+@keyframes float{to{transform:translate(180px,260px)}}
+@keyframes up{from{opacity:0;transform:translateY(14px)}to{opacity:1;transform:none}}
+.ic{flex:none;display:block}
+.bar{display:flex;align-items:center;gap:12px;padding:12px 14px;margin-bottom:14px}
+.bar h1{font-size:18px;margin:0;font-weight:650;letter-spacing:.2px;line-height:1.2}.bar p{margin:2px 0 0;font-size:12.5px;color:var(--mut)}
+.logo{width:40px;height:40px;border-radius:13px;display:grid;place-items:center;background:linear-gradient(145deg,#6c6e76,#25262a);border:1px solid rgba(255,255,255,.28);box-shadow:inset 0 1px 0 rgba(255,255,255,.4),0 6px 16px rgba(0,0,0,.5)}
+.glass,.card,.bar,.box,.tabs{position:relative;background:linear-gradient(145deg,var(--g1),var(--g2));border:1px solid var(--line);border-radius:22px;-webkit-backdrop-filter:blur(22px) saturate(150%);backdrop-filter:blur(22px) saturate(150%);box-shadow:inset 0 1px 0 rgba(255,255,255,.26),inset 0 -1px 0 rgba(0,0,0,.25),0 14px 34px rgba(0,0,0,.5)}
+.card::before,.bar::before{content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;background:linear-gradient(180deg,rgba(255,255,255,.10),transparent 38%)}
+.card{padding:16px;margin:0 0 14px;animation:up .5s cubic-bezier(.2,.8,.2,1) both}
+.card:nth-of-type(2){animation-delay:.06s}.card:nth-of-type(3){animation-delay:.12s}.card:nth-of-type(4){animation-delay:.18s}
+.card h2{font-size:14px;margin:0 0 12px;color:#c9cacf;font-weight:600;display:flex;align-items:center;gap:8px}
+.box{padding:11px 14px;margin:0 0 14px;font-size:14px;border-radius:18px}
+small,.mut{color:var(--mut);font-size:12.5px}
+.bad,.no{color:var(--bad);font-weight:700}.good,.ok{color:var(--ok);font-weight:700}
+a{color:var(--acc)}
+button,.btn{font:inherit;font-size:15px;display:inline-flex;align-items:center;justify-content:center;gap:8px;padding:11px 16px;min-height:46px;border-radius:16px;border:1px solid rgba(255,255,255,.2);color:var(--tx);cursor:pointer;background:linear-gradient(180deg,rgba(255,255,255,.22),rgba(255,255,255,.06));box-shadow:inset 0 1px 0 rgba(255,255,255,.32),0 6px 16px rgba(0,0,0,.4);transition:transform .15s,background .25s,box-shadow .25s,border-color .25s}
+button:hover,.btn:hover{border-color:rgba(255,255,255,.34)}
+button:active,.btn:active{transform:scale(.96)}
+button.s{background:rgba(255,255,255,.07);box-shadow:inset 0 1px 0 rgba(255,255,255,.14),0 4px 10px rgba(0,0,0,.3)}
+button.on{background:linear-gradient(180deg,rgba(150,235,205,.42),rgba(70,160,130,.18));border-color:rgba(150,235,205,.55)}
+button:disabled{opacity:.4}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}.row>*{flex:0 0 auto}.grow{flex:1 1 130px!important}
+.seg{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}.seg button{flex-direction:column;gap:5px;font-size:13px;padding:11px 6px;min-height:64px}
+input[type=range]{-webkit-appearance:none;appearance:none;height:6px;border-radius:6px;background:rgba(255,255,255,.16);outline:0;width:100%}
+input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:22px;height:22px;border-radius:50%;background:radial-gradient(circle at 35% 30%,#fff,#b9bac1);box-shadow:0 2px 8px rgba(0,0,0,.6)}
+.tabs{position:fixed;z-index:20;bottom:14px;left:50%;transform:translateX(-50%);width:min(332px,calc(100% - 28px));display:flex;padding:6px;gap:6px;border-radius:26px}
+.tab{flex:1;display:flex;flex-direction:column;align-items:center;gap:2px;padding:8px 6px;border-radius:20px;color:var(--mut);text-decoration:none;font-size:12px;transition:.25s}
+.tab.on{color:#fff;background:linear-gradient(180deg,rgba(255,255,255,.24),rgba(255,255,255,.07));box-shadow:inset 0 1px 0 rgba(255,255,255,.35),0 4px 12px rgba(0,0,0,.4)}
+canvas{width:100%;display:block;background:#0a0a0c;border:1px solid var(--line);border-radius:18px;touch-action:none}
+
+.drop{display:flex;flex-direction:column;align-items:center;gap:8px;text-align:center;padding:22px 14px;border-style:dashed;border-radius:22px;width:100%;font-size:15px}
+#stats{line-height:1.9;font-size:13.5px;margin-bottom:0}
+#play{width:48px;height:48px;min-height:0;padding:0;border-radius:50%;font-size:0}
+#play::before{content:"";border-style:solid;border-width:8px 0 8px 13px;border-color:transparent transparent transparent #fff;margin-left:3px}
+#play.p::before{border:0;width:14px;height:16px;margin:0;background:linear-gradient(90deg,#fff 35%,transparent 35% 65%,#fff 65%)}
+#fl{font-variant-numeric:tabular-nums;color:var(--mut);font-size:13px;min-width:62px;text-align:end}
+#pickmsg{margin:12px 0 0}
 </style></head><body>
-<h1>عارض الالتقاط (المرحلة ب)</h1>
-<p><small>بيفتح ملف الـ zip من صفحة الالتقاط. كل حاجة بتحصل جوه المتصفح ومفيش حاجة بتترفع.</small></p>
-<label class="btn">اختار ملف الالتقاط (zip)<input id="file" type="file" accept=".zip,application/zip,application/octet-stream" hidden></label>
+<header class="bar"><span class="logo"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l8 4.5v9L12 21l-8-4.5v-9z"/><path d="M12 12l8-4.5M12 12v9M12 12L4 7.5"/></svg></span><div><h1>عارض الالتقاط</h1><p>المرحلة ب · كله جوه المتصفح ومفيش حاجة بتترفع</p></div></header>
+<label class="btn drop card" style="display:flex"><svg class="ic" width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 16V4M7 9l5-5 5 5"/><path d="M5 15v4h14v-4"/></svg><span>اختار ملف الالتقاط (zip)</span><small>اللي نزل من صفحة الالتقاط</small><input id="file" type="file" accept=".zip,application/zip,application/octet-stream" hidden></label>
 <div id="msg" class="box" hidden></div>
 <div id="app" hidden>
- <div id="stats" class="box"></div>
- <h2>الفيديو مع المكعب المثبّت على المشهد</h2>
- <canvas id="cv"></canvas>
- <div class="row"><button id="play">تشغيل</button><input id="sl" class="grow" type="range" min="0" max="0" value="0"><span id="fl"></span></div>
- <h2>المكعب التجريبي</h2>
- <div class="row"><button id="pick" class="s">ثبّت المكعب: اضغط نقطة في فريمين</button><button id="front" class="s">قدّام الكاميرا</button><button id="hide" class="s">إخفاء</button></div>
- <div class="row"><span>الحجم</span><input id="size" class="grow" type="range" min="5" max="100" value="30"><span id="sizev">30 سم</span></div>
- <div id="pickmsg" class="box" hidden></div>
- <h2>مسار الكاميرا (اسحب للتدوير)</h2>
- <canvas id="cv3"></canvas>
- <p><small>الخط الأخضر مسار الكاميرا. النقط الحمراء فريمات مهزوزة. المستطيل = الأرضية (تقديرية).</small></p>
+ <section class="card"><h2><svg class="ic" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8h3l1.6-2h6.8L17 8h3v11H4z"/><circle cx="12" cy="13.5" r="3.5"/></svg>ملخّص الالتقاط</h2><div id="stats"></div></section>
+ <section class="card"><h2><svg class="ic" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.6-6.5 10-6.5S22 12 22 12s-3.6 6.5-10 6.5S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>الفيديو مع المكعب المثبّت</h2>
+  <canvas id="cv"></canvas>
+  <div class="row" style="margin-top:12px"><button id="play" aria-label="تشغيل">تشغيل</button><input id="sl" class="grow" type="range" min="0" max="0" value="0"><span id="fl"></span></div></section>
+ <section class="card"><h2><svg class="ic" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l8 4.5v9L12 21l-8-4.5v-9z"/><path d="M12 12l8-4.5M12 12v9M12 12L4 7.5"/></svg>المكعب التجريبي</h2>
+  <div class="seg"><button id="pick" class="s"><svg class="ic" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 21s7-6.2 7-11.5A7 7 0 005 9.5C5 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/></svg>ثبّت المكعب</button><button id="front" class="s"><svg class="ic" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg>قدّام الكاميرا</button><button id="hide" class="s"><svg class="ic" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.6-6.5 10-6.5S22 12 22 12s-3.6 6.5-10 6.5S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>إخفاء</button></div>
+  <div id="pickmsg" class="box" hidden></div>
+  <div class="row" style="margin-top:14px"><span>الحجم</span><input id="size" class="grow" type="range" min="5" max="100" value="30"><span id="sizev" class="mut">30 سم</span></div></section>
+ <section class="card"><h2><svg class="ic" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l8 4.5v9L12 21l-8-4.5v-9z"/><path d="M12 12l8-4.5M12 12v9M12 12L4 7.5"/></svg>مسار الكاميرا (اسحب للتدوير)</h2>
+  <canvas id="cv3"></canvas>
+  <p class="mut" style="margin:10px 0 0">الخط الأخضر مسار الكاميرا. النقط الحمراء فريمات مهزوزة. المستطيل = الأرضية (تقديرية).</p></section>
 </div>
+<nav class="tabs"><a href="index.html" class="tab"><svg class="ic" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8h3l1.6-2h6.8L17 8h3v11H4z"/><circle cx="12" cy="13.5" r="3.5"/></svg><span>التقاط</span></a><a href="viewer.html" class="tab on"><svg class="ic" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l8 4.5v9L12 21l-8-4.5v-9z"/><path d="M12 12l8-4.5M12 12v9M12 12L4 7.5"/></svg><span>العارض</span></a></nav>
 <script>
 const $=id=>document.getElementById(id);
 const Q=new URLSearchParams(location.search);
@@ -102,7 +137,7 @@ $('front').onclick=()=>{const m=poses[cur].camera_to_world;const fw=[-m[8],-m[9]
 $('hide').onclick=()=>{cube.show=!cube.show;drawFrame()};
 $('size').oninput=e=>{cube.s=e.target.value/100;$('sizev').textContent=e.target.value+' سم';drawFrame()};
 $('sl').oninput=e=>{cur=+e.target.value;drawFrame()};
-$('play').onclick=()=>{playing=!playing;$('play').textContent=playing?'إيقاف':'تشغيل';clearInterval(timer);if(playing){const dt=Math.max(60,(poses[poses.length-1].time_ms-poses[0].time_ms)/(poses.length-1));timer=setInterval(async()=>{cur=(cur+1)%poses.length;await drawFrame()},dt)}};
+$('play').onclick=()=>{playing=!playing;$('play').classList.toggle('p',playing);clearInterval(timer);if(playing){const dt=Math.max(60,(poses[poses.length-1].time_ms-poses[0].time_ms)/(poses.length-1));timer=setInterval(async()=>{cur=(cur+1)%poses.length;await drawFrame()},dt)}};
 // ---------- 3D orbit view
 const c3=$('cv3'),x3=c3.getContext('2d');let yaw=0.6,pitch=0.45,dist=3,center=[0,0,0],floorY=0,sharpThr=0;
 function fit(){const pts=poses.map(p=>[p.camera_to_world[12],p.camera_to_world[13],p.camera_to_world[14]]);if(cube.c)pts.push(cube.c);
