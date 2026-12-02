@@ -3,7 +3,7 @@
 :root{--g1:rgba(255,255,255,.14);--g2:rgba(255,255,255,.04);--line:rgba(255,255,255,.16);--tx:#f1f1f4;--mut:#9b9ca4;--acc:#e9eaee;--ok:#7fe0bd;--bad:#ff8a80}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 html{background:#08080a}
-body{margin:0;font-family:system-ui,-apple-system,"Segoe UI",Tahoma,sans-serif;color:var(--tx);line-height:1.55;min-height:100vh;padding:14px 14px 104px;max-width:560px;margin-inline:auto;position:relative;overflow-x:hidden}
+body{margin:0;font-family:system-ui,-apple-system,"Segoe UI",Tahoma,sans-serif;color:var(--tx);line-height:1.55;min-height:100vh;padding:14px 14px 170px;max-width:560px;margin-inline:auto;position:relative;overflow-x:hidden}
 body::before{content:"";position:fixed;inset:0;z-index:-2;background:radial-gradient(900px 600px at 100% -5%,#41434a 0,transparent 60%),radial-gradient(700px 600px at -10% 55%,#2f3034 0,transparent 60%),radial-gradient(800px 500px at 90% 110%,#3a3b40 0,transparent 60%),linear-gradient(165deg,#0a0a0c,#151618 60%,#0c0c0e)}
 body::after{content:"";position:fixed;z-index:-1;width:300px;height:300px;border-radius:50%;top:22%;left:-90px;background:radial-gradient(circle,rgba(255,255,255,.16),transparent 68%);filter:blur(28px);animation:float 14s ease-in-out infinite alternate}
 @keyframes float{to{transform:translate(180px,260px)}}
@@ -31,7 +31,7 @@ button:disabled{opacity:.4}
 .seg{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}.seg button{flex-direction:column;gap:5px;font-size:13px;padding:11px 6px;min-height:64px}
 input[type=range]{-webkit-appearance:none;appearance:none;height:6px;border-radius:6px;background:rgba(255,255,255,.16);outline:0;width:100%}
 input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:22px;height:22px;border-radius:50%;background:radial-gradient(circle at 35% 30%,#fff,#b9bac1);box-shadow:0 2px 8px rgba(0,0,0,.6)}
-.tabs{position:fixed;z-index:20;bottom:14px;left:50%;transform:translateX(-50%);width:min(332px,calc(100% - 28px));display:flex;padding:6px;gap:6px;border-radius:26px}
+.tabs{position:fixed;z-index:20;bottom:92px;left:50%;transform:translateX(-50%);width:min(332px,calc(100% - 28px));display:flex;padding:6px;gap:6px;border-radius:26px}
 .tab{flex:1;display:flex;flex-direction:column;align-items:center;gap:2px;padding:8px 6px;border-radius:20px;color:var(--mut);text-decoration:none;font-size:12px;transition:.25s}
 .tab.on{color:#fff;background:linear-gradient(180deg,rgba(255,255,255,.24),rgba(255,255,255,.07));box-shadow:inset 0 1px 0 rgba(255,255,255,.35),0 4px 12px rgba(0,0,0,.4)}
 canvas{width:100%;display:block;background:#0a0a0c;border:1px solid var(--line);border-radius:18px;touch-action:none}
@@ -77,6 +77,11 @@ a.dl{display:flex;align-items:center;justify-content:center;gap:8px;text-align:c
 [hidden]{display:none!important}
 .cmp{position:relative;border-radius:18px;overflow:hidden;border:1px solid var(--line);margin-bottom:8px}.cmp canvas{display:block;width:100%;height:auto;border:0;border-radius:0}.cmp canvas+canvas{position:absolute;inset:0}
 .sl{display:grid;grid-template-columns:104px 1fr;gap:10px;align-items:center;margin:8px 0;font-size:14px}
+#kknav{position:fixed;left:50%;transform:translateX(-50%);bottom:max(10px,env(safe-area-inset-bottom));z-index:60;display:flex;gap:2px;padding:6px;border-radius:24px;background:rgba(24,25,29,.62);border:1px solid rgba(255,255,255,.16);backdrop-filter:blur(20px) saturate(150%);-webkit-backdrop-filter:blur(20px) saturate(150%);box-shadow:inset 0 1px 0 rgba(255,255,255,.14),0 12px 34px rgba(0,0,0,.5);direction:rtl;width:min(94vw,440px)}
+#kknav a{flex:1;display:flex;flex-direction:column;align-items:center;gap:3px;padding:8px 4px 7px;border-radius:18px;color:#9b9ca4;text-decoration:none;font:600 11.5px/1.2 system-ui,-apple-system,"Segoe UI",Tahoma,sans-serif}
+#kknav a svg{width:21px;height:21px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+#kknav a.on{color:#fff;background:linear-gradient(180deg,rgba(255,255,255,.2),rgba(255,255,255,.07));box-shadow:inset 0 1px 0 rgba(255,255,255,.22)}
+body:has(#cam.on) #kknav,body:has(#ov[style*="block"]) #kknav{display:none}
 </style></head><body>
 <header class="bar"><span class="logo"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l8 4.5v9L12 21l-8-4.5v-9z"/><path d="M12 12l8-4.5M12 12v9M12 12L4 7.5"/></svg></span><div><h1>التقاط المشهد</h1><p>المرحلة أ · مسح الغرفة بالكاميرا</p></div></header>
 <section class="card hero">
@@ -101,7 +106,7 @@ a.dl{display:flex;align-items:center;justify-content:center;gap:8px;text-align:c
 <div class="row"><button id="cgo" class="on grow">طبّق على كل الصور</button><button id="cskip" class="s">من غير تنضيف</button><button id="crst" class="s">إعادة ضبط</button></div></section>
 <div id="msg" class="box" hidden></div>
 <div id="out"></div>
-<nav class="tabs"><a href="index.html" class="tab on"><svg class="ic" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8h3l1.6-2h6.8L17 8h3v11H4z"/><circle cx="12" cy="13.5" r="3.5"/></svg><span>التقاط</span></a><a href="viewer.html" class="tab"><svg class="ic" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l8 4.5v9L12 21l-8-4.5v-9z"/><path d="M12 12l8-4.5M12 12v9M12 12L4 7.5"/></svg><span>العارض</span></a></nav>
+
 <div id="ov"><div id="flash"></div><div id="pcount"></div><canvas id="gd"></canvas><div class="top"><div id="st">جاهز</div><div class="hud"><canvas id="ring" width="120" height="120"></canvas><div class="meters"><div class="m"><span id="ml">المسافة</span><i class="mbar"><b id="mb"></b></i><em id="mv">0 / 1.5 م</em></div><div class="m"><span>التغطية</span><i class="mbar"><b id="mc"></b></i><em id="mcv">0%</em></div><div class="chip okc" id="spd">السرعة تمام</div></div></div></div><div class="mode"><button id="modeV" class="on">فيديو</button><button id="modeP" class="s">صور</button><button id="modeO" class="s">جسم</button></div><div id="ret"></div><button id="place" class="s" hidden>حط الجسم هنا</button><div class="bot"><button id="rec">سجّل</button><button id="shot" aria-label="صوّرة" hidden></button><button id="fin" class="s">إنهاء</button></div></div>
 <canvas id="c" width="16" height="16" style="position:absolute;width:1px;height:1px;opacity:0"></canvas>
 <script>
@@ -321,7 +326,7 @@ async function start(){
     $('place').onclick=()=>{let pos;const m=curM;if(!m)return;if(lastHit)pos=[lastHit[0],lastHit[1]+0.05,lastHit[2]];else pos=[m[12]-m[8]*0.45,m[13]-m[9]*0.45,m[14]-m[10]*0.45];
       GUIDE.configObject(pos,m);$('place').hidden=true;$('ret').style.display='none';$('st').textContent='اتحدد. لفّ حوالين الجسم ببطء وصوّر من كل اتجاه لحد ما القبّة تبقى خضرا.'};
     $('shot').onclick=()=>{photoReq=true};['place','shot'].forEach(i=>$(i).addEventListener('beforexrselect',ev=>ev.preventDefault()));
-    $('modeV').onclick=()=>setMode('video');$('modeP').onclick=()=>setMode('photo');$('modeO').onclick=()=>setMode('object');['modeV','modeP','modeO'].forEach(i=>$(i).addEventListener('beforexrselect',ev=>ev.preventDefault()));
+    $('modeV').onclick=()=>setMode('video');$('modeP').onclick=()=>setMode('photo');$('modeO').onclick=()=>setMode('object');['modeV','modeP','modeO'].forEach(i=>$(i).addEventListener('beforexrselect',ev=>ev.preventDefault()));if(Q.get('mode')==='object')setMode('object');
     $('fin').onclick=()=>{const g=GUIDE.status(mode==='object'?GUIDE.OBJ_MIN:mode==='photo'?40:MIN_FRAMES,frames.length);if(g.ok||Q.get('relax')==='1'||performance.now()-armT<4000){s.end();return}armT=performance.now();$('st').innerHTML='لسه ناقص: '+g.miss.join('، ')+'<br><b>اضغط إنهاء تاني لو عايز تنهي دلوقتي.</b>'};
     ['beforexrselect'].forEach(e=>{$('rec').addEventListener(e,ev=>ev.preventDefault());$('fin').addEventListener(e,ev=>ev.preventDefault())});
     s.requestAnimationFrame(loop);
@@ -457,4 +462,6 @@ if(Q.get('cleantest')==='1')cleanTest();
 if(Q.get('guidesim')){if(Q.get('obj')==='1')objSim(+Q.get('guidesim'));else guideSim(+Q.get('guidesim'))}
 $('start').onclick=start;$('sim').onclick=sim;
 if(Q.get('autosim')==='1')sim();
-</script></body></html>
+</script><nav id="kknav" aria-label="التبويبات"><a href="index.html" data-t="room"><svg viewBox="0 0 24 24"><path d="M3 10.5L12 3l9 7.5V20H3z"/><path d="M9.5 20v-6h5v6"/></svg>غرفة</a><a href="index.html?mode=object" data-t="object"><svg viewBox="0 0 24 24"><path d="M12 3l8 4.5v9L12 21l-8-4.5v-9z"/><path d="M12 12l8-4.5M12 12v9M12 12L4 7.5"/></svg>جسم</a><a href="face.html" data-t="face"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><circle cx="9" cy="10.5" r=".6"/><circle cx="15" cy="10.5" r=".6"/><path d="M8.7 15c1.9 1.7 4.7 1.7 6.6 0"/></svg>وش</a><a href="viewer.html" data-t="viewer"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="3"/><path d="M10 9.5l5 2.5-5 2.5z"/></svg>عارض</a></nav>
+<script>(function(){var p=location.pathname.split('/').pop()||'index.html',m=new URLSearchParams(location.search).get('mode'),t=p==='face.html'?'face':p==='viewer.html'?'viewer':(m==='object'?'object':'room');document.querySelectorAll('#kknav a').forEach(function(a){a.classList.toggle('on',a.dataset.t===t)})})()</script>
+<script>(function(){if(new URLSearchParams(location.search).get('mode')!=='object')return;var q=function(x){return document.querySelector(x)},h=q('.bar h1'),p=q('.bar p');if(h)h.textContent='مسح جسم';if(p)p.textContent='جسم صغير على طاولة · صور من كل الزوايا';document.title='مسح جسم';var b=q('.hero b'),hp=q('.hero p');if(b)b.textContent='ابدأ مسح الجسم';if(hp)hp.textContent='الكاميرا + مكان وزاوية الموبايل مع كل صورة، وبيطلّع ملف zip';var ol=q('.steps');if(ol)ol.innerHTML='<li><i>1</i><span>اضغط الدايرة الكبيرة واسمح بالكاميرا. وضع "جسم" هيتختار لوحده.</span></li><li><i>2</i><span>صوّب على الطاولة عند الجسم واضغط "حط الجسم هنا".</span></li><li><i>3</i><span>لفّ حوالين الجسم ببطء والصفحة بتصوّر لوحدها لحد ما الشبكة تتملي. بعدها "إنهاء" وحمّل الملف.</span></li>'})()</script></body></html>
