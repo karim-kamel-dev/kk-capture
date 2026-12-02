@@ -68,7 +68,8 @@ body{padding-bottom:96px!important}
   <p class="mut" style="margin:0 0 10px">بيحسب عمق كل نقطة من حركة الكاميرا (مطابقة بين الفريمات + فحص اتساق، كل حاجة على الموبايل، مفيش حاجة بتترفع). العمق بيبقى أدق على الأسطح اللي فيها تفاصيل، وأضعف على الحيطان السادة والزجاج. لو التصوير لفّة من مكان واحد بس، العمق تقريبي: امشِ خطوتين وأنت بتصوّر عشان يبقى أدق.</p>
   <div class="seg"><button id="build" class="s">ابني الغرفة</button></div>
   <div id="bmsg" class="box" hidden></div>
-  <div id="bstats" class="mut" style="margin-top:8px"></div></section>
+  <div id="bstats" class="mut" style="margin-top:8px"></div>
+  <div id="exports" hidden style="margin-top:10px;display:flex;gap:8px;flex-wrap:wrap"><button class="mini" data-exp="glb">حفظ GLB</button><button class="mini" data-exp="obj">حفظ OBJ</button><button class="mini" data-exp="ply">حفظ PLY</button><button class="mini" data-exp="stl">حفظ STL</button></div></section>
  <section class="card"><h2><svg class="ic" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l8 4.5v9L12 21l-8-4.5v-9z"/><path d="M12 12l8-4.5M12 12v9M12 12L4 7.5"/></svg>مسار الكاميرا (اسحب للتدوير)</h2>
   <canvas id="cv3"></canvas>
   <p class="mut" style="margin:10px 0 0">الخط الأخضر مسار الكاميرا. النقط الحمراء فريمات مهزوزة. المستطيل = الأرضية (تقديرية).</p></section>
@@ -186,12 +187,16 @@ function draw3(){
     for(let a=0;a<8;a++)for(let b=a+1;b<8;b++)if(((a^b)&(a^b)-1)===0)line3(V[a],V[b],'#ff3b30',2)}
   if(room&&room.show)drawMesh3()}
 let room=null;
-function drawMesh3(){ // painter's algorithm, sorted per redraw
+function drawMesh3(){ // painter's algorithm, sorted per redraw; Lambert headlight shading
   const order=room.tris.map(t=>{const zs=t.p.map(p=>{const q=proj3(p);return q?q.z:1e9});return {t,z:(zs[0]+zs[1]+zs[2])/3}}).filter(o=>o.z<1e8).sort((a,b)=>b.z-a.z);
   for(const {t} of order){const P=t.p.map(p=>proj3(p));if(P.some(q=>!q))continue;
     const du=Math.max(P[0].x,P[1].x,P[2].x)-Math.min(P[0].x,P[1].x,P[2].x),dv=Math.max(P[0].y,P[1].y,P[2].y)-Math.min(P[0].y,P[1].y,P[2].y);if(du>300||dv>300)continue;
+    if(!t.n){const e1=sub(t.p[1],t.p[0]),e2=sub(t.p[2],t.p[0]),n=cross(e1,e2),nl=Math.hypot(...n)||1;t.n=mul(n,1/nl)}
+    const l=0.60+0.40*Math.abs(t.n[0]*Math.sin(yaw)*Math.cos(pitch)+t.n[1]*Math.sin(pitch)+t.n[2]*Math.cos(yaw)*Math.cos(pitch));
+    const r=Math.min(255,t.c[0]*l)|0,g=Math.min(255,t.c[1]*l)|0,b=Math.min(255,t.c[2]*l)|0;
     x3.beginPath();x3.moveTo(P[0].x,P[0].y);x3.lineTo(P[1].x,P[1].y);x3.lineTo(P[2].x,P[2].y);x3.closePath();
-    x3.fillStyle=`rgb(${t.c[0]},${t.c[1]},${t.c[2]})`;x3.fill()}}
+    x3.fillStyle=`rgb(${r},${g},${b})`;x3.fill();
+    x3.strokeStyle=`rgb(${r},${g},${b})`;x3.lineWidth=0.6;x3.stroke()}}
 // ---- plane-sweep room builder (on-device, metric depth from ARCore poses)
 async function grayOf(i,W,H,ST,GW,GH){const bmp=await frameBitmap(i);const c=document.createElement('canvas');c.width=W;c.height=H;const x=c.getContext('2d',{willReadFrequently:true});x.drawImage(bmp,0,0,W,H);const d=x.getImageData(0,0,W,H).data;const g=new Float32Array(W*H);for(let p=0,j=0;p<W*H;p++,j+=4)g[p]=.299*d[j]+.587*d[j+1]+.114*d[j+2];const cs=new Uint8Array(GW*GH*3);for(let gy=0;gy<GH;gy++)for(let gx=0;gx<GW;gx++){const si=((gy*ST)*W+gx*ST)*4,di=(gy*GW+gx)*3;cs[di]=d[si];cs[di+1]=d[si+1];cs[di+2]=d[si+2]}return {g,cs}}
 $('build').onclick=async()=>{
@@ -203,15 +208,16 @@ $('build').onclick=async()=>{
     const gcache=new Map();
     const gray=async i=>{if(gcache.has(i))return gcache.get(i);const g=await grayOf(i,W,H,ST,GW,GH);gcache.set(i,g);if(gcache.size>9)gcache.delete(gcache.keys().next().value);return g};
     const NH=24,HYPS=[];for(let i=0;i<NH;i++)HYPS.push(1/(1/.35+(1/6-1/.35)*i/(NH-1)));
-    const offs=NF>30?[4,8]:[2,3];
-    const step=Math.max(3,Math.round(NF/13)),keys=[];
-    for(let i=offs[1];i<NF-offs[1]&&keys.length<14;i+=step)keys.push(i);
+    // offsets scale with capture length so neighbor baseline stays meaningful on long phone captures
+    const offs=[Math.min(6,Math.max(2,Math.round(NF/14))),Math.min(12,Math.max(4,Math.round(NF/7)))];
+    const step=Math.max(4,Math.round(NF/15)),keys=[];
+    for(let i=offs[1];i<NF-offs[1]&&keys.length<18;i+=step)keys.push(i);
     if(!keys.length)keys.push(Math.floor(NF/2));
     let bl=[];for(let i=1;i<NF;i++){const a=poses[i-1].camera_to_world,b=poses[i].camera_to_world;bl.push(Math.hypot(a[12]-b[12],a[13]-b[13],a[14]-b[14]))}bl.sort((a,b)=>a-b);
     const B=bl[bl.length>>1]*offs[1];
     const gAt=(g,u,v)=>{const X0=Math.floor(u),Y0=Math.floor(v);if(X0<1||Y0<1||X0>=W-2||Y0>=H-2)return null;
       const fx=u-X0,fy=v-Y0,i=Y0*W+X0;return (g[i]*(1-fx)+g[i+1]*fx)*(1-fy)+(g[i+W]*(1-fx)+g[i+W+1]*fx)*fy};
-    const tris=[],pts=[];
+    const tris=[],pts=[],kdmaps=[];
     for(let ki=0;ki<keys.length;ki++){
       const key=keys[ki];bm.textContent=`بيحسب العمق… فريم ${ki+1} من ${keys.length}`;await new Promise(r=>setTimeout(r));
       const m0=poses[key].camera_to_world,k0=Ks[key],gk=await gray(key),g0=gk.g;
@@ -258,15 +264,44 @@ $('build').onclick=async()=>{
         const nb=[];for(let dy=-2;dy<=2;dy++)for(let dx=-2;dx<=2;dx++){if(!dx&&!dy)continue;const x=gx+dx,y=gy+dy;if(x<0||y<0||x>=GW||y>=GH)continue;const q=depth[y*GW+x];if(q)nb.push(q)}
         if(nb.length<2)continue;nb.sort((a,b)=>a-b);const med=nb[nb.length>>1];if(Math.abs(v-med)/med>0.25)continue;
         d3[pi]=v}
+      // hole filling: 2 passes, fill empty pixel from >=4 valid neighbors with tight spread
+      for(let pass=0;pass<2;pass++){const src=Float32Array.from(d3);
+        for(let gy=1;gy<GH-1;gy++)for(let gx=1;gx<GW-1;gx++){const pi=gy*GW+gx;if(src[pi])continue;
+          const nb=[];for(let dy=-1;dy<=1;dy++)for(let dx=-1;dx<=1;dx++){const q=src[(gy+dy)*GW+gx+dx];if(q)nb.push(q)}
+          if(nb.length<4)continue;nb.sort((a,b)=>a-b);const med=nb[nb.length>>1];
+          if(nb.every(d=>Math.abs(d-med)/med<0.08))d3[pi]=med}}
+      kdmaps.push({key,d3,cs:gk.cs,k0,m0});
+    }
+    bm.textContent='بيدقّق النقاط بين الفريمات…';await new Promise(r=>setTimeout(r));
+    // cross-key confirmation: a point must be confirmed by another key's depth map or have strong local support
+    const depthNear=(km,u,v,d)=>{const gx=Math.round(u/ST),gy=Math.round(v/ST);
+      for(let r=0;r<=2;r++)for(let dy=-r;dy<=r;dy++)for(let dx=-r;dx<=r;dx++){const x=gx+dx,y=gy+dy;if(x<0||y<0||x>=GW||y>=GH)continue;
+        const q=km.d3[y*GW+x];if(q&&Math.abs(q-d)/d<0.15)return true}return false};
+    let nConf=0,nTot=0;
+    for(let ki=0;ki<kdmaps.length;ki++){const km=kdmaps[ki];
+      const others=[kdmaps[ki-1],kdmaps[ki+1]].filter(Boolean);
+      const conf=new Uint8Array(GW*GH);
+      for(let gy=0;gy<GH;gy++)for(let gx=0;gx<GW;gx++){const pi=gy*GW+gx,d=km.d3[pi];if(!d)continue;nTot++;
+        const dd=[(gx*ST-km.k0.cx)/km.k0.fx,-(gy*ST-km.k0.cy)/km.k0.fy,-1],l=Math.hypot(...dd);
+        const X=[km.m0[12]+d*(km.m0[0]*dd[0]+km.m0[4]*dd[1]+km.m0[8]*dd[2])/l,km.m0[13]+d*(km.m0[1]*dd[0]+km.m0[5]*dd[1]+km.m0[9]*dd[2])/l,km.m0[14]+d*(km.m0[2]*dd[0]+km.m0[6]*dd[1]+km.m0[10]*dd[2])/l];
+        let ok=false;
+        for(const o of others){const p=project(poses[o.key],o.k0,X);if(p&&depthNear(o,p.u,p.v,d)){ok=true;break}}
+        if(!ok){let n=0;for(let dy=-2;dy<=2;dy++)for(let dx=-2;dx<=2;dx++){const x=gx+dx,y=gy+dy;if(x<0||y<0||x>=GW||y>=GH)continue;if(km.d3[y*GW+x])n++}
+          ok=n>=8}
+        if(ok){conf[pi]=1;nConf++}}
+      km.conf=conf}
+    // build mesh from confirmed depth
+    for(const km of kdmaps){
+      const{k0,m0,d3,conf,cs}=km;
       const un=(pi,d)=>{const gx=pi%GW,gy=(pi/GW)|0,u=gx*ST,v=gy*ST;
         const dd=[(u-k0.cx)/k0.fx,-(v-k0.cy)/k0.fy,-1],l=Math.hypot(...dd);
-        return [o0[0]+d*(m0[0]*dd[0]+m0[4]*dd[1]+m0[8]*dd[2])/l,o0[1]+d*(m0[1]*dd[0]+m0[5]*dd[1]+m0[9]*dd[2])/l,o0[2]+d*(m0[2]*dd[0]+m0[6]*dd[1]+m0[10]*dd[2])/l]};
-      const colG=(pi)=>{const di=pi*3;return [gk.cs[di],gk.cs[di+1],gk.cs[di+2]]};
+        return [m0[12]+d*(m0[0]*dd[0]+m0[4]*dd[1]+m0[8]*dd[2])/l,m0[13]+d*(m0[1]*dd[0]+m0[5]*dd[1]+m0[9]*dd[2])/l,m0[14]+d*(m0[2]*dd[0]+m0[6]*dd[1]+m0[10]*dd[2])/l]};
+      const colG=(pi)=>{const di=pi*3;return [cs[di],cs[di+1],cs[di+2]]};
+      const okd=(i,j,k)=>conf[i]&&conf[j]&&conf[k]&&d3[i]&&d3[j]&&d3[k]&&Math.abs(d3[i]-d3[j])/d3[i]<0.10&&Math.abs(d3[i]-d3[k])/d3[i]<0.10&&Math.abs(d3[j]-d3[k])/d3[j]<0.10;
       for(let gy=0;gy<GH-1;gy++)for(let gx=0;gx<GW-1;gx++){const a=gy*GW+gx,b=a+1,c=a+GW,e=a+GW+1;
-        const ok=(i,j,k)=>d3[i]&&d3[j]&&d3[k]&&Math.abs(d3[i]-d3[j])/d3[i]<0.08&&Math.abs(d3[i]-d3[k])/d3[i]<0.08&&Math.abs(d3[j]-d3[k])/d3[j]<0.08;
-        if(ok(a,b,c)){tris.push({p:[un(a,d3[a]),un(b,d3[b]),un(c,d3[c])],c:colG(a)});pts.push(un(a,d3[a]))}
-        if(ok(b,e,c)){tris.push({p:[un(b,d3[b]),un(e,d3[e]),un(c,d3[c])],c:colG(b)});pts.push(un(b,d3[b]))}
-        else if(d3[a])pts.push(un(a,d3[a]))}
+        if(okd(a,b,c)){tris.push({p:[un(a,d3[a]),un(b,d3[b]),un(c,d3[c])],c:colG(a)});pts.push(un(a,d3[a]))}
+        if(okd(b,e,c)){tris.push({p:[un(b,d3[b]),un(e,d3[e]),un(c,d3[c])],c:colG(b)});pts.push(un(b,d3[b]))}
+        else if(conf[a]&&d3[a])pts.push(un(a,d3[a]))}
     }
     const up=[0,0,0];for(const p of poses){up[0]+=p.camera_to_world[4];up[1]+=p.camera_to_world[5];up[2]+=p.camera_to_world[6]}const ul=Math.hypot(...up);up[0]/=ul;up[1]/=ul;up[2]/=ul;
     let floor=null;
@@ -279,17 +314,90 @@ $('build').onclick=async()=>{
         if(!floor||inl>floor.inl)floor={nn,off,inl,rms:Math.sqrt(sse/inl)}}
       if(floor&&floor.inl<300)floor=null}
     const ds=pts.map(p=>Math.hypot(...p)).sort((a,b)=>a-b);const dmed=ds.length?ds[ds.length>>1]:2;
-    room={tris,show:true};fit();
+    room={tris,show:true};
+    if(tris.length>200){ // frame the model: look from the camera side at the mesh centroid
+      let mn=[0,0,0],mx=[0,0,0],cen=[0,0,0];
+      for(let a=0;a<3;a++){const v=[];for(let i=0;i<tris.length;i+=3)v.push(tris[i].p[0][a]);v.sort((x,y)=>x-y);mn[a]=v[(v.length*.06)|0];mx[a]=v[(v.length*.94)|0];cen[a]=v[v.length>>1]}
+      let camC=[0,0,0];for(const p of poses){camC[0]+=p.camera_to_world[12];camC[1]+=p.camera_to_world[13];camC[2]+=p.camera_to_world[14]}
+      camC=camC.map(v=>v/poses.length);
+      const fw=[cen[0]-camC[0],cen[1]-camC[1],cen[2]-camC[2]],fh=Math.hypot(fw[0],fw[2])||1e-6;
+      center=cen;yaw=Math.atan2(-fw[0],-fw[2]);pitch=Math.max(0.1,Math.min(1.2,Math.atan2(-fw[1],fh)+0.35));
+      const spread=Math.max(mx[0]-mn[0],mx[1]-mn[1],mx[2]-mn[2]);dist=Math.max(0.8,spread*1.1)}
+    else fit();
     if(floor){floorY=floor.off/(floor.nn[1]||1e-9);
       if(!isFinite(floorY)||Math.abs(floorY-center[1])>3)floorY=[Math.min(...poses.map(p=>p.camera_to_world[13]))][0]-1.3;
       if(cube.floor==null)cube.floor=floorY;seat()}
     const sig=(dmed*dmed*0.5/(Ks[0].fx*Math.max(B,0.01))*100).toFixed(0);
-    bs.innerHTML=`النقاط: <b>${pts.length}</b> | المثلثات: <b>${tris.length}</b><br>`+
+    const cov=nTot?nConf/nTot:0;
+    const q=(B>=0.25&&cov>=0.5)?['جيدة','ok']:(B>=0.08&&cov>=0.25)?['متوسطة','warn']:(['ضعيفة','bad']);
+    bs.innerHTML=`الجودة: <b class="${q[1]==='ok'?'good':q[1]==='warn'?'':'bad'}" style="${q[1]==='warn'?'color:#ffd60a':''}">${q[0]}</b> (${Math.round(cov*100)}% من النقاط مؤكدة من أكتر من فريم، مسافة المشي أثناء التصوير ~${(B).toFixed(2)} م)<br>`+
+      `النقاط: <b>${pts.length}</b> | المثلثات: <b>${tris.length}</b><br>`+
       (floor?`مستوى أفقي: ${floor.inl} نقطة، خطأ RMS ${(floor.rms*100).toFixed(1)} سم (اتحط كأرضية تقريبية)<br>`:`الأرضية مش واضحة في التصوير ده.<br>`)+
       `دقة العمق المتوقعة عند ${dmed.toFixed(1)} م: حوالي ${sig} سم${B<0.05?' (المسافة المقطوعة أثناء التصوير صغيرة - العمق تقريبي. امشِ خطوتين وأنت بتصوّر)':''}`;
-    bm.hidden=true;draw3();
+    bm.hidden=true;$('exports').hidden=false;draw3();
   }catch(e){bm.hidden=false;bm.innerHTML='<span class="bad">فشل البناء: '+e.message+'</span>'}
   clearInterval(hb);$('build').disabled=false;document.title='BUILD_DONE'};
+// ---------- exporters (all on-device, nothing uploaded)
+function meshData(){ // dedupe verts across tris
+  const map=new Map(),vs=[],vc=[],idx=[];
+  for(const t of room.tris){const tri=[];
+    for(let k=0;k<3;k++){const p=t.p[k],key=p.map(v=>v.toFixed(4)).join(',');
+      let id=map.get(key);
+      if(id==null){id=vs.length;map.set(key,id);vs.push(p);vc.push(t.c)}
+      tri.push(id)}
+    idx.push(tri)}
+  return {vs,vc,idx}}
+function dl(name,blob){const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),5000)}
+function expPLY(){const {vs,vc,idx}=meshData();
+  let h=`ply\nformat ascii 1.0\nelement vertex ${vs.length}\nproperty float x\nproperty float y\nproperty float z\nproperty uchar red\nproperty uchar green\nproperty uchar blue\nelement face ${idx.length}\nproperty list uchar int vertex_indices\nend_header\n`;
+  let b='';for(let i=0;i<vs.length;i++)b+=`${vs[i].map(v=>v.toFixed(5)).join(' ')} ${vc[i].join(' ')}\n`;
+  for(const t of idx)b+=`3 ${t.join(' ')}\n`;
+  dl('room.ply',new Blob([h+b],{type:'text/plain'}))}
+function expOBJ(){const {vs,vc,idx}=meshData();
+  let b='o room\n';for(let i=0;i<vs.length;i++)b+=`v ${vs[i].map(v=>v.toFixed(5)).join(' ')} ${vc[i].map(c=>(c/255).toFixed(4)).join(' ')}\n`;
+  for(const t of idx)b+=`f ${t.map(i=>i+1).join(' ')}\n`;
+  dl('room.obj',new Blob([b],{type:'text/plain'}))}
+function expSTL(){let tris=room.tris;
+  let b=`solid room\n`;
+  for(const t of tris){const e1=sub(t.p[1],t.p[0]),e2=sub(t.p[2],t.p[0]),n=cross(e1,e2),nl=Math.hypot(...n)||1,nn=mul(n,1/nl);
+    b+=` facet normal ${nn.map(v=>v.toFixed(5)).join(' ')}\n  outer loop\n`;
+    for(const p of t.p)b+=`   vertex ${p.map(v=>v.toFixed(5)).join(' ')}\n`;
+    b+=`  endloop\n endfacet\n`}
+  b+='endsolid room\n';dl('room.stl',new Blob([b],{type:'text/plain'}))}
+function expGLB(){const {vs,vc,idx}=meshData();
+  const f32=new Float32Array(vs.length*3),u8=new Uint8Array(vs.length*3),i32=new Uint32Array(idx.length*3);
+  vs.forEach((p,i)=>{f32[i*3]=p[0];f32[i*3+1]=p[1];f32[i*3+2]=p[2];u8[i*3]=vc[i][0];u8[i*3+1]=vc[i][1];u8[i*3+2]=vc[i][2]});
+  idx.forEach((t,i)=>{i32[i*3]=t[0];i32[i*3+1]=t[1];i32[i*3+2]=t[2]});
+  const mn=[0,1,2].map(a=>Math.min(...vs.map(p=>p[a]))),mx=[0,1,2].map(a=>Math.max(...vs.map(p=>p[a])));
+  const chunks=[f32.buffer,u8.buffer,i32.buffer];
+  let blen=0;chunks.forEach(c=>blen+=c.byteLength);const pad=(4-blen%4)%4;
+  const bin=new ArrayBuffer(blen+pad),bv=new Uint8Array(bin);let off=0;
+  for(const c of chunks){bv.set(new Uint8Array(c),off);off+=c.byteLength}
+  const offs=[0,f32.buffer.byteLength,f32.buffer.byteLength+u8.buffer.byteLength];
+  const json=JSON.stringify({asset:{version:'2.0',generator:'kk-capture viewer'},
+    scene:0,scenes:[{nodes:[0]}],nodes:[{mesh:0}],
+    meshes:[{primitives:[{attributes:{POSITION:0,COLOR_0:1},indices:2,mode:4}]}],
+    accessors:[
+      {bufferView:0,componentType:5126,count:vs.length,type:'VEC3',min:mn,max:mx},
+      {bufferView:1,componentType:5121,count:vs.length,type:'VEC3',normalized:true},
+      {bufferView:2,componentType:5125,count:idx.length*3,type:'SCALAR'}],
+    bufferViews:[
+      {buffer:0,byteOffset:offs[0],byteLength:f32.buffer.byteLength},
+      {buffer:0,byteOffset:offs[1],byteLength:u8.buffer.byteLength},
+      {buffer:0,byteOffset:offs[2],byteLength:i32.buffer.byteLength}],
+    buffers:[{byteLength:bin.byteLength}]});
+  let jpad=json;while(jpad.length%4)jpad+=' ';
+  const jl=new TextEncoder().encode(jpad).length;
+  const glb=new ArrayBuffer(12+8+jl+8+bin.byteLength),dv=new DataView(glb);
+  dv.setUint32(0,0x46546C67,true);dv.setUint32(4,2,true);dv.setUint32(8,glb.byteLength,true);
+  dv.setUint32(12,jl,true);dv.setUint32(16,0x4E4F534A,true);
+  new Uint8Array(glb,20).set(new TextEncoder().encode(jpad));
+  dv.setUint32(20+jl,bin.byteLength,true);dv.setUint32(24+jl,0x004E4942,true);
+  new Uint8Array(glb,28+jl).set(bv);
+  dl('room.glb',new Blob([glb],{type:'model/gltf-binary'}))}
+document.querySelectorAll('[data-exp]').forEach(b=>b.onclick=()=>{
+  if(!room.tris.length)return;
+  ({glb:expGLB,obj:expOBJ,ply:expPLY,stl:expSTL})[b.dataset.exp]()});
 let drag=null;c3.addEventListener('pointerdown',e=>{drag=[e.clientX,e.clientY];c3.setPointerCapture(e.pointerId)});
 c3.addEventListener('pointermove',e=>{if(!drag)return;yaw+=(e.clientX-drag[0])*0.01;pitch=Math.max(-1.5,Math.min(1.5,pitch+(e.clientY-drag[1])*0.01));drag=[e.clientX,e.clientY];draw3()});
 c3.addEventListener('pointerup',()=>drag=null);
