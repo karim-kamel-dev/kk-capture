@@ -185,63 +185,131 @@ function fitShape(views){
     const p=[0,1,2].map(j=>c[j]+k[j]*(m[j]-c[j]));out.push(p);dev+=Math.hypot(p[0]-c[0],p[1]-c[1],p[2]-c[2])}
   return {verts:out,meanDev:dev/NV}}
 
-// ================= blendshapes (procedural, ARKit names) =================
-const MIR=(()=>{const m=new Array(NV);for(let i=0;i<NV;i++){let b=-1,bd=1e9;for(let j=0;j<NV;j++){const d=(CV[i][0]+CV[j][0])**2+(CV[i][1]-CV[j][1])**2+(CV[i][2]-CV[j][2])**2;if(d<bd){bd=d;b=j}}m[i]=b}return m})();
-const UPLIP=[0,267,269,270,409,37,39,40,185,13,312,311,310,415,82,81,80,191,291,61,78,308];
-const LOLIP=[17,314,405,321,375,84,181,91,146,14,317,402,318,324,87,178,88,95,291,61,78,308];
-const SET={L:{eyeUp:[466,388,387,386,385,384,398],eyeLo:[249,390,373,374,380,381,382],brow:[300,293,334,296,336,276,283,282,295,285],browIn:[336,296,334],browOut:[300,293,276,283],corner:[291],cheek:[280,347,346,352],nose:[358,327,294],lipUp:[267,269,270,409,312,311,310,415],lipLo:[314,405,321,375,317,402,318,324]}};
-SET.R={};for(const k in SET.L)SET.R[k]=SET.L[k].map(i=>MIR[i]);
-const wmap=(ids,sg)=>{const w=new Float32Array(NV);for(let i=0;i<NV;i++){let m=0;for(const j of ids){const d=(CV[i][0]-CV[j][0])**2+(CV[i][1]-CV[j][1])**2+(CV[i][2]-CV[j][2])**2;const e=Math.exp(-d/(2*sg*sg));if(e>m)m=e}w[i]=m}return w};
-const jawW=(()=>{const w=new Float32Array(NV);const up=new Set(UPLIP);for(let i=0;i<NV;i++){const [x,y]=CV[i];let v=sstep(-4.1,-5.6,y)*(1-.5*sstep(5.5,7.7,Math.abs(x)));if(up.has(i)&&!LOLIP.includes(i))v=0;w[i]=v}return w})();
-function makeBlendshapes(){
-  const T={};const mk=()=>new Float32Array(NV*3);
-  const addW=(a,w,d,sx=1)=>{for(let i=0;i<NV;i++){const k=w[i];if(k<1e-3)continue;a[i*3]+=sx*d[0]*k;a[i*3+1]+=d[1]*k;a[i*3+2]+=d[2]*k}};
-  const lipW=wmap([...UPLIP,...LOLIP],1.3),upW=wmap(UPLIP,.9),loW=wmap(LOLIP,.9);
-  const side=(S,fn)=>{for(const [nm,sx,tag] of [['Left',1,'L'],['Right',-1,'R']])T[S+nm]=fn(SET[tag],sx,mk())};
-  const W={};const g=(id,ids,sg)=>{const k=id;return W[k]||(W[k]=wmap(ids,sg))};
-  for(const tag of ['L','R']){const S=SET[tag];W['eyeUp'+tag]=wmap(S.eyeUp,.6);W['eyeLo'+tag]=wmap(S.eyeLo,.6);W['brow'+tag]=wmap(S.brow,1.4);W['browIn'+tag]=wmap(S.browIn,1.2);W['browOut'+tag]=wmap(S.browOut,1.2);W['corner'+tag]=wmap(S.corner,1.5);W['cheek'+tag]=wmap(S.cheek,2);W['nose'+tag]=wmap(S.nose,1);W['lipUp'+tag]=wmap([...S.lipUp,...S.corner],1.4);W['lipLo'+tag]=wmap([...S.lipLo,...S.corner],1.4);W['sideAll'+tag]=wmap(S.corner.concat(S.lipUp,S.lipLo),2)}
-  const bs=(S,fn)=>{for(const [nm,sx,tag] of [['Left',1,'L'],['Right',-1,'R']]){const a=mk();fn(a,sx,tag);T[S+nm]=a}};
-  bs('eyeBlink',(a,sx,t)=>{addW(a,W['eyeUp'+t],[0,-.62,-.1]);addW(a,W['eyeLo'+t],[0,.12,0])});
-  bs('eyeSquint',(a,sx,t)=>{addW(a,W['eyeLo'+t],[0,.25,.1]);addW(a,W['eyeUp'+t],[0,-.1,0]);addW(a,W['cheek'+t],[0,.25,0])});
-  bs('eyeWide',(a,sx,t)=>{addW(a,W['eyeUp'+t],[0,.28,0]);addW(a,W['eyeLo'+t],[0,-.1,0])});
-  bs('browDown',(a,sx,t)=>addW(a,W['brow'+t],[0,-.5,.1]));
-  bs('browOuterUp',(a,sx,t)=>addW(a,W['browOut'+t],[0,.6,0]));
-  bs('mouthSmile',(a,sx,t)=>{addW(a,W['corner'+t],[.6,.9,-.1],sx);addW(a,W['cheek'+t],[.1,.3,.1],sx)});
-  bs('mouthFrown',(a,sx,t)=>addW(a,W['corner'+t],[0,-.8,0]));
-  bs('mouthDimple',(a,sx,t)=>addW(a,W['corner'+t],[.3,0,-.4],sx));
-  bs('mouthStretch',(a,sx,t)=>addW(a,W['corner'+t],[.9,-.3,0],sx));
-  bs('mouthPress',(a,sx,t)=>{addW(a,W['lipLo'+t],[0,.15,0]);addW(a,W['lipUp'+t],[0,-.15,0])});
-  bs('mouthLowerDown',(a,sx,t)=>addW(a,W['lipLo'+t],[0,-.8,0]));
-  bs('mouthUpperUp',(a,sx,t)=>addW(a,W['lipUp'+t],[0,.7,0]));
-  bs('cheekSquint',(a,sx,t)=>addW(a,W['cheek'+t],[0,.5,.2]));
-  bs('noseSneer',(a,sx,t)=>{addW(a,W['nose'+t],[0,.4,.1]);addW(a,W['lipUp'+t],[0,.2,0])});
-  {const a=mk();const th=18*Math.PI/180,c=Math.cos(th),s=Math.sin(th),hy=0,hz=-1;
-    for(let i=0;i<NV;i++){const w=jawW[i];if(w<1e-3)continue;const y=CV[i][1]-hy,z=CV[i][2]-hz;const ny=y*c-z*s,nz=y*s+z*c;a[i*3+1]+=(ny-y)*w;a[i*3+2]+=(nz-z)*w}T.jawOpen=a}
-  {const a=mk();for(let i=0;i<NV;i++)a[i*3+2]=.8*jawW[i];T.jawForward=a}
-  {const a=mk();for(let i=0;i<NV;i++)a[i*3]=1*jawW[i];T.jawLeft=a}
-  {const a=mk();for(let i=0;i<NV;i++)a[i*3]=-1*jawW[i];T.jawRight=a}
-  {const a=mk();addW(a,loW,[0,.15,0]);addW(a,upW,[0,-.1,0]);T.mouthClose=a}
-  {const a=mk();for(let i=0;i<NV;i++){const w=lipW[i];a[i*3]=-CV[i][0]*.25*w;a[i*3+2]=.9*w}addW(a,loW,[0,-.3,0]);T.mouthFunnel=a}
-  {const a=mk();for(let i=0;i<NV;i++){const w=lipW[i];a[i*3]=-CV[i][0]*.4*w;a[i*3+2]=1.2*w}T.mouthPucker=a}
-  {const a=mk();addW(a,lipW,[.9,0,0]);T.mouthLeft=a}
-  {const a=mk();addW(a,lipW,[-.9,0,0]);T.mouthRight=a}
-  {const a=mk();addW(a,loW,[0,.4,-.4]);T.mouthRollLower=a}
-  {const a=mk();addW(a,upW,[0,-.4,-.4]);T.mouthRollUpper=a}
-  {const a=mk();addW(a,loW,[0,.6,.3]);T.mouthShrugLower=a}
-  {const a=mk();addW(a,upW,[0,.5,.1]);T.mouthShrugUpper=a}
-  {const a=mk();const cw=wmap([...SET.L.cheek,...SET.R.cheek],2.6);for(let i=0;i<NV;i++){const k=cw[i];a[i*3]=Math.sign(CV[i][0])*.5*k;a[i*3+2]=.9*k}T.cheekPuff=a}
-  {const a=mk();addW(a,W.browInL,[0,.6,.1]);addW(a,W.browInR,[0,.6,.1]);T.browInnerUp=a}
-  const names=Object.keys(T).sort();return {names,T}}
 
+// ================= extended mesh: mouth slit opened, mouth cavity + teeth added =================
+const UPI=[78,191,80,81,82,13,312,311,310,415,308],LOI=[78,95,88,178,87,14,317,402,318,324,308];
+const INNER=new Set([...UPI,...LOI]);
+const ETRI=[];for(const t of TRI)if(!t.every(i=>INNER.has(i)))ETRI.push(t);   // remove the closed-mouth slit triangles
+const LOOP=[...UPI,...LOI.slice(1,-1).reverse()];                               // 20 inner-lip ring vertices in order
+const NL=LOOP.length;
+// extra vertices: cavity front ring, cavity back ring, back centre, upper teeth (top/bottom), lower teeth (top/bottom)
+const X0=NV,XF=X0,XB=XF+NL,XC=XB+NL,XTU=XC+1,XTL=XTU+2*UPI.length,XEL=XTL+2*LOI.length,NVE=XEL+2*7*2;
+const EUV=CUV.slice();const xuv=(i,u,v)=>{EUV[i]=[u,1-v]};
+for(let k=0;k<NL;k++)xuv(XF+k,.15,.004);
+for(let k=0;k<NL;k++)xuv(XB+k,.15,.07);
+xuv(XC,.15,.088);
+for(let k=0;k<UPI.length;k++){const u=.43+.25*k/(UPI.length-1);xuv(XTU+2*k,u,.004);xuv(XTU+2*k+1,u,.06)}      // upper teeth: gum -> edge
+for(let k=0;k<LOI.length;k++){const u=.43+.25*k/(LOI.length-1);xuv(XTL+2*k,u,.06);xuv(XTL+2*k+1,u,.004)}      // lower teeth: edge -> gum
+for(let k=0;k<NL;k++){const k2=(k+1)%NL;ETRI.push([XF+k,XB+k,XB+k2],[XF+k,XB+k2,XF+k2]);ETRI.push([XB+k,XC,XB+k2])}
+for(let k=0;k<UPI.length-1;k++){const a=XTU+2*k,b=XTU+2*k+2;ETRI.push([a,a+1,b+1],[a,b+1,b])}
+for(let k=0;k<LOI.length-1;k++){const a=XTL+2*k,b=XTL+2*k+2;ETRI.push([a,a+1,b+1],[a,b+1,b])}
+for(let e=0;e<2;e++)for(let k=0;k<7;k++){xuv(XEL+e*14+2*k,.8,.004);xuv(XEL+e*14+2*k+1,.8,.088)}
+for(let e=0;e<2;e++)for(let k=0;k<6;k++){const a=XEL+e*14+2*k,b=a+2;ETRI.push([a,a+1,b+1],[a,b+1,b])}
+// base-shape vertices (array of [x,y,z], NV) -> output positions Float32Array(NVE*3)
+function meshOut(B,N){N=N||B;const o=new Float32Array(NVE*3);for(let i=0;i<NV;i++){o[i*3]=B[i][0];o[i*3+1]=B[i][1];o[i*3+2]=B[i][2]}
+  const put=(i,x,y,z)=>{o[i*3]=x;o[i*3+1]=y;o[i*3+2]=z};
+  let cx=0,cy=0,cz=0;for(const id of LOOP){cx+=B[id][0]/NL;cy+=B[id][1]/NL;cz+=B[id][2]/NL}
+  for(let k=0;k<NL;k++){const p=B[LOOP[k]];put(XF+k,p[0],p[1],p[2]);put(XB+k,cx+(p[0]-cx)*.7,cy+(p[1]-cy)*.7-.2,cz+(p[2]-cz)*.7-3)}
+  put(XC,cx,cy-.4,cz-4.2);
+  for(let k=0;k<UPI.length;k++){const p=B[UPI[k]],zb=-.3-.07*p[0]*p[0];put(XTU+2*k,p[0],p[1],p[2]+zb);put(XTU+2*k+1,p[0],p[1]-1.05,p[2]+zb-.2)}
+  for(let k=0;k<LOI.length;k++){const p=B[LOI[k]],zb=-.5-.07*p[0]*p[0];put(XTL+2*k,p[0],p[1]+.85,p[2]+zb);put(XTL+2*k+1,p[0],p[1],p[2]+zb)}
+  for(let e=0;e<2;e++){const U=e?EYE.R.up:EYE.L.up;for(let k=0;k<7;k++){const n=N[U[k]],p=B[U[k]],py=Math.min(p[1],n[1]);put(XEL+e*14+2*k,n[0],n[1],n[2]+.05);put(XEL+e*14+2*k+1,p[0],py,p[2]+.05)}}
+  return o}
+// close the lip slit in the neutral shape (upper/lower inner lip meet), as a closed mouth should
+function closeSlit(verts){for(let k=1;k<UPI.length-1;k++){const a=verts[UPI[k]],b=verts[LOI[k]];for(let j=0;j<3;j++){const m=(a[j]+b[j])/2;a[j]=m;b[j]=m}}}
+// paint the little colour atlas for the cavity + teeth into the unused strip at the top of the texture
+function paintAtlas(cv){const S=cv.width,x=cv.getContext('2d'),h=Math.round(S*.095);
+  x.fillStyle='#000';x.fillRect(0,0,S,h);
+  let g=x.createLinearGradient(0,0,0,h);g.addColorStop(0,'rgb(120,48,52)');g.addColorStop(.35,'rgb(70,22,28)');g.addColorStop(1,'rgb(8,2,4)');
+  x.fillStyle=g;x.fillRect(Math.round(S*.05),0,Math.round(S*.2),h);
+  g=x.createLinearGradient(0,0,0,h);g.addColorStop(0,'rgb(205,120,125)');g.addColorStop(.12,'rgb(224,170,165)');g.addColorStop(.32,'rgb(238,230,214)');g.addColorStop(.62,'rgb(232,224,208)');g.addColorStop(1,'rgb(170,160,148)');
+  x.fillStyle=g;x.fillRect(Math.round(S*.38),0,Math.round(S*.34),h);
+  {let r=0,g2=0,b2=0,n=0;for(const id of [205,425,50,280,117,346,101,330]){const px=Math.round(CUV[id][0]*S),py=Math.round((1-CUV[id][1])*S);const d=x.getImageData(px-2,py-2,5,5).data;for(let i=0;i<d.length;i+=4){r+=d[i];g2+=d[i+1];b2+=d[i+2];n++}}r/=n;g2/=n;b2/=n;
+    const gg=x.createLinearGradient(0,0,0,h);gg.addColorStop(0,`rgb(${r|0},${g2|0},${b2|0})`);gg.addColorStop(.75,`rgb(${r*.93|0},${g2*.9|0},${b2*.88|0})`);gg.addColorStop(.97,`rgb(${r*.35|0},${g2*.28|0},${b2*.26|0})`);gg.addColorStop(1,`rgb(${r*.35|0},${g2*.28|0},${b2*.26|0})`);x.fillStyle=gg;x.fillRect(Math.round(S*.74),0,Math.round(S*.12),h)}
+  x.fillStyle='rgba(120,105,90,.35)';for(let k=1;k<8;k++)x.fillRect(Math.round(S*(.43+.25*k/8)),0,Math.max(1,S/512),h)}
+
+// ================= blendshapes (procedural, ARKit names; cm) =================
+const MIR=(()=>{const m=new Array(NV);for(let i=0;i<NV;i++){let b=-1,bd=1e9;for(let j=0;j<NV;j++){const d=(CV[i][0]+CV[j][0])**2+(CV[i][1]-CV[j][1])**2+(CV[i][2]-CV[j][2])**2;if(d<bd){bd=d;b=j}}m[i]=b}return m})();
+const ADJ=(()=>{const a=Array.from({length:NV},()=>new Set());for(const [p,q,r] of TRI){a[p].add(q);a[p].add(r);a[q].add(p);a[q].add(r);a[r].add(p);a[r].add(q)}return a.map(s=>[...s])})();
+const UPLIP=[0,267,269,270,409,37,39,40,185,61,291,...UPI],LOLIP=[17,314,405,321,375,84,181,91,146,61,291,...LOI];
+const LIPS=[...new Set([...UPLIP,...LOLIP])];
+const EYE={L:{up:[466,388,387,386,385,384,398],lo:[249,390,373,374,380,381,382]}};
+EYE.R={up:EYE.L.up.map(i=>MIR[i]),lo:EYE.L.lo.map(i=>MIR[i])};
+const FORE=[10,151,9,8,109,67,103,54,338,297,332,284,108,69,104,68,337,299,333,298,21,251];
+const BROW={L:{all:[300,293,334,296,336,276,283,282,295,285],inn:[336,296,334,285,295],out:[300,293,276,283]}};
+BROW.R={};for(const k in BROW.L)BROW.R[k]=BROW.L[k].map(i=>MIR[i]);
+const CHEEK={L:[280,347,346,352,330,425,411],R:[]};CHEEK.R=CHEEK.L.map(i=>MIR[i]);
+const NOSE={L:[358,327,294,331],R:[]};NOSE.R=NOSE.L.map(i=>MIR[i]);
+const CORNER={L:291,R:61};
+const dist2=(i,j)=>(CV[i][0]-CV[j][0])**2+(CV[i][1]-CV[j][1])**2+(CV[i][2]-CV[j][2])**2;
+// soft displacement field: anchors [[id,dx,dy,dz],...], gaussian sigma, normalised so overlapping anchors do not add up
+function field(an,sg){const o=new Float32Array(NV*3);for(let i=0;i<NV;i++){let se=0,dx=0,dy=0,dz=0;for(const [id,x,y,z] of an){const e=Math.exp(-dist2(i,id)/(2*sg*sg));se+=e;dx+=e*x;dy+=e*y;dz+=e*z}
+  const n=Math.max(1,se);o[i*3]=dx/n;o[i*3+1]=dy/n;o[i*3+2]=dz/n}return o}
+const addTo=(a,b,k=1)=>{for(let i=0;i<a.length;i++)a[i]+=b[i]*k;return a};
+const mir=(an,sx)=>an.map(([id,x,y,z])=>[sx<0?MIR[id]:id,sx*x,y,z]);   // build the right side from left-side anchors
+// jaw weight: 1 on the lower lip/chin, fades over the cheeks, 0 on the upper lip and above; smoothed over the mesh
+const JAW=(()=>{const w=new Float32Array(NV),pin=new Uint8Array(NV);
+  for(let i=0;i<NV;i++){const [x,y]=CV[i];w[i]=sstep(-3.3,-5.6,y)*(1-.6*sstep(2.2,7.2,Math.abs(x)))}
+  for(const i of UPLIP){w[i]=0;pin[i]=1}
+  for(const i of [61,291,78,308]){w[i]=.5;pin[i]=1}
+  for(const i of LOLIP){if(![61,291,78,308].includes(i)){w[i]=1;pin[i]=1}}
+  for(const i of [152,148,176,377,400,378,149,150,136,172,58,288,397,365,379,175,171,199,200,18,83,313,201,421]){w[i]=Math.max(w[i],.97);pin[i]=1}
+  for(let it=0;it<4;it++){const n=w.slice();for(let i=0;i<NV;i++){if(pin[i])continue;let s=0;for(const j of ADJ[i])s+=w[j];n[i]=.5*w[i]+.5*s/ADJ[i].length}w.set(n)}
+  return w})();
+function jawRot(deg){const a=new Float32Array(NV*3),th=deg*Math.PI/180,c=Math.cos(th),s=Math.sin(th),hy=.5,hz=-2;
+  for(let i=0;i<NV;i++){const w=JAW[i];if(w<1e-3)continue;const y=CV[i][1]-hy,z=CV[i][2]-hz;a[i*3+1]+=((y*c-z*s)-y)*w;a[i*3+2]+=((y*s+z*c)-z)*w;a[i*3]+=-Math.sign(CV[i][0])*.15*w*Math.abs(Math.sin(th))*Math.min(1,Math.abs(CV[i][0])/3)}return a}
+function makeBlendshapes(){
+  const T={};
+  const both=(name,fn)=>{for(const [nm,sx,t] of [['Left',1,'L'],['Right',-1,'R']])T[name+nm]=fn(sx,t)};
+  // eyes: upper lid follows the shape of the lower lid when closing (curved), brow-bone skin follows a little
+  both('eyeBlink',(sx,t)=>{const U=EYE[t].up,Lw=EYE[t].lo;const an=[];for(let k=0;k<U.length;k++){const dy=CV[Lw[k]][1]-CV[U[k]][1];an.push([U[k],0,dy*1.0,.12])}return addTo(field(an,.36),field(Lw.map(id=>[id,0,.1,0]),.36))});
+  both('eyeWide',(sx,t)=>field([...EYE[t].up.map(i=>[i,0,.3,.02]),...EYE[t].lo.map(i=>[i,0,-.1,0]),...BROW[t].all.map(i=>[i,0,.12,0])],.8));
+  both('eyeSquint',(sx,t)=>addTo(field([...EYE[t].lo.map(i=>[i,0,.28,.1]),...EYE[t].up.map(i=>[i,0,-.12,0])],.6),field(mir(CHEEK.L.slice(0,3).map(i=>[i,0,.4,.25]),sx),1.6)));
+  // brows: brow line + forehead skin above it
+  both('browDown',(sx,t)=>addTo(field(BROW[t].all.map(i=>[i,0,-.5,.08]),1.3),field(FORE.map(i=>[i,0,-.12,0]),2),1));
+  both('browOuterUp',(sx,t)=>addTo(field(BROW[t].out.map(i=>[i,0,.8,.05]),1.3),field(mir([[21,0,.35,0],[54,0,.3,0],[251,0,.3,0],[284,0,.35,0]].filter(a=>CV[a[0]][0]*sx>=0||true),sx).filter(a=>CV[a[0]][0]*sx>0),2.2)));
+  T.browInnerUp=addTo(field([...BROW.L.inn,...BROW.R.inn].map(i=>[i,0,.9,.06]),1.1),field([...FORE.slice(0,8)].map(i=>[i,0,.38,0]),2.4));
+  // mouth
+  both('mouthSmile',(sx,t)=>{const c=CORNER[t];return addTo(addTo(field([[c,.65*sx,.95,-.35]],1.55),field(mir(CHEEK.L.map(i=>[i,.15,.5,.35]),sx),2.1)),field(mir(EYE.L.lo.map(i=>[i,0,.13,0]),sx),.6))});
+  both('mouthFrown',(sx,t)=>field([[CORNER[t],0,-.95,.05],[t=='L'?375:146,0,-.3,0]],1.4));
+  both('mouthDimple',(sx,t)=>field([[CORNER[t],.25*sx,.1,-.5]],.9));
+  both('mouthStretch',(sx,t)=>field([[CORNER[t],.9*sx,-.2,-.2],[t=='L'?375:146,.3*sx,-.35,0]],1.3));
+  both('mouthPress',(sx,t)=>field(mir([[267,0,-.12,0],[269,0,-.12,0],[314,0,.12,0],[321,0,.12,0],[291,.2,0,0]],sx),1.1));
+  both('mouthLowerDown',(sx,t)=>field(mir([[314,0,-.85,.05],[405,0,-.85,.05],[321,0,-.7,0]],sx),1.0));
+  both('mouthUpperUp',(sx,t)=>addTo(field(mir([[267,0,.75,0],[269,0,.75,0],[270,0,.6,0]],sx),1.0),field(mir([[358,0,.25,.1]],sx),1.2)));
+  both('cheekSquint',(sx,t)=>addTo(field(mir(CHEEK.L.map(i=>[i,0,.5,.25]),sx),1.8),field(mir(EYE.L.lo.map(i=>[i,0,.15,0]),sx),.6)));
+  both('noseSneer',(sx,t)=>addTo(field(mir(NOSE.L.map(i=>[i,.12,.45,.1]),sx),.9),field(mir([[267,0,.35,0],[269,0,.3,0]],sx),1.2)));
+  // jaw: rotation about a hinge near the ear, lips and cheek skin follow with falloff
+  T.jawOpen=jawRot(20);
+  T.jawForward=(()=>{const a=new Float32Array(NV*3);for(let i=0;i<NV;i++)a[i*3+2]=.8*JAW[i];return a})();
+  T.jawLeft=(()=>{const a=new Float32Array(NV*3);for(let i=0;i<NV;i++)a[i*3]=1.0*JAW[i];return a})();
+  T.jawRight=(()=>{const a=new Float32Array(NV*3);for(let i=0;i<NV;i++)a[i*3]=-1.0*JAW[i];return a})();
+  // mouthClose cancels the jaw's effect on the lips (ARKit behaviour)
+  T.mouthClose=(()=>{const a=new Float32Array(NV*3),j=T.jawOpen;for(const i of LIPS)for(let k=0;k<3;k++)a[i*3+k]=-j[i*3+k]*.92;return a})();
+  const lipsCenter=(f,zf,xs)=>{const a=new Float32Array(NV*3);const w=field(LIPS.map(i=>[i,0,0,1]),1.4);for(let i=0;i<NV;i++){const k=Math.min(1,w[i*3+2]);a[i*3]=-CV[i][0]*xs*k;a[i*3+2]=zf*k}
+    const cw=field(CHEEK.L.concat(CHEEK.R).map(i=>[i,0,0,1]),2.5);for(let i=0;i<NV;i++){const k=Math.min(1,cw[i*3+2])*.25;a[i*3]+=-CV[i][0]*xs*.3*k;a[i*3+2]+=zf*.25*k}return a};
+  T.mouthFunnel=addTo(lipsCenter(0,.9,.22),field([[17,0,-.35,0]],1.2));
+  T.mouthPucker=lipsCenter(0,1.25,.42);
+  T.mouthLeft=field(LIPS.map(i=>[i,.9,0,0]),1.5);
+  T.mouthRight=field(LIPS.map(i=>[i,-.9,0,0]),1.5);
+  T.mouthRollLower=field([[17,0,.35,-.4],[314,0,.3,-.35],[84,0,.3,-.35]],1.0);
+  T.mouthRollUpper=field([[0,0,-.4,-.4],[267,0,-.3,-.35],[37,0,-.3,-.35]],1.0);
+  T.mouthShrugLower=field([[17,0,.6,.3],[314,0,.5,.25],[84,0,.5,.25]],1.1);
+  T.mouthShrugUpper=field([[0,0,.5,.1],[267,0,.4,.1],[37,0,.4,.1]],1.1);
+  T.cheekPuff=(()=>{const a=new Float32Array(NV*3),cw=field(CHEEK.L.concat(CHEEK.R).map(i=>[i,0,0,1]),2.6);for(let i=0;i<NV;i++){const k=Math.min(1,cw[i*3+2]);a[i*3]=Math.sign(CV[i][0])*.55*k;a[i*3+2]=.9*k}return a})();
+  const OPENERS=new Set(['jawOpen','jawForward','jawLeft','jawRight','mouthClose','mouthFunnel','mouthPucker','mouthLowerDownLeft','mouthLowerDownRight','mouthUpperUpLeft','mouthUpperUpRight','mouthRollLower','mouthRollUpper','mouthShrugLower','mouthShrugUpper']);
+  for(const nm in T){if(OPENERS.has(nm))continue;const a=T[nm];for(let k=0;k<UPI.length;k++){const u=UPI[k],l=LOI[k];for(let j=0;j<3;j++){const m=(a[u*3+j]+a[l*3+j])/2;a[u*3+j]=m;a[l*3+j]=m}}}
+  T.jawOpen=jawRot(25);
+  const names=Object.keys(T).sort();return {names,T}}
 // ================= glb writer =================
 async function buildGLB(verts,bsn,jpg){
-  const SC=.01,nv=NV,ni=TRI.length*3;
+  const SC=.01,nv=NVE,ni=ETRI.length*3,base=meshOut(verts);
   const pos=new Float32Array(nv*3),nrm=new Float32Array(nv*3),uv=new Float32Array(nv*2),idx=new Uint16Array(ni);
   const mn=[1e9,1e9,1e9],mx=[-1e9,-1e9,-1e9];
-  for(let i=0;i<nv;i++)for(let k=0;k<3;k++){const v=verts[i][k]*SC;pos[i*3+k]=v;mn[k]=Math.min(mn[k],v);mx[k]=Math.max(mx[k],v)}
+  for(let i=0;i<nv;i++)for(let k=0;k<3;k++){const v=base[i*3+k]*SC;pos[i*3+k]=v;mn[k]=Math.min(mn[k],v);mx[k]=Math.max(mx[k],v)}
   const nn=vertexNormals(Array.from({length:nv},(_,i)=>[pos[i*3],pos[i*3+1],pos[i*3+2]]));
-  for(let i=0;i<nv;i++){nrm.set(nn[i],i*3);uv[i*2]=CUV[i][0];uv[i*2+1]=1-CUV[i][1]}
-  for(let t=0;t<TRI.length;t++){idx[t*3]=TRI[t][0];idx[t*3+1]=TRI[t][1];idx[t*3+2]=TRI[t][2]}
+  for(let i=0;i<nv;i++){nrm.set(nn[i],i*3);uv[i*2]=EUV[i][0];uv[i*2+1]=1-EUV[i][1]}
+  for(let t=0;t<ETRI.length;t++){idx[t*3]=ETRI[t][0];idx[t*3+1]=ETRI[t][1];idx[t*3+2]=ETRI[t][2]}
   const chunks=[],views=[],acc=[];let off=0;
   const add=(arr,target)=>{const u8=new Uint8Array(arr.buffer,arr.byteOffset,arr.byteLength);const pad=(4-u8.length%4)%4;chunks.push(u8,new Uint8Array(pad));views.push({buffer:0,byteOffset:off,byteLength:u8.length,...(target?{target}:{})});off+=u8.length+pad;return views.length-1};
   const bi=add(idx,34963),bp=add(pos,34962),bn=add(nrm,34962),bu=add(uv,34962);
@@ -251,7 +319,8 @@ async function buildGLB(verts,bsn,jpg){
   acc.push({bufferView:bu,componentType:5126,count:nv,type:'VEC2'});
   const targets=[];
   for(const nm of bsn.names){const d=new Float32Array(nv*3);const dmn=[1e9,1e9,1e9],dmx=[-1e9,-1e9,-1e9];
-    for(let i=0;i<nv;i++)for(let k=0;k<3;k++){const v=bsn.T[nm][i*3+k]*SC;d[i*3+k]=v;dmn[k]=Math.min(dmn[k],v);dmx[k]=Math.max(dmx[k],v)}
+    const B2=verts.map((v,i)=>[v[0]+bsn.T[nm][i*3],v[1]+bsn.T[nm][i*3+1],v[2]+bsn.T[nm][i*3+2]]);const o2=meshOut(B2,verts);
+    for(let i=0;i<nv;i++)for(let k=0;k<3;k++){const v=(o2[i*3+k]-base[i*3+k])*SC;d[i*3+k]=v;dmn[k]=Math.min(dmn[k],v);dmx[k]=Math.max(dmx[k],v)}
     const b=add(d,34962);acc.push({bufferView:b,componentType:5126,count:nv,type:'VEC3',min:dmn,max:dmx});targets.push({POSITION:acc.length-1})}
   const ib=add(new Uint8Array(jpg),null);
   const json={asset:{version:'2.0',generator:'KK face scan (on-device)'},scene:0,scenes:[{nodes:[0]}],nodes:[{mesh:0,name:'KKFace'}],
@@ -267,8 +336,8 @@ async function buildGLB(verts,bsn,jpg){
   for(const c of chunks){out.set(c,p);p+=c.length}
   return out}
 function vertexNormals(P){const n=Array.from({length:P.length},()=>[0,0,0]);
-  for(const [a,b,c] of TRI){const A=P[a],B=P[b],C=P[c];const u=[B[0]-A[0],B[1]-A[1],B[2]-A[2]],v=[C[0]-A[0],C[1]-A[1],C[2]-A[2]];const x=[u[1]*v[2]-u[2]*v[1],u[2]*v[0]-u[0]*v[2],u[0]*v[1]-u[1]*v[0]];for(const i of [a,b,c])for(let k=0;k<3;k++)n[i][k]+=x[k]}
-  for(const v of n){const l=Math.hypot(...v)||1;v[0]/=l;v[1]/=l;v[2]/=l}if(n[1][2]<0)for(const v of n){v[0]*=-1;v[1]*=-1;v[2]*=-1}return n}
+  for(const [a,b,c] of ETRI){const A=P[a],B=P[b],C=P[c];const u=[B[0]-A[0],B[1]-A[1],B[2]-A[2]],v=[C[0]-A[0],C[1]-A[1],C[2]-A[2]];const x=[u[1]*v[2]-u[2]*v[1],u[2]*v[0]-u[0]*v[2],u[0]*v[1]-u[1]*v[0]];for(const i of [a,b,c])for(let k=0;k<3;k++)n[i][k]+=x[k]}
+  for(const v of n){const l=Math.hypot(...v);if(l<1e-12){v[0]=0;v[1]=0;v[2]=1}else{v[0]/=l;v[1]/=l;v[2]/=l}}if(n[1][2]<0)for(const v of n){v[0]*=-1;v[1]*=-1;v[2]*=-1}return n}
 
 // ================= tiny WebGL viewer =================
 function makeViewer(cv){
@@ -278,16 +347,16 @@ function makeViewer(cv){
   gl.attachShader(pr,sh(gl.FRAGMENT_SHADER,`precision mediump float;varying vec3 vn;varying vec2 vt;uniform sampler2D tx;void main(){vec3 c=texture2D(tx,vt).rgb;float l=.55+.55*max(dot(normalize(vn),normalize(vec3(-.3,.5,.8))),0.);gl_FragColor=vec4(c*l,1.);}`));
   gl.linkProgram(pr);gl.useProgram(pr);
   const mk=(data,loc,sz)=>{const b=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,b);gl.bufferData(gl.ARRAY_BUFFER,data,gl.DYNAMIC_DRAW);const l=gl.getAttribLocation(pr,loc);gl.enableVertexAttribArray(l);gl.vertexAttribPointer(l,sz,gl.FLOAT,false,0,0);return b};
-  const idx=new Uint16Array(TRI.flat());const ib=gl.createBuffer();gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,ib);gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,idx,gl.STATIC_DRAW);
-  const uv=new Float32Array(NV*2);for(let i=0;i<NV;i++){uv[i*2]=CUV[i][0];uv[i*2+1]=1-CUV[i][1]}
-  const bp=mk(new Float32Array(NV*3),'p',3),bn=mk(new Float32Array(NV*3),'n',3),bt=mk(uv,'t',2);
+  const idx=new Uint16Array(ETRI.flat());const ib=gl.createBuffer();gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,ib);gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,idx,gl.STATIC_DRAW);
+  const uv=new Float32Array(NVE*2);for(let i=0;i<NVE;i++){uv[i*2]=EUV[i][0];uv[i*2+1]=1-EUV[i][1]}
+  const bp=mk(new Float32Array(NVE*3),'p',3),bn=mk(new Float32Array(NVE*3),'n',3),bt=mk(uv,'t',2);
   const tex=gl.createTexture();const V={yaw:0,pitch:0,verts:null,bsn:null,w:{},center:[0,0,0]};
   V.setTexture=c=>{gl.bindTexture(gl.TEXTURE_2D,tex);gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL,false);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGB,gl.RGB,gl.UNSIGNED_BYTE,c);gl.generateMipmap(gl.TEXTURE_2D);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR)};
   V.draw=()=>{const dpr=Math.min(2,devicePixelRatio||1),w=cv.clientWidth*dpr|0,h=cv.clientHeight*dpr|0;if(cv.width!==w||cv.height!==h){cv.width=w;cv.height=h}
     gl.viewport(0,0,w,h);gl.clearColor(.047,.05,.063,1);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);gl.enable(gl.DEPTH_TEST);
-    const P=V.verts.map((v,i)=>{const o=[v[0],v[1],v[2]];for(const nm in V.w){const k=V.w[nm];if(k)for(let j=0;j<3;j++)o[j]+=k*V.bsn.T[nm][i*3+j]}return o});
-    const N=vertexNormals(P),pa=new Float32Array(NV*3),na=new Float32Array(NV*3);
-    for(let i=0;i<NV;i++){pa.set(P[i],i*3);na.set(N[i],i*3)}
+    const B=V.verts.map((v,i)=>{const o=[v[0],v[1],v[2]];for(const nm in V.w){const k=V.w[nm];if(k)for(let j=0;j<3;j++)o[j]+=k*V.bsn.T[nm][i*3+j]}return o});
+    const pa=meshOut(B,V.verts),P=Array.from({length:NVE},(_,i)=>[pa[i*3],pa[i*3+1],pa[i*3+2]]),N=vertexNormals(P),na=new Float32Array(NVE*3);
+    for(let i=0;i<NVE;i++)na.set(N[i],i*3)
     gl.bindBuffer(gl.ARRAY_BUFFER,bp);gl.bufferData(gl.ARRAY_BUFFER,pa,gl.DYNAMIC_DRAW);gl.bindBuffer(gl.ARRAY_BUFFER,bn);gl.bufferData(gl.ARRAY_BUFFER,na,gl.DYNAMIC_DRAW);
     const cy=Math.cos(V.yaw),sy=Math.sin(V.yaw),cp=Math.cos(V.pitch),sp=Math.sin(V.pitch),asp=w/h,sc=.115*Math.min(1,asp),zf=.02,c0=V.center;
     const rows=[[cy,0,sy],[sp*sy,cp,-sp*cy],[-cp*sy,sp,cp*cy]],k=[sc/asp,sc,-zf];
@@ -367,8 +436,8 @@ async function processViews(){
   show('proc');const say=t=>{$('pmsg').textContent=t};st.busy=true;await tick();
   const views=st.views;const front=views.reduce((a,b)=>Math.abs(b.pose.yaw)+Math.abs(b.pose.pitch)<Math.abs(a.pose.yaw)+Math.abs(a.pose.pitch)?b:a);
   const ord=[front,...views.filter(v=>v!==front)];
-  say('بظبط شكل الوش…');await tick();const shape=fitShape(ord);
-  const tex=await bake(ord,S_TEX,say);
+  say('بظبط شكل الوش…');await tick();const shape=fitShape(ord);closeSlit(shape.verts);
+  const tex=await bake(ord,S_TEX,say);paintAtlas(tex.canvas);
   say('بعمل التعابير…');await tick();const bsn=makeBlendshapes();
   st.res={shape,tex,bsn,ord};
   say('بجهّز الملف…');await tick();
