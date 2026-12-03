@@ -120,6 +120,6 @@ const _s=select;select=function(o){_s(o);if(pd.style.display==='flex')render()};
 // save / load
 const _js=JSON.stringify;JSON.stringify=function(v,...a){if(v&&typeof v==='object'&&Array.isArray(v.items)&&v.kf!==undefined&&v.W!==undefined&&!v.MT){try{v.MT=items.filter(o=>!o.userData.glb).map(o=>o.userData.mt||0)}catch(e){}}return _js.call(this,v,...a)};
 const _lr=window.loadRoom;window.loadRoom=function(d){_lr(d);if(d&&d.MT){let k=0;d.items.forEach((it,i)=>{if(it.pk||it.ck)return;const o=items[k++];const m=d.MT[i];if(o&&m&&ok(o))o.userData.mt=m});items.forEach(o=>{if(o.userData.mt)apply(o)})}};
-window.mtCanvas=k=>{const g=G.find(x=>x.k===k);return g?tex(g).c:null};window.mtApply=apply;window.mtSet=setMt;window.mtKinds=G.map(g=>g.k);
+window.mtG=G;window.mtCache=cache;window.mtBump=k=>{const g=G.find(x=>x.k===k);return g?tex(g).h:null};window.mtCanvas=k=>{const g=G.find(x=>x.k===k);return g?tex(g).c:null};window.mtApply=apply;window.mtSet=setMt;window.mtKinds=G.map(g=>g.k);
 })();
 ;(function(){const s=document.createElement("script");s.src="models-data/md-lit.js";document.body.appendChild(s)})();
