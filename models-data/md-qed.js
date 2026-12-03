@@ -153,7 +153,11 @@ const _selQ=select;select=function(o){_selQ(o);qUI();const md=$('mdit');if(md&&s
 // save/load integration
 const _gd=window.geoDump;window.geoDump=o=>o.userData.qed?null:_gd(o);
 const _sl=window.shapeLoad;window.shapeLoad=function(i){if(i.shp==='مكعب شبكة'){addQBox(i.x,i.z,i.r,i.s,i.c,i.q)}else _sl(i)};
-$('qdx').onclick=()=>{pd.style.display='none'};
+$('qdx').onclick=()=>{pd.style.display='none';qmode=false;$('qdpk').classList.remove('on')};
+const ob=document.createElement('button');ob.id='qdopen';ob.textContent='🔷 محرر الفيسات';ob.style.display='none';
+const dl=$('del');dl.parentNode.insertBefore(ob,dl);
+ob.onclick=()=>{if(sel&&sel.userData.qed){pd.style.display='flex';qUIv()}};
+const _selQ2=select;select=function(o){_selQ2(o);ob.style.display=(sel&&sel.userData.qed)?'':'none'};
 $('qdpk').onclick=()=>{qmode=!qmode;$('qdpk').classList.toggle('on',qmode)};
 $('qdep').onclick=()=>sel&&sel.userData.qed&&qExtrude(sel,.1);
 $('qdem').onclick=()=>sel&&sel.userData.qed&&qExtrude(sel,-.1);
@@ -177,4 +181,29 @@ addEventListener('pointerdown',e=>{
 const sg=document.createElement('option');sg.value='q:box';sg.textContent='مكعب شبكة (محرر)';
 document.querySelectorAll('#cat optgroup').forEach(g=>{if(g.label==='أشكال نمذجة')g.appendChild(sg)});
 const _add2=$('add').onclick;$('add').onclick=()=>{if($('cat').value==='q:box')addQBox();else _add2()};
-window.qedReady=1})();
+window.qedReady=1
+// ===== بانلات عايمة وقابلة للسحب =====
+const DP=['faces','fedit','qp','vp','kp','cp','lp','lsel','mdit','qed'],done=new Set();
+function mkDrag(el){
+ if(done.has(el.id))return;done.add(el.id);
+ const h=document.createElement('div');h.textContent='⠿ اسحب من هنا';
+ h.style.cssText='position:sticky;top:0;z-index:3;flex:none;align-self:stretch;text-align:center;font-size:11px;color:#9ab;background:#2a3550;border-radius:6px;padding:7px 10px;margin-bottom:2px;touch-action:none;cursor:grab;user-select:none;-webkit-user-select:none';
+ el.insertBefore(h,el.firstChild);
+ let st=null;
+ h.addEventListener('pointerdown',e=>{
+  const r=el.getBoundingClientRect();
+  el.style.left=r.left+'px';el.style.top=r.top+'px';el.style.right='auto';el.style.bottom='auto';
+  st={id:e.pointerId,dx:e.clientX-r.left,dy:e.clientY-r.top};
+  try{h.setPointerCapture(e.pointerId)}catch(_){}e.stopPropagation();e.preventDefault()});
+ h.addEventListener('pointermove',e=>{
+  if(!st||e.pointerId!==st.id)return;
+  const w=el.offsetWidth,hh=el.offsetHeight;
+  el.style.left=Math.min(Math.max(0,e.clientX-st.dx),innerWidth-Math.min(w,60))+'px';
+  el.style.top=Math.min(Math.max(0,e.clientY-st.dy),innerHeight-40)+'px';
+  e.stopPropagation();e.preventDefault()});
+ const end=e=>{if(st&&e.pointerId===st.id)st=null};
+ h.addEventListener('pointerup',end);h.addEventListener('pointercancel',end);
+}
+function scanDrag(){DP.forEach(id=>{const el=document.getElementById(id);if(el)mkDrag(el)})}
+scanDrag();setInterval(scanDrag,800);
+})();
