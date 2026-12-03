@@ -1,0 +1,164 @@
+// ===== محرر الفيسات (مرحلة 1): مكعب شبكة بكوادات مستقلة + إكسترودد هندسي حقيقي =====
+(function(){
+"use strict";
+// box faces: origin O, u, v with u x v = outward normal
+const FD=[
+ {o:[-.5,-.5,.5],u:[1,0,0],v:[0,1,0],n:[0,0,1]},   // 0 front +Z
+ {o:[.5,-.5,-.5],u:[-1,0,0],v:[0,1,0],n:[0,0,-1]},  // 1 back -Z
+ {o:[.5,-.5,.5],u:[0,0,-1],v:[0,1,0],n:[1,0,0]},    // 2 right +X
+ {o:[-.5,-.5,-.5],u:[0,0,1],v:[0,1,0],n:[-1,0,0]},  // 3 left -X
+ {o:[-.5,.5,.5],u:[1,0,0],v:[0,0,-1],n:[0,1,0]},    // 4 top +Y
+ {o:[-.5,-.5,-.5],u:[1,0,0],v:[0,0,1],n:[0,-1,0]}]; // 5 bottom -Y
+const V3=a=>new THREE.Vector3(a[0],a[1],a[2]);
+function genFace(Q,f,n,uidc){
+ const d=FD[f];
+ for(let i=0;i<n;i++)for(let j=0;j<n;j++){
+  const c=k=>V3(d.o).addScaledVector(V3(d.u),(i+[0,1,1,0][k])/n).addScaledVector(V3(d.v),(j+[0,0,1,1][k])/n);
+  Q.push({uid:uidc.v++,f,nrm:V3(d.n),v:[c(0),c(1),c(2),c(3)],alive:true,cap:false});
+ }
+}
+function quadsFromOps(ops){
+ const Q=[],uidc={v:0},links=[];
+ for(const op of ops){
+  if(op.t==='grid'){for(let k=Q.length-1;k>=0;k--)if(Q[k].f===op.f)Q.splice(k,1);genFace(Q,op.f,op.n,uidc)}
+  else if(op.t==='ex'){
+   const q=Q.find(x=>x.uid===op.uid);if(!q)continue;
+   const base=q.v.map(p=>p.clone());
+   q.v.forEach(p=>p.addScaledVector(q.nrm,op.d));
+   for(let k=0;k<4;k++){
+    const a=base[k],b=base[(k+1)%4];
+    const sq={uid:uidc.v++,f:q.f,nrm:null,v:[a,b,b.clone(),a.clone()],alive:true,cap:false,side:q.uid,edge:k};
+    sq.v[2]=q.v[(k+1)%4];sq.v[3]=q.v[k];
+    Q.push(sq);links.push({s:sq,cap:q,e:k});
+   }
+   q.cap=true;
+  }else if(op.t==='mv'){
+   const q=Q.find(x=>x.uid===op.uid);if(!q)continue;
+   q.v.forEach(p=>p.addScaledVector(q.nrm,op.d));
+   links.filter(L=>L.cap===q).forEach(L=>{L.s.v[2]=q.v[(L.e+1)%4];L.s.v[3]=q.v[L.e]});
+  }else if(op.t==='del'){
+   const q=Q.find(x=>x.uid===op.uid);if(q&&!q.cap)q.alive=false;
+  }
+ }
+ return Q;
+}
+function buildGeo(Q,selSet){
+ const pos=[],col=[];
+ const selC=[1.7,1.35,.5],one=[1,1,1];
+ for(const q of Q){
+  if(!q.alive)continue;
+  const c=selSet&&selSet.has(q.uid)?selC:one;
+  const t=[0,1,2,0,2,3];
+  for(const k of t){pos.push(q.v[k].x,q.v[k].y,q.v[k].z);col.push(c[0],c[1],c[2])}
+ }
+ const g=new THREE.BufferGeometry();
+ g.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));
+ g.setAttribute('color',new THREE.Float32BufferAttribute(col,3));
+ g.computeVertexNormals();g.computeBoundingBox();g.computeBoundingSphere();
+ return g;
+}
+function rebuild(G){
+ const qe=G.userData.qed,m=G.userData.qmesh;
+ const Q=quadsFromOps(qe.ops);
+ const g=buildGeo(Q,qe.sel);
+ m.geometry.dispose();m.geometry=g;
+ if(G.userData.qwire){m.remove(G.userData.qwire);G.userData.qwire.geometry.dispose()}
+ const lp=[];
+ for(const q of Q){if(!q.alive)continue;for(let k=0;k<4;k++){const a=q.v[k],b=q.v[(k+1)%4];lp.push(a.x,a.y,a.z,b.x,b.y,b.z)}}
+ const lg=new THREE.BufferGeometry();lg.setAttribute('position',new THREE.Float32BufferAttribute(lp,3));
+ const w=new THREE.LineSegments(lg,new THREE.LineBasicMaterial({color:0x10131a}));
+ w.raycast=()=>{};G.userData.qwire=w;m.add(w);
+}
+window.addQBox=function(x=0,z=0,ry=0,sc=1,col=null,ops){
+ const m=new THREE.Mesh(new THREE.BufferGeometry(),new THREE.MeshStandardMaterial({color:0x4a6fa5,roughness:.8,vertexColors:true,polygonOffset:true,polygonOffsetFactor:1,polygonOffsetUnits:1}));
+ m.userData.tint=1;m.position.y=.5;
+ const G=new THREE.Group();G.add(m);
+ G.userData={name:'مكعب شبكة',sc,col,shape:'مكعب شبكة',ax:[1,1,1],pieces:[],geo0:[],geo0i:null,qed:{ops:ops?JSON.parse(JSON.stringify(ops)):FD.map((_,f)=>({t:'grid',f,n:4})),sel:new Set()},qmesh:m};
+ G.position.set(x,0,z);G.rotation.y=ry;G.scale.setScalar(sc);
+ rebuild(G);
+ if(col!=null)tint(G,col);shade(G);addShadow(G);furn.add(G);items.push(G);select(G);return G};
+window.qedDump=function(o){return JSON.parse(JSON.stringify(o.userData.qed.ops))};
+// selection + ops
+function qPick(G,e){
+ const r=$('c').getBoundingClientRect(),rc=new THREE.Raycaster();
+ rc.setFromCamera(new THREE.Vector2((e.clientX-r.left)/r.width*2-1,-((e.clientY-r.top)/r.height)*2+1),cam);
+ const m=G.userData.qmesh,hit=rc.intersectObject(m,false)[0];
+ if(!hit||hit.faceIndex==null)return;
+ const qi=Math.floor(hit.faceIndex/2),Q=quadsFromOps(G.userData.qed.ops).filter(q=>q.alive);
+ const q=Q[qi];if(!q)return;
+ const s=G.userData.qed.sel;
+ if(s.has(q.uid))s.delete(q.uid);else s.add(q.uid);
+ rebuild(G);qUIv();
+}
+function qExtrude(G,d){
+ const qe=G.userData.qed;if(!qe.sel.size)return;
+ const Q=quadsFromOps(qe.ops);
+ for(const uid of [...qe.sel]){
+  const q=Q.find(x=>x.uid===uid);if(!q)continue;
+  if(q.cap&&d<0){ // shrink existing extrusion
+   const exd=qe.ops.filter(o=>(o.t==='ex'||o.t==='mv')&&o.uid===uid).reduce((s,o)=>s+o.d,0);
+   if(exd+d<.02){qe.ops.push({t:'mv',uid,d:-exd+.02});continue}
+  }
+  if(q.cap)qe.ops.push({t:'mv',uid,d});
+  else qe.ops.push({t:'ex',uid,d});
+ }
+ rebuild(G);qUIv();
+}
+function qDel(G){
+ const qe=G.userData.qed;
+ for(const uid of [...qe.sel])qe.ops.push({t:'del',uid});
+ qe.sel.clear();rebuild(G);qUIv();
+}
+function qUndo(G){
+ const qe=G.userData.qed;if(!qe.ops.length)return;
+ qe.ops.pop();qe.sel.clear();
+ rebuild(G);qUIv();
+}
+function qGrid(G,f,dn){
+ const qe=G.userData.qed;
+ const last=[...qe.ops].reverse().find(o=>o.t==='grid'&&o.f===f);
+ const n=Math.min(8,Math.max(1,(last?last.n:1)+dn));
+ qe.ops.push({t:'grid',f,n});
+ qe.sel.clear();rebuild(G);qUIv();
+}
+// panel
+const pd=document.createElement('div');pd.id='qed';pd.style.cssText='display:none;position:fixed;bottom:190px;left:8px;z-index:6;background:#161b24ee;border:1px solid #2a3550;border-radius:10px;padding:8px;flex-direction:column;gap:5px;color:#dde;font-size:13px;max-width:215px';
+pd.innerHTML='<div style="display:flex;align-items:center;justify-content:space-between;gap:6px"><b>🔷 محرر الفيسات</b><button id="qdx" class="px">×</button></div>'
+ +'<div style="display:flex;gap:3px;align-items:center"><button id="qdpk">👆 اختيار فيسات</button><span id="qdn">0 مختار</span></div>'
+ +'<div style="display:flex;gap:3px;align-items:center">شبكة الوجه <button id="qdgm">−</button><span id="qdg" style="min-width:20px;text-align:center">1</span><button id="qdgp">+</button></div>'
+ +'<div style="display:flex;gap:3px;align-items:center">إكسترودد <button id="qdem">−</button><button id="qdep">+</button><button id="qddl">مسح فيس</button></div>'
+ +'<button id="qdun">↩ تراجع</button>';
+document.body.appendChild(pd);
+let qmode=false;
+function qUI(){const on=!!(sel&&sel.userData.qed);pd.style.display=on?'flex':'none';if(on)qUIv()}
+function qUIv(){if(!sel||!sel.userData.qed)return;const qe=sel.userData.qed;$('qdn').textContent=qe.sel.size+' مختار';
+ const lastF=qe.lastF;
+ const g=lastF==null?1:(([...qe.ops].reverse().find(o=>o.t==='grid'&&o.f===lastF)||{n:1}).n);
+ $('qdg').textContent=g}
+const _selQ=select;select=function(o){_selQ(o);qUI();const md=$('mdit');if(md&&sel&&sel.userData.qed)md.style.display='none'};
+// save/load integration
+const _gd=window.geoDump;window.geoDump=o=>o.userData.qed?null:_gd(o);
+const _sl=window.shapeLoad;window.shapeLoad=function(i){if(i.shp==='مكعب شبكة'){addQBox(i.x,i.z,i.r,i.s,i.c,i.q)}else _sl(i)};
+$('qdx').onclick=()=>{pd.style.display='none'};
+$('qdpk').onclick=()=>{qmode=!qmode;$('qdpk').classList.toggle('on',qmode)};
+$('qdep').onclick=()=>sel&&sel.userData.qed&&qExtrude(sel,.1);
+$('qdem').onclick=()=>sel&&sel.userData.qed&&qExtrude(sel,-.1);
+$('qddl').onclick=()=>sel&&sel.userData.qed&&qDel(sel);
+$('qdun').onclick=()=>sel&&sel.userData.qed&&qUndo(sel);
+$('qdgp').onclick=()=>sel&&sel.userData.qed&&qGrid(sel,sel.userData.qed.lastF==null?4:sel.userData.qed.lastF,1);
+$('qdgm').onclick=()=>sel&&sel.userData.qed&&qGrid(sel,sel.userData.qed.lastF==null?4:sel.userData.qed.lastF,-1);
+addEventListener('pointerdown',e=>{
+ if(!qmode||!sel||!sel.userData.qed||e.target!==$('c'))return;
+ qPick(sel,e);
+ const qe=sel.userData.qed;
+ // remember last picked face for the grid control
+ const m=sel.userData.qmesh,r=$('c').getBoundingClientRect(),rc=new THREE.Raycaster();
+ rc.setFromCamera(new THREE.Vector2((e.clientX-r.left)/r.width*2-1,-((e.clientY-r.top)/r.height)*2+1),cam);
+ const hit=rc.intersectObject(m,false)[0];
+ if(hit&&hit.face&&hit.faceIndex!=null){const qi=Math.floor(hit.faceIndex/2);const Q=quadsFromOps(qe.ops).filter(q=>q.alive);if(Q[qi])qe.lastF=Q[qi].f}
+ e.stopPropagation();e.preventDefault()},true);
+// add to shapes list
+const sg=document.createElement('option');sg.value='q:box';sg.textContent='مكعب شبكة (محرر)';
+document.querySelectorAll('#cat optgroup').forEach(g=>{if(g.label==='أشكال نمذجة')g.appendChild(sg)});
+const _add2=$('add').onclick;$('add').onclick=()=>{if($('cat').value==='q:box')addQBox();else _add2()};
+window.qedReady=1})();
