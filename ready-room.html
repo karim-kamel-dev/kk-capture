@@ -16,10 +16,11 @@ input[type=number]{width:62px}button.on{background:#3d7bff}
 .px{position:sticky;top:0;align-self:flex-end;background:#c0392b;font-weight:bold;padding:4px 12px;flex:none}
 </style></head><body><canvas id="c"></canvas>
 <div class="panel" id="top">
-<b>الغرفة</b> <span id="ver" style="background:#3d7bff;border-radius:6px;padding:2px 6px;font-size:11px">ready-room v15 · 2026-12-03</span> عرض<input id="W" type="number" step="0.1" value="4"> طول<input id="L" type="number" step="0.1" value="5"> ارتفاع<input id="H" type="number" step="0.1" value="2.8"> م
-<button id="bf">صور الوجوه</button><button id="bv">منظور داخلي</button><button id="bli">إضاءة</button><button id="bvid">🎬 فيديو</button><button id="bcam">🎥 كاميرا</button><button id="bchar">🧍 شخصية</button><button id="bq">✨ جودة</button><button id="shot">📷 صورة</button><button id="bs">حفظ</button><button id="bl">فتح</button><input id="lf" type="file" accept=".json" hidden>
+<b>الغرفة</b> <span id="ver" style="background:#3d7bff;border-radius:6px;padding:2px 6px;font-size:11px">ready-room v16 · 2026-12-03</span> عرض<input id="W" type="number" step="0.1" value="4"> طول<input id="L" type="number" step="0.1" value="5"> ارتفاع<input id="H" type="number" step="0.1" value="2.8"> م
+ شكل <select id="rshp"><option value="box">مكعب</option><option value="cyl">أسطوانة</option><option value="sph">كورة</option><option value="pri">منشور</option></select><button id="redit">حرّر الغرفة</button><button id="bf">صور الوجوه</button><button id="bv">منظور داخلي</button><button id="bli">إضاءة</button><button id="bvid">🎬 فيديو</button><button id="bcam">🎥 كاميرا</button><button id="bchar">🧍 شخصية</button><button id="bq">✨ جودة</button><button id="shot">📷 صورة</button><button id="bs">حفظ</button><button id="bl">فتح</button><input id="lf" type="file" accept=".json" hidden>
 </div>
 <div class="panel" id="faces"></div>
+<div class="panel" id="fedit" style="display:none;position:fixed;bottom:150px;right:8px;left:auto;flex-direction:row;align-items:center;gap:6px;z-index:6"><b id="fename"></b><button id="feplus">توسيع +</button><button id="feminus">تصغير −</button><button id="fezero">تصفير</button></div>
 <div class="panel" id="qp" style="display:none;top:60px;left:6px;width:240px;flex-direction:column;gap:6px">
 <div style="display:flex;gap:4px"><button id="qlo">سريع</button><button id="qhi">جودة عالية</button></div>
 <button id="qenv">إضاءة بيئة (انعكاسات)</button><button id="qao">ظلال التلامس AO</button><button id="qbl">توهج اللمبات</button><button id="qaa">حواف ناعمة AA</button><button id="qss">ظلال ناعمة</button>
@@ -1057,21 +1058,51 @@ let room=new THREE.Group();S.add(room);let faceMesh=[];
 const furn=new THREE.Group();S.add(furn);
 function buildRoom(){
  room.clear();faceMesh=[];
- const w=+$('W').value,l=+$('L').value,h=+$('H').value,t=0;
- // planes facing inward; interior looks at them from inside. UV: u left->right as seen from inside, v bottom->top
- const defs=[ // pos, rotY/rotX, size
-  {p:[0,h/2,-l/2],r:[0,0,0],s:[w,h]},          // front (faces +z)
-  {p:[w/2,h/2,0],r:[0,-Math.PI/2,0],s:[l,h]},  // right wall (faces -x)
-  {p:[0,h/2,l/2],r:[0,Math.PI,0],s:[w,h]},     // back
-  {p:[-w/2,h/2,0],r:[0,Math.PI/2,0],s:[l,h]},  // left
-  {p:[0,0,0],r:[-Math.PI/2,0,0],s:[w,l]},      // floor
-  {p:[0,h,0],r:[Math.PI/2,0,0],s:[w,l]}];      // ceiling
- defs.forEach((d,i)=>{
-  const m=new THREE.Mesh(new THREE.PlaneGeometry(d.s[0],d.s[1]),mat(i));
-  m.position.set(...d.p);m.rotation.set(...d.r);m.userData.face=i;m.receiveShadow=true;room.add(m);faceMesh.push(m);});
- const e=new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(w,h,l)),new THREE.LineBasicMaterial({color:0x555b6b}));
- e.position.y=h/2;room.add(e);
+ const w=+$('W').value,l=+$('L').value,h=+$('H').value,shp=$('rshp').value;
+ if(shp==='box'){
+  const y0=-exd[4],y1=h+exd[5],x0=-(w/2+exd[3]),x1=(w/2+exd[1]),z0=-(l/2+exd[0]),z1=(l/2+exd[2]);
+  const W2=x1-x0,L2=z1-z0,hh=y1-y0,cx=(x0+x1)/2,cz=(z0+z1)/2,cy=(y0+y1)/2;
+  const defs=[
+   {p:[cx,cy,z0],r:[0,0,0],s:[W2,hh]},
+   {p:[x1,cy,cz],r:[0,-Math.PI/2,0],s:[L2,hh]},
+   {p:[cx,cy,z1],r:[0,Math.PI,0],s:[W2,hh]},
+   {p:[x0,cy,cz],r:[0,Math.PI/2,0],s:[L2,hh]},
+   {p:[cx,y0,cz],r:[-Math.PI/2,0,0],s:[W2,L2]},
+   {p:[cx,y1,cz],r:[Math.PI/2,0,0],s:[W2,L2]}];
+  defs.forEach((d,i)=>{
+   const m=new THREE.Mesh(new THREE.PlaneGeometry(d.s[0],d.s[1]),mat(i));
+   m.position.set(...d.p);m.rotation.set(...d.r);m.userData.face=i;m.receiveShadow=true;room.add(m);faceMesh.push(m);});
+  const e=new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(W2,hh,L2)),new THREE.LineBasicMaterial({color:0x555b6b}));
+  e.position.set(cx,cy,cz);room.add(e);
+ }else if(shp==='cyl'){
+  const side=new THREE.Mesh(new THREE.CylinderGeometry(0.5,0.5,1,48,1,true),smat(0));
+  side.scale.set(w,h,l);side.position.y=h/2;side.userData.face=0;side.receiveShadow=true;room.add(side);faceMesh.push(side);
+  const fl=new THREE.Mesh(new THREE.CircleGeometry(0.5,48),mat(4));fl.scale.set(w,l,1);fl.rotation.x=-Math.PI/2;fl.userData.face=4;fl.receiveShadow=true;room.add(fl);faceMesh.push(fl);
+  const ce=new THREE.Mesh(new THREE.CircleGeometry(0.5,48),mat(5));ce.scale.set(w,l,1);ce.rotation.x=Math.PI/2;ce.position.y=h;ce.userData.face=5;room.add(ce);faceMesh.push(ce);
+ }else if(shp==='sph'){
+  const dome=new THREE.Mesh(new THREE.SphereGeometry(0.5,48,24,0,Math.PI*2,0,Math.PI/2),smat(0));
+  dome.scale.set(w,2*h,l);dome.userData.face=0;dome.receiveShadow=true;room.add(dome);faceMesh.push(dome);
+  const fl=new THREE.Mesh(new THREE.CircleGeometry(0.5,48),mat(4));fl.scale.set(w,l,1);fl.rotation.x=-Math.PI/2;fl.userData.face=4;fl.receiveShadow=true;room.add(fl);faceMesh.push(fl);
+ }else{ // pri: triangular prism (tent), ExtrudeGeometry includes floor + end caps
+  const tri=new THREE.Shape([new THREE.Vector2(-w/2,0),new THREE.Vector2(w/2,0),new THREE.Vector2(0,h)]);
+  const g=new THREE.ExtrudeGeometry(tri,{depth:l,bevelEnabled:false});g.translate(0,0,-l/2);
+  const pm4=mat(4);pm4.side=THREE.DoubleSide;const m=new THREE.Mesh(g,pm4);m.userData.face=0;m.receiveShadow=true;room.add(m);faceMesh.push(m);
+  const e=new THREE.LineSegments(new THREE.EdgesGeometry(g,20),new THREE.LineBasicMaterial({color:0x555b6b}));room.add(e);
+ }
+ selFaceHi();
 }
+function smat(i){const m=mat(i);m.side=THREE.BackSide;return m}
+let reditOn=false,faceSel=-1,exd=[0,0,0,0,0,0];
+function selFaceHi(){faceMesh.forEach(m=>{if(m.material&&m.material.emissive)m.material.emissive.setHex(reditOn&&m.userData.face===faceSel?0x1a3a7a:0x000000)})}
+function selFace(i){faceSel=i;selFaceHi();const fe=$('fedit');const ok=reditOn&&i>=0&&$('rshp').value==='box';fe.style.display=ok?'flex':'none';if(ok)$('fename').textContent=FACES[i][0]}
+$('redit').onclick=()=>{reditOn=!reditOn;$('redit').classList.toggle('on',reditOn);if(!reditOn)selFace(-1);else selFace(faceSel)};
+$('rshp').onchange=()=>{buildRoom();applyLight();faceUrl.forEach((u,k)=>u&&setFace(k,u));selFace(faceSel)};
+function feStep(d){if(faceSel<0)return;exd[faceSel]=Math.round((exd[faceSel]+d)*100)/100;
+ const w=+$('W').value,l=+$('L').value,h=+$('H').value;
+ if(w+exd[1]+exd[3]<0.5)exd[faceSel]-=d; if(l+exd[0]+exd[2]<0.5)exd[faceSel]-=d; if(h+exd[5]+exd[4]<0.5)exd[faceSel]-=d;
+ buildRoom();applyLight();faceUrl.forEach((u,k)=>u&&setFace(k,u));selFace(faceSel)}
+$('feplus').onclick=()=>feStep(0.25);$('feminus').onclick=()=>feStep(-0.25);
+$('fezero').onclick=()=>{if(faceSel>=0){exd[faceSel]=0;buildRoom();applyLight();faceUrl.forEach((u,k)=>u&&setFace(k,u))}};
 function mat(i){return new THREE.MeshStandardMaterial({color:faceTex[i]?0xffffff:faceCol[i],map:faceTex[i]||null,side:THREE.FrontSide,roughness:i==4?.55:.9,metalness:0})}
 function setFace(i,url){new THREE.TextureLoader().load(url,t=>{t.colorSpace=THREE.SRGBColorSpace||undefined;t.anisotropy=8;faceTex[i]=t;faceMesh[i].material=mat(i);faceUrl[i]=url;applyAdj(i)})}
 const faceUrl=[],adj=[0,1,2,3,4,5].map(()=>({zx:1,zy:1,ox:0,oy:0}));
@@ -1174,6 +1205,7 @@ function updCam(){
  if(inside){const h=+$('H').value;cam.position.set(0,Math.min(1.6,h*.6),0);cam.lookAt(Math.sin(yaw),cam.position.y+Math.sin(pit)*-1,-Math.cos(yaw));}
  else{cam.position.set(tgt.x+dist*Math.sin(yaw)*Math.cos(pit),tgt.y+dist*Math.sin(pit),tgt.z+dist*Math.cos(yaw)*Math.cos(pit));cam.lookAt(tgt)}
  // hide near-side walls when orbiting outside so the interior is visible
+ if($('rshp').value!=='box'){faceMesh.forEach(m=>m.visible=true);return}
  faceMesh.forEach((m,i)=>{if(inside){m.visible=true;return}
   const n=new THREE.Vector3(0,0,1).applyEuler(m.rotation);const toCam=cam.position.clone().sub(m.position);m.visible=!(n.dot(toCam)<0&&i!=4)||false;
   if(i<4||i==5){m.visible=n.dot(toCam)>0}else m.visible=true})}
@@ -1186,6 +1218,7 @@ let P=new Map(),drag=null,pd=0;
 function ndc(e){const r=$('c').getBoundingClientRect();return new THREE.Vector2((e.clientX-r.left)/r.width*2-1,-((e.clientY-r.top)/r.height)*2+1)}
 function floorPt(e,y=0){ray.setFromCamera(ndc(e),cam);const p=new THREE.Vector3();return ray.ray.intersectPlane(y?new THREE.Plane(new THREE.Vector3(0,1,0),-y):fl,p)?p:null}
 $('c').addEventListener('pointerdown',e=>{$('c').setPointerCapture(e.pointerId);P.set(e.pointerId,{x:e.clientX,y:e.clientY});
+ if(P.size==1&&reditOn){ray.setFromCamera(ndc(e),cam);const hit=ray.intersectObjects(faceMesh,false)[0];selFace(hit?hit.object.userData.face:-1);return}
  if(P.size==1){ray.setFromCamera(ndc(e),cam);const hit=ray.intersectObjects(furn.children,true)[0];
   if(hit){let o=hit.object;while(o.parent!==furn)o=o.parent;select(o);const p=floorPt(e,o.userData.light?o.position.y:0);drag={o,off:p?o.position.clone().sub(p):new THREE.Vector3()}}else{drag=null}}
  if(P.size==2){drag=null;const a=[...P.values()];pd=Math.hypot(a[0].x-a[1].x,a[0].y-a[1].y)}});
@@ -1197,11 +1230,11 @@ const up=e=>{P.delete(e.pointerId);drag=null};$('c').addEventListener('pointerup
 $('c').addEventListener('wheel',e=>{dist=Math.max(2,Math.min(25,dist*(1+e.deltaY*.001)))});
 ['W','L','H'].forEach(i=>$(i).onchange=()=>{buildRoom();applyLight();faceUrl.forEach((u,k)=>u&&setFace(k,u));});
 // save / load
-$('bs').onclick=()=>{const d={W:+$('W').value,L:+$('L').value,H:+$('H').value,faces:faceUrl.map(u=>u||null),adj,LS,kf:kfSave(),items:items.filter(o=>!o.userData.glb).map(o=>({pk:o.userData.ch?o.userData.pid:undefined,ck:o.userData.ch&&!o.userData.pid?'ual':undefined,cc:o.userData.ch?(((o.userData.ch.clips||[])[o.userData.ch.clip]||{}).name??o.userData.ch.clip):undefined,pq:(o.userData.ch&&(o.userData.ch.pose||o.userData.ch.frozen))?poseDump(o):undefined,m:o.userData.ch?undefined:o.userData.model,L:o.userData.light?{y:o.position.y,i:o.userData.pl.intensity,c:o.userData.pl.color.getHex()}:undefined,n:o.userData.name,x:o.position.x,z:o.position.z,r:o.rotation.y,s:o.userData.sc,c:o.userData.col}))};
+$('bs').onclick=()=>{const d={W:+$('W').value,L:+$('L').value,H:+$('H').value,shp:$('rshp').value,exd:exd.slice(),faces:faceUrl.map(u=>u||null),adj,LS,kf:kfSave(),items:items.filter(o=>!o.userData.glb).map(o=>({pk:o.userData.ch?o.userData.pid:undefined,ck:o.userData.ch&&!o.userData.pid?'ual':undefined,cc:o.userData.ch?(((o.userData.ch.clips||[])[o.userData.ch.clip]||{}).name??o.userData.ch.clip):undefined,pq:(o.userData.ch&&(o.userData.ch.pose||o.userData.ch.frozen))?poseDump(o):undefined,m:o.userData.ch?undefined:o.userData.model,L:o.userData.light?{y:o.position.y,i:o.userData.pl.intensity,c:o.userData.pl.color.getHex()}:undefined,n:o.userData.name,x:o.position.x,z:o.position.z,r:o.rotation.y,s:o.userData.sc,c:o.userData.col}))};
  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(d)],{type:'application/json'}));a.download='room.json';a.click()};
 $('bl').onclick=()=>$('lf').click();
 $('lf').onchange=e=>{const f=e.target.files[0];if(!f)return;f.text().then(t=>loadRoom(JSON.parse(t)))};
-function loadRoom(d){if(d.kf)kfLoad(d.kf);if(d.adj)d.adj.forEach((a,i)=>Object.assign(adj[i],a));$('W').value=d.W;$('L').value=d.L;$('H').value=d.H;buildRoom();d.faces.forEach((u,i)=>u&&setFace(i,u));
+function loadRoom(d){if(d.kf)kfLoad(d.kf);if(d.adj)d.adj.forEach((a,i)=>Object.assign(adj[i],a));$('W').value=d.W;$('L').value=d.L;$('H').value=d.H;if(d.shp)$('rshp').value=d.shp;if(d.exd)d.exd.forEach((v,i)=>exd[i]=v);buildRoom();d.faces.forEach((u,i)=>u&&setFace(i,u));
  items.slice().forEach(o=>furn.remove(o));items=[];if(d.LS){Object.assign(LS,d.LS)}d.items.forEach(i=>{if(i.pk||i.ck){const pi=i.pk?PCHARS.findIndex(p=>p[0]===i.pk):-1;if(pi>=0)addDressed(pi,{x:i.x,z:i.z,r:i.r,s:i.s,clip:i.cc}).then(G=>{if(G&&i.pq)poseLoad(G,i.pq)});else loadCharData(buf=>addCharacterFromGLB(buf,'Quaternius',{key:'ual',x:i.x,z:i.z,r:i.r,s:i.s,clip:i.cc}).then(G=>{if(i.pq)poseLoad(G,i.pq)}),()=>{});return}if(i.L)addLight(i.x,i.z,i.L.y,i.L.i,i.L.c);else if(i.m)addModel(i.m,i.x,i.z,i.r,i.s,i.c);else addItem(i.n,i.x,i.z,i.r,i.s,i.c)});applyLight();select(null)}
 window.loadRoom=loadRoom;window.addModel=addModel;window.addLight=addLight;window.preset=preset;window.LS=LS;window.applyLight=applyLight;window.adj=adj;window.applyAdj=applyAdj;window.addItem=addItem;window.setFace=setFace;window.setView=(y,p,d,ins)=>{yaw=y;pit=p;dist=d;inside=ins};
 buildRoom();applyLight();
