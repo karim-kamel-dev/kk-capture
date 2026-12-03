@@ -122,3 +122,4 @@ const _js=JSON.stringify;JSON.stringify=function(v,...a){if(v&&typeof v==='objec
 const _lr=window.loadRoom;window.loadRoom=function(d){_lr(d);if(d&&d.MT){let k=0;d.items.forEach((it,i)=>{if(it.pk||it.ck)return;const o=items[k++];const m=d.MT[i];if(o&&m&&ok(o))o.userData.mt=m});items.forEach(o=>{if(o.userData.mt)apply(o)})}};
 window.mtApply=apply;window.mtSet=setMt;window.mtKinds=G.map(g=>g.k);
 })();
+;(function(){const s=document.createElement("script");s.src="models-data/md-lit.js";document.body.appendChild(s)})();
