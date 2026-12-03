@@ -48,3 +48,4 @@ const _js=JSON.stringify;JSON.stringify=function(v,...a){if(v&&typeof v==='objec
 const _lr=window.loadRoom;window.loadRoom=function(d){_lr(d);if(d&&d.LK){let k=0;d.items.forEach((it,i)=>{if(it.pk||it.ck)return;const o=items[k++],m=d.LK[i];if(o&&m&&o.userData.light){o.userData.lk={k:m.k,f:m.f,a:m.a,p:m.p};if(m.k==='spot')toSpot(o,{a:m.a,p:m.p});if(m.c!=null)recolor(o,m.c);o.userData.base=m.b!=null?m.b:o.userData.pl.intensity;o.userData.last=o.userData.pl.intensity}})}};
 window.lkMake=mk;window.lkRecolor=recolor;window.lkTypes=Object.keys(T);
 })();
+;(function(){const s=document.createElement("script");s.src="models-data/md-ops.js";document.body.appendChild(s)})();
