@@ -16,8 +16,8 @@ input[type=number]{width:62px}button.on{background:#3d7bff}
 .px{position:sticky;top:0;align-self:flex-end;background:#c0392b;font-weight:bold;padding:4px 12px;flex:none}
 </style></head><body><canvas id="c"></canvas>
 <div class="panel" id="top">
-<b>الغرفة</b> <span id="ver" style="background:#3d7bff;border-radius:6px;padding:2px 6px;font-size:11px">ready-room v17 · 2026-12-03</span> عرض<input id="W" type="number" step="0.1" value="4"> طول<input id="L" type="number" step="0.1" value="5"> ارتفاع<input id="H" type="number" step="0.1" value="2.8"> م
- شكل <select id="rshp"><option value="box">مكعب</option><option value="cyl">أسطوانة</option><option value="sph">كورة</option><option value="pri">منشور</option></select> بيئة <select id="renv"><option value="">فاضية</option><option value="ahwa">قهوة بلدي</option><option value="market">ماركت</option><option value="class">فصل مدرسة</option><option value="clinic">عيادة</option></select><button id="redit">حرّر الغرفة</button><button id="bf">صور الوجوه</button><button id="bv">منظور داخلي</button><button id="bli">إضاءة</button><button id="bvid">🎬 فيديو</button><button id="bcam">🎥 كاميرا</button><button id="bchar">🧍 شخصية</button><button id="bq">✨ جودة</button><button id="shot">📷 صورة</button><button id="bs">حفظ</button><button id="bl">فتح</button><input id="lf" type="file" accept=".json" hidden>
+<b>الغرفة</b> <span id="ver" style="background:#3d7bff;border-radius:6px;padding:2px 6px;font-size:11px">ready-room v18 · 2026-12-03</span> عرض<input id="W" type="number" step="0.1" value="4"> طول<input id="L" type="number" step="0.1" value="5"> ارتفاع<input id="H" type="number" step="0.1" value="2.8"> م
+ شكل <select id="rshp"><option value="box">مكعب</option><option value="cyl">أسطوانة</option><option value="sph">كورة</option><option value="pri">منشور</option></select> بيئة <select id="renv"><option value="">فاضية</option><option value="ahwa">قهوة بلدي</option><option value="market">ماركت</option><option value="class">فصل مدرسة</option><option value="clinic">عيادة</option><option value="rest">مطعم</option><option value="cafe">كافيه</option><option value="bath">حمام</option><option value="toon">كرتوني</option><option value="hosp_rec">استقبال مستشفى</option><option value="hosp_ward">عنبر مستشفى</option></select><button id="redit">حرّر الغرفة</button><button id="bf">صور الوجوه</button><button id="bv">منظور داخلي</button><button id="bli">إضاءة</button><button id="bvid">🎬 فيديو</button><button id="bcam">🎥 كاميرا</button><button id="bchar">🧍 شخصية</button><button id="bq">✨ جودة</button><button id="shot">📷 صورة</button><button id="bs">حفظ</button><button id="bl">فتح</button><input id="lf" type="file" accept=".json" hidden>
 </div>
 <div class="panel" id="faces"></div>
 <div class="panel" id="fedit" style="display:none;position:fixed;bottom:150px;right:8px;left:auto;flex-direction:row;align-items:center;gap:6px;z-index:6"><b id="fename"></b><button id="feplus">توسيع +</button><button id="feminus">تصغير −</button><button id="fezero">تصفير</button></div>
@@ -1130,6 +1130,17 @@ function mkCurtain(w=2.2,h=2.05){const G=new THREE.Group();
  const m=new THREE.Mesh(new THREE.PlaneGeometry(w,h-.15,12,1),new THREE.MeshStandardMaterial({color:0xbfd9e8,roughness:.9,side:THREE.DoubleSide,transparent:true,opacity:.92}));
  const p=m.geometry.attributes.position;for(let i=0;i<p.count;i++){p.setZ(i,Math.sin(p.getX(i)*7)*.05)}p.needsUpdate=true;m.geometry.computeVertexNormals();
  m.position.y=(h-.15)/2;G.add(m);return G}
+function PS(r,c,x=0,y=0,z=0,seg=16){const m=new THREE.Mesh(new THREE.SphereGeometry(r,seg,12),new THREE.MeshStandardMaterial({color:c,roughness:.8}));m.position.set(x,y,z);return m}
+function mkGlass(w,h){const m=new THREE.Mesh(new THREE.PlaneGeometry(w,h),new THREE.MeshStandardMaterial({color:0xd4ecf5,roughness:.1,metalness:.2,transparent:true,opacity:.28,side:THREE.DoubleSide}));m.position.y=h/2;return m}
+function mkMirror(w=.55,h=.75,y=1.55){const G=new THREE.Group();G.add(PB(w+.08,h+.08,.03,0xc8a86a,0,y));const mr=PB(w,h,.012,0xcfdde6,0,y,.02);mr.material.metalness=.25;mr.material.roughness=.12;G.add(mr);return G}
+function mkToilet(){const G=new THREE.Group();G.add(PC(.2,.38,0xf2f5f6,0,.19),PC(.24,.05,0xffffff,0,.42),PB(.44,.52,.13,0xeef2f3,0,.4,-.26),PB(.1,.06,.05,0xc0c8cc,0,.62,-.2));return G}
+function mkSink(){const G=new THREE.Group();G.add(PC(.09,.55,0xf2f5f6,0,.28),PC(.28,.13,0xffffff,0,.66),PC(.02,.16,0xb8c0c6,0,.82,-.12),PC(.06,.02,0xb8c0c6,0,.9,-.06));return G}
+function mkShower(){const G=new THREE.Group();G.add(PC(.02,1.9,0xb8c0c6,0,1.15),PC(.1,.025,0xc8d0d6,.16,2.1).rotateZ(.5));
+ const g1=mkGlass(.9,1.9);g1.position.z=.45;const g2=mkGlass(.9,1.9);g2.position.x=.45;g2.rotation.y=Math.PI/2;G.add(g1,g2);return G}
+function mkTree(){const G=new THREE.Group();G.add(PC(.09,.9,0x8a5a3a,0,.45),PS(.42,0x5cb85c,0,1.15),PS(.3,0x77cc66,.28,.95),PS(.28,0x4ca64c,-.28,.98));return G}
+function mkMushroom(h=.8){const G=new THREE.Group();G.add(PC(.12,h,0xf5ecd7,0,h/2));const cap=PS(.32,0xe0453a,0,h+.08);cap.scale.y=.62;G.add(cap);return G}
+function mkCloud(){const G=new THREE.Group();G.add(PS(.22,0xffffff),PS(.16,0xffffff,.2,.05),PS(.15,0xffffff,-.2,.03),PS(.13,0xffffff,.05,.1));return G}
+function mkSun(){const G=new THREE.Group();G.add(PS(.3,0xffd94a));for(let i=0;i<8;i++){const a=i*Math.PI/4;const r=PB(.05,.16,.02,0xffd94a,Math.cos(a)*.42,Math.sin(a)*.42,0);r.rotation.z=a+Math.PI/2;G.add(r)}return G}
 function sceneWipe(){items.slice().forEach(o=>furn.remove(o));items.length=0;CHARS.length=0;curCH=null;select(null)}
 function envBase(w,l,h,cols,hemi=1,sun=.9){$('W').value=w;$('L').value=l;$('H').value=h;$('rshp').value='box';exd=[0,0,0,0,0,0];
  for(let i=0;i<6;i++){faceTex[i]=null;faceUrl[i]=null;faceCol[i]=cols[i]}
@@ -1157,7 +1168,51 @@ const ENVS={
   addModel('k:bedSingle',-1.5,-2.3,Math.PI/2);addModel('k:bedSingle',1.5,-2.3,Math.PI/2);
   addModel('k:cabinetBedDrawerTable',0,-2.9);addProp(mkCurtain(2.4),0,-1.4,Math.PI/2,'ستارة');
   addModel('k:trashcan',2.5,.5);addModel('k:lampSquareFloor',-2.5,.6);addModel('p:Shelf_01',-2.4,-3.1,0);
-  addLight(0,-1,2.6,1,0xeef4ff)}
+  addLight(0,-1,2.6,1,0xeef4ff)},
+ rest(){envBase(8,9,2.9,[0xa86a5a,0xa06455,0xa86a5a,0xa06455,0x7a5f4a,0xf2e6d0],1.25,.85);
+  [[-1.9,-1.9],[1.9,-1.9],[-1.9,1.2],[1.9,1.2]].forEach(([x,z],ti)=>{addModel('k:tableRound',x,z,0,1,0xf5f0e6);
+   for(let k=0;k<4;k++){const a=ti*.7+k*1.57;addModel('k:chair',x+Math.sin(a)*.62,z+Math.cos(a)*.62,a+Math.PI,1,0x6e2f2f)}});
+  addProp(mkCounter(2.6,1.05,.7,0x4a3626),-2.2,-3.9,0,'بوفيه');addModel('k:kitchenFridge',.6,-4.1,0);
+  addModel('k:pottedPlant',-3.5,3.7);addModel('k:pottedPlant',3.5,3.7);addModel('k:doorway',3.2,4.4,Math.PI);
+  addLight(-1.9,-1.9,2.4,1.2,0xffc98a);addLight(1.9,1.2,2.4,1.2,0xffc98a);addLight(0,3,2.4,.9,0xffe2b8)},
+ cafe(){envBase(7,8,2.8,[0x9fb4bc,0x98adb5,0x9fb4bc,0x98adb5,0x6b5a4a,0xf5f3ee],1.05,.65);
+  addProp(mkCounter(3,1.05,.65,0x3e5a66),-1,-3.5,0,'الكاونتر');
+  addModel('k:stoolBar',-2,-2.75,0);addModel('k:stoolBar',-1,-2.75,0);addModel('k:stoolBar',0,-2.75,0);
+  [[1.6,-1.2],[-1.4,.6],[1.6,1.8]].forEach(([x,z])=>{addModel('k:tableRound',x,z,0,.85);
+   addModel('k:chairModernCushion',x-.68,z,Math.PI/2,1);addModel('k:chairModernCushion',x+.68,z,-Math.PI/2,1)});
+  addModel('k:pottedPlant',-3,3.3);addModel('k:plantSmall1',3,3.4);addModel('k:lampSquareFloor',3,-3.2);
+  addLight(0,-2,2.4,1.1,0xffd9a0);addLight(1.6,1,2.4,.9,0xfff2d9)},
+ bath(){envBase(3.4,4,2.6,[0xbfe0ea,0xb5dbe6,0xbfe0ea,0xb5dbe6,0x8fc7d8,0xeaf6fa],1.25,.5);
+  addProp(mkToilet(),-.95,-1.42,0,'تواليت');
+  addProp(mkSink(),.25,-1.55,0,'حوض');
+  addProp(mkMirror(),.25,-1.98,0,'مراية');
+  addProp(mkShower(),1.05,.7,Math.PI,'دش');
+  addModel('k:rugRectangle',-.3,.4,0,.7,0xd9f2f8);
+  addLight(0,0,2.3,1,0xeaf6ff)},
+ toon(){envBase(7,7,3.1,[0x7ec8f2,0x74c2ee,0x7ec8f2,0x74c2ee,0x69b84f,0xbfe8ff],1.2,.85);
+  addProp(mkTree(),-2.6,-2.2,0,'شجرة');addProp(mkTree(),2.6,-2.4,.7,'شجرة');
+  addProp(mkMushroom(.7),-2.4,1.6,0,'مشروم');addProp(mkMushroom(.5),-1.7,2.2,0,'مشروم');addProp(mkMushroom(.9),2.5,1.9,0,'مشروم');
+  const c1=addProp(mkCloud(),-2.2,-3.42,0,'سحابة');c1.position.y=2.2;
+  const c2=addProp(mkCloud(),1.8,-3.42,0,'سحابة');c2.position.y=2.5;
+  const sn=addProp(mkSun(),3.44,-1.5,0,'شمس');sn.position.y=2.2;
+  addModel('k:loungeChairRelax',-.6,.4,.6,1,0xffd94a);addModel('k:chairModernCushion',1.2,.9,-.5,1,0xff6f91);
+  addModel('k:rugRound',.2,.6,0,1.1,0xff8c69);
+  addProp(PB(.5,.5,.5,0xff6f91),-1.2,-1,.4,'مكعب');addProp(PB(.4,.4,.4,0x5bc0de),.9,-1.3,.2,'مكعب');addProp(PB(.35,.7,.35,0xffe135),1.6,-.7,0,'مكعب');
+  addLight(0,0,2.7,1,0xfff6d9)},
+ hosp_rec(){envBase(8,8,3,[0xf2f7f5,0xecf3f0,0xf2f7f5,0xecf3f0,0xcfe0d8,0xffffff],1.2,.6);
+  addProp(mkCounter(3.2,1.05,.8,0xdfeae6),-.8,-3.3,0,'ريسبشن');
+  for(let i=0;i<4;i++)addModel('k:chair',-2.7+i*.8,1.6,Math.PI,1,0x8fa8b8);
+  for(let i=0;i<4;i++)addModel('k:chair',-2.7+i*.8,2.4,0,1,0x8fa8b8);
+  addModel('k:pottedPlant',-3.5,-3.4);addModel('k:pottedPlant',3.5,-3.4);addModel('k:trashcan',3.3,2.8);
+  addModel('k:doorway',3.2,3.9,Math.PI);addProp(mkTV(.9),-2.5,3.93,Math.PI,'تلفزيون');
+  addLight(-1,-1,2.7,1.1,0xffffff);addLight(0,2,2.7,1.1,0xffffff)},
+ hosp_ward(){envBase(7,9,3,[0xf5f8f6,0xeff4f1,0xf5f8f6,0xeff4f1,0xd4e4dc,0xffffff],1.2,.6);
+  [-2.2,0,2.2].forEach(x=>{addModel('k:bedSingle',x,-2.6,0);addModel('k:cabinetBedDrawerTable',x+.75,-3.35,0)});
+  addProp(mkCurtain(2.4),-1.1,-2.3,Math.PI/2,'ستارة');addProp(mkCurtain(2.4),1.1,-2.3,Math.PI/2,'ستارة');
+  addModel('k:lampSquareFloor',-3.1,.2);addModel('k:trashcan',3,.2);
+  [-1.5,0,1.5].forEach(x=>addModel('k:chair',x,2.8,Math.PI,1,0x9ab5c2));
+  addModel('p:Shelf_01',3.1,-3.7,0);
+  addLight(0,-2,2.7,1.1,0xeef4ff);addLight(0,2,2.7,1.1,0xeef4ff)}
 };
 $('renv').onchange=e=>{const v=e.target.value;sceneWipe();if(v&&ENVS[v])ENVS[v]();else{envBase(4,5,2.8,[0xd9d4c8,0xcfc9bb,0xd9d4c8,0xcfc9bb,0x9a7b5a,0xeeeeee],1,.9)}select(null)};
 function mat(i){return new THREE.MeshStandardMaterial({color:faceTex[i]?0xffffff:faceCol[i],map:faceTex[i]||null,side:THREE.FrontSide,roughness:i==4?.55:.9,metalness:0})}
