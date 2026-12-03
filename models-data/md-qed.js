@@ -48,6 +48,12 @@ function quadsFromOps(ops){
   }else if(op.t==='tr'){
    const q=Q.find(x=>x.uid===op.uid);if(!q)continue;
    weldSet(Q,[q]).forEach(p=>{p.x+=op.v[0];p.y+=op.v[1];p.z+=op.v[2]});renorm(Q);
+  }else if(op.t==='shape'){
+   const seen=new Set();
+   for(const q of Q)for(const p of q.v){if(seen.has(p))continue;seen.add(p);
+    if(op.k==='sph'){const l=p.length();if(l>1e-6)p.multiplyScalar(.5/l)}
+    else{const m=Math.max(Math.abs(p.x),Math.abs(p.z)),l=Math.hypot(p.x,p.z);if(l>1e-6){const f=m/l;p.x*=f;p.z*=f}}}
+   renorm(Q);
   }else if(op.t==='lc'){
    const ek=(q,k)=>{const a=vkey(q.v[k]),b=vkey(q.v[(k+1)%4]);return a<b?a+'|'+b:b+'|'+a};
    const kk=op.pts.map(([uid,k])=>{const q=Q.find(x=>x.uid===uid);return q?vkey(q.v[k]):null});
@@ -153,7 +159,9 @@ window.addQBox=function(x=0,z=0,ry=0,sc=1,col=null,ops){
  G.position.set(x,0,z);G.rotation.y=ry;G.scale.setScalar(sc);
  rebuild(G);
  if(col!=null)tint(G,col);shade(G);addShadow(G);furn.add(G);items.push(G);select(G);return G};
-window.quadsFromOps=quadsFromOps;window.qedRebuild=rebuild;window.qedVMode=m=>{vmode=m};window.qedDump=function(o){return JSON.parse(JSON.stringify(o.userData.qed.ops))};
+window.quadsFromOps=quadsFromOps;window.qedRebuild=rebuild;window.qedVMode=m=>{vmode=m};window.addQShape=function(k){const n=k==='sph'?6:8;const ops=FD.map((_,f)=>({t:'grid',f,n}));ops.push({t:'shape',k});
+ const i=items.length;return addQBox(((i%5)-2)*.5,(((i+1)%3)-1)*.5,0,1.6,0x8a8f98,ops)};
+window.qedDump=function(o){return JSON.parse(JSON.stringify(o.userData.qed.ops))};
 // selection + ops
 function qPick(G,e){
  const r=$('c').getBoundingClientRect(),rc=new THREE.Raycaster();
@@ -238,6 +246,7 @@ pd.innerHTML='<div style="display:flex;align-items:center;justify-content:space-
  +'<div style="display:flex;gap:3px;align-items:center">أداة الأسهم <button id="qgt" class="on">نقل</button><button id="qgr">تدوير</button><button id="qgs">تكبير</button></div>'
  +'<div style="display:flex;gap:3px;align-items:center">قيمة إنست/بيفل <input id="qam" type="range" min=".05" max=".45" step=".01" value=".15" style="width:90px;padding:0"></div>'
  +'<div style="display:flex;gap:3px;align-items:center">قسّم الفيس <button id="qs2">2×2</button><button id="qs3">3×3</button><button id="qs4">4×4</button></div>'
+ +'<div style="display:flex;gap:3px;align-items:center">مجسم جديد <button id="qns">كورة</button><button id="qnc">أسطوانة</button><button id="qnb">مكعب</button></div>'
  +'<div style="display:flex;gap:3px;align-items:center"><button id="qlc">✂ قطع حلقي (على الحافة المختارة)</button></div>'
  +'<button id="qdun">↩ تراجع</button>';
 pd.style.maxHeight='calc(100vh - 200px)';pd.style.overflowY='auto';pd.style.touchAction='pan-y';
@@ -274,6 +283,7 @@ function qSub(n){const G=sel;if(!G||!G.userData.qed)return;const qe=G.userData.q
 $('qlc').onclick=()=>{const G=sel;if(!G||!G.userData.qed)return;const qe=G.userData.qed;
  if(vmode!=='e'||new Set(qe.vsel.map(x=>x.join())).size!==2){alert('اختار حافة واحدة في نمط "حافة" الأول');return}
  qe.ops.push({t:'lc',pts:qe.vsel.map(x=>[x[0],x[1]])});qe.vsel=[];rebuild(G);qUIv()};
+$('qns').onclick=()=>addQShape('sph');$('qnc').onclick=()=>addQShape('cyl');$('qnb').onclick=()=>addQBox((((items.length)%5)-2)*.5,0,0,1.6,0x8a8f98);
 $('qs2').onclick=()=>qSub(2);$('qs3').onclick=()=>qSub(3);$('qs4').onclick=()=>qSub(4);
 $('qdgp').onclick=()=>sel&&sel.userData.qed&&qGrid(sel,sel.userData.qed.lastF==null?4:sel.userData.qed.lastF,1);
 $('qdgm').onclick=()=>sel&&sel.userData.qed&&qGrid(sel,sel.userData.qed.lastF==null?4:sel.userData.qed.lastF,-1);
