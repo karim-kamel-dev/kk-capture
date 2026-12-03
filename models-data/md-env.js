@@ -65,3 +65,4 @@ const _js=JSON.stringify;JSON.stringify=function(v,...a){if(v&&typeof v==='objec
 const _lr=window.loadRoom;window.loadRoom=function(d){_lr(d);if(d&&d.EN){Object.assign(E,{open:1,ground:d.EN.g,h:d.EN.h,cloud:d.EN.c});openApply()}else if(E.open){E.open=0;openApply()}};
 window.envSet=p=>{Object.assign(E,p);openApply()};window.envState=E;
 })();
+;(function(){const s=document.createElement("script");s.src="models-data/md-lights.js";document.body.appendChild(s)})();
