@@ -29,5 +29,4 @@ Poly Haven (Sofa_01, ArmChair_01, WoodenTable_01, ClassicNightstand_01, Shelf_01
 
 three.js (MIT) is loaded from cdn.jsdelivr.net.
 
-
-Character in md-c0..c4.js (base64 GLB, 8 animation clips kept): Quaternius Universal Animation Library [Standard], CC0 1.0, https://quaternius.com/packs/universalanimationlibrary.html (free Standard pack; file taken from a GitHub mirror of the pack).
+Wigs in md-w0..w5.js (hair meshes extracted and normalized): Quaternius Ultimate Modular Men/Women Packs, CC0 1.0, https://quaternius.com/packs/ultimatemodularcharacters.html (GLB conversions from the trebeljahr/quaternius-showcase GitHub mirror, CC0 per its LICENSES.md).
