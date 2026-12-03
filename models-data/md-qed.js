@@ -142,7 +142,7 @@ function rebuild(G){
  const w=new THREE.LineSegments(lg,new THREE.LineBasicMaterial({color:0x10131a}));
 w.raycast=()=>{};G.userData.qwire=w;m.add(w);
  if(G.userData.qpts){m.remove(G.userData.qpts);G.userData.qpts.geometry.dispose();G.userData.qpts=null}
- if(vmode!=='f'){
+ if(vmode!=='f'&&G===sel){
   const uv=uverts(Q),sk=new Set(qe.vsel.map(([uid,k])=>{const q=Q.find(x=>x.uid===uid);return q?vkey(q.v[k]):''}));
   const pp=[],cc=[];
   uv.forEach((o,key)=>{pp.push(o.p.x,o.p.y,o.p.z);const on=sk.has(key);cc.push(on?1:.15,on?.85:.75,on?.1:1)});
@@ -252,12 +252,22 @@ pd.innerHTML='<div style="display:flex;align-items:center;justify-content:space-
 pd.style.maxHeight='calc(100vh - 200px)';pd.style.overflowY='auto';pd.style.touchAction='pan-y';
 document.body.appendChild(pd);
 let qmode=false;
+(function(){
+ const rowOf=id=>{let e=$(id);while(e&&e.parentNode!==pd)e=e.parentNode;return e};
+ const T={f:['qdg','qdem','qdin','qam','qs2'],t:['qmf','qgt'],s:['qns','qlc']};
+ const bar=document.createElement('div');bar.style.cssText='display:flex;gap:3px';
+ const names={f:'فيس',t:'اختيار وتحويل',s:'أشكال وقطع'};let cur='f';
+ const show=()=>{for(const k in T)T[k].forEach(id=>{const r=rowOf(id);if(r)r.style.display=(k===cur)?'flex':'none'});[...bar.children].forEach(b=>b.classList.toggle('on',b.dataset.k===cur))};
+ for(const k in names){const b=document.createElement('button');b.textContent=names[k];b.dataset.k=k;b.onclick=()=>{cur=k;show()};bar.appendChild(b)}
+ [...pd.children].forEach(r=>{r.style.flexWrap='wrap'});pd.style.minWidth='225px';pd.style.overflowX='hidden';
+ pd.insertBefore(bar,pd.children[1]);show();window.qedTab=k=>{cur=k;show()};
+})();
 function qUI(){const on=!!(sel&&sel.userData.qed);pd.style.display=on?'flex':'none';if(on)qUIv()}
 function qUIv(){if(!sel||!sel.userData.qed)return;const qe=sel.userData.qed;$('qdn').textContent=(vmode==='f'?qe.sel.size:new Set(qe.vsel.map(x=>x.join())).size)+' مختار';
  const lastF=qe.lastF;
  const g=lastF==null?1:(([...qe.ops].reverse().find(o=>o.t==='grid'&&o.f===lastF)||{n:1}).n);
  $('qdg').textContent=g}
-const _selQ=select;select=function(o){_selQ(o);qUI();const md=$('mdit');if(md&&sel&&sel.userData.qed)md.style.display='none'};
+const _selQ=select;select=function(o){const pv=sel;_selQ(o);qUI();if(vmode!=='f'){if(pv&&pv!==sel&&pv.userData.qed)rebuild(pv);if(sel&&sel.userData.qed)rebuild(sel)}const md=$('mdit');if(md&&sel&&sel.userData.qed)md.style.display='none'};
 // save/load integration
 const _gd=window.geoDump;window.geoDump=o=>o.userData.qed?null:_gd(o);
 const _sl=window.shapeLoad;window.shapeLoad=function(i){if(i.shp==='مكعب شبكة'){addQBox(i.x,i.z,i.r,i.s,i.c,i.q)}else _sl(i)};
