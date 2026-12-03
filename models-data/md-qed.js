@@ -29,10 +29,10 @@ function weldSet(Q,quads){
 function uverts(Q){const mp=new Map();for(const q of Q){if(!q.alive)continue;for(let k=0;k<4;k++){const key=vkey(q.v[k]);if(!mp.has(key))mp.set(key,{p:q.v[k],uid:q.uid,k})}}return mp}
 function renorm(Q){for(const q of Q){const n=qn(q.v);if(n.lengthSq()>.5)q.nrm=n}}
 function quadsFromOps(ops){
- const Q=[],uidc={v:0},links=[];
+ const Q=[],uidc={v:0},links=[];let shapeK=null;const shp=(p,k)=>{if(k==='sph'){const l=p.length();if(l>1e-6)p.multiplyScalar(.5/l)}else{const m=Math.max(Math.abs(p.x),Math.abs(p.z)),l=Math.hypot(p.x,p.z);if(l>1e-6){const f=m/l;p.x*=f;p.z*=f}}};
  const det=q=>{if(links.some(L=>L.s===q)){q.v=q.v.map(p=>p.clone());for(let i=links.length-1;i>=0;i--)if(links[i].s===q)links.splice(i,1)}};
  for(const op of ops){
-  if(op.t==='grid'){for(let k=Q.length-1;k>=0;k--)if(Q[k].f===op.f)Q.splice(k,1);genFace(Q,op.f,op.n,uidc)}
+  if(op.t==='grid'){for(let k=Q.length-1;k>=0;k--)if(Q[k].f===op.f)Q.splice(k,1);const n0=Q.length;genFace(Q,op.f,op.n,uidc);if(shapeK){const sn=new Set();for(let i=n0;i<Q.length;i++)for(const p of Q[i].v){if(sn.has(p))continue;sn.add(p);shp(p,shapeK)}renorm(Q)}}
   else if(op.t==='ex'){
    const q=Q.find(x=>x.uid===op.uid);if(!q)continue;
    det(q);
@@ -47,9 +47,9 @@ function quadsFromOps(ops){
    q.cap=true;
   }else if(op.t==='tr'){
    const q=Q.find(x=>x.uid===op.uid);if(!q)continue;
-   weldSet(Q,[q]).forEach(p=>{p.x+=op.v[0];p.y+=op.v[1];p.z+=op.v[2]});renorm(Q);
+   const _ws=weldSet(Q,[q]);const _pr=op.pr?window.qPrep&&window.qPrep(Q,_ws,op):null;_ws.forEach(p=>{p.x+=op.v[0];p.y+=op.v[1];p.z+=op.v[2];if(op.sn){p.x=Math.round(p.x/op.sn)*op.sn;p.y=Math.round(p.y/op.sn)*op.sn;p.z=Math.round(p.z/op.sn)*op.sn}});if(_pr)_pr();renorm(Q);
   }else if(op.t==='shape'){
-   const seen=new Set();
+   shapeK=op.k;const seen=new Set();
    for(const q of Q)for(const p of q.v){if(seen.has(p))continue;seen.add(p);
     if(op.k==='sph'){const l=p.length();if(l>1e-6)p.multiplyScalar(.5/l)}
     else{const m=Math.max(Math.abs(p.x),Math.abs(p.z)),l=Math.hypot(p.x,p.z);if(l>1e-6){const f=m/l;p.x*=f;p.z*=f}}}
@@ -74,7 +74,7 @@ function quadsFromOps(ops){
    const keys=new Set();
    for(const [uid,k] of op.pts){const q=Q.find(x=>x.uid===uid);if(q)keys.add(vkey(q.v[k]))}
    const objs=new Set();for(const q of Q)for(const p of q.v)if(keys.has(vkey(p)))objs.add(p);
-   objs.forEach(p=>{p.x+=op.v[0];p.y+=op.v[1];p.z+=op.v[2]});renorm(Q);
+   const _pr=op.pr?window.qPrep&&window.qPrep(Q,objs,op):null;objs.forEach(p=>{p.x+=op.v[0];p.y+=op.v[1];p.z+=op.v[2];if(op.sn){p.x=Math.round(p.x/op.sn)*op.sn;p.y=Math.round(p.y/op.sn)*op.sn;p.z=Math.round(p.z/op.sn)*op.sn}});if(_pr)_pr();renorm(Q);
   }else if(op.t==='xf'){
    const qs=Q.filter(x=>op.uids.includes(x.uid));if(!qs.length)continue;
    const c=new THREE.Vector3(op.c[0],op.c[1],op.c[2]),a=new THREE.Vector3(op.a[0],op.a[1],op.a[2]);
@@ -109,6 +109,7 @@ function quadsFromOps(ops){
     Q.push(sq);links.push({s:sq,cap:q,e:k});
    }
    q.v=w;q.cap=true;
+  }else if(op.t==='x'&&window.QX&&window.QX[op.k]){window.QX[op.k](Q,op,uidc,vkey,qn);
   }else if(op.t==='del'){
    const q=Q.find(x=>x.uid===op.uid);if(q&&!q.cap)q.alive=false;
   }
@@ -341,8 +342,8 @@ addEventListener('pointerdown',e=>{
  const p0=gz.position.clone(),s0=scr(p0),s1=scr(p0.clone().add(A.clone().multiplyScalar(gz.scale.x)));
  const sv=[s1[0]-s0[0],s1[1]-s0[1]],len2=sv[0]*sv[0]+sv[1]*sv[1]||1;
  const qe=sel.userData.qed;let ops;
- if(vmode!=='f'){const op={t:'vtr',pts:qe.vsel.map(x=>[x[0],x[1]]),v:[0,0,0]};qe.ops.push(op);ops=[op]}
- else if(gmode==='t')ops=[...qe.sel].map(uid=>{const op={t:'tr',uid,v:[0,0,0]};qe.ops.push(op);return op});
+ if(vmode!=='f'){const op={t:'vtr',pts:qe.vsel.map(x=>[x[0],x[1]]),v:[0,0,0],sn:window.qSn||0,pr:window.qPr||0};qe.ops.push(op);ops=[op]}
+ else if(gmode==='t')ops=[...qe.sel].map(uid=>{const op={t:'tr',uid,v:[0,0,0],sn:window.qSn||0,pr:window.qPr||0};qe.ops.push(op);return op});
  else{const cl=m.worldToLocal(qCen(sel).clone());const op={t:'xf',k:gmode,uids:[...qe.sel],c:[cl.x,cl.y,cl.z],a:[dirL.x,dirL.y,dirL.z],v:0};qe.ops.push(op);ops=[op]}
  gzDrag={id:e.pointerId,x0:e.clientX,y0:e.clientY,sv,len2,dirL,sc,ops,gs:gz.scale.x,G:sel,p0};
  e.stopImmediatePropagation();e.stopPropagation();e.preventDefault();
@@ -374,7 +375,7 @@ addEventListener('pointerdown',e=>{
 const sg=document.createElement('option');sg.value='q:box';sg.textContent='مكعب شبكة (محرر)';
 document.querySelectorAll('#cat optgroup').forEach(g=>{if(g.label==='أشكال نمذجة')g.appendChild(sg)});
 const _add2=$('add').onclick;$('add').onclick=()=>{if($('cat').value==='q:box')addQBox();else _add2()};
-window.qedReady=1
+window.qedReady=1;window.qedUIv=qUIv
 // ===== بانلات عايمة وقابلة للسحب =====
 const DP=['faces','fedit','qp','vp','kp','cp','lp','lsel','mdit','qed'],done=new Set();
 function mkDrag(el){
