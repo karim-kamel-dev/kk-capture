@@ -1547,8 +1547,9 @@ $('wrm').onclick=()=>wigRemove(chSel());
 // ===== outfits (re-skinned onto the UAL 65-joint skeleton, weights baked offline by reskin.mjs) =====
 const FITS=[['casual','كاجوال'],['punk','بنك'],['suit','بدلة'],['adv','مغامرة'],['wpunk','بنك بنات'],['witch','ساحرة']];
 FITS.forEach(([id,n],i)=>{const b=document.createElement('button');b.textContent=n;b.onclick=()=>{const G=chSel();if(!G){$('cinfo').textContent='ضيف شخصية الأول';return}fitSet(G,i)};$('fits').appendChild(b)});
+const OCHUNKS=[3,2,2,3,3,2,1];
 function loadFit(i,cb){window.OTB=window.OTB||{};if(OTB[i]!=null)return cb(OTB[i]);
- loadScript('models-data/md-o'+i+'.js').then(()=>{const b=atob((window.OT||{})[i]),u=new Uint8Array(b.length);for(let k=0;k<b.length;k++)u[k]=b.charCodeAt(k);OTB[i]=u.buffer;cb(OTB[i])}).catch(()=>$('cinfo').textContent='مقدرتش أحمّل الهدوم (models-data/md-o*.js ناقصة)')}
+ loadGz('ofit'+i,'o'+i,OCHUNKS[i]).then(buf=>{OTB[i]=buf;cb(OTB[i])}).catch(()=>$('cinfo').textContent='مقدرتش أحمّل الهدوم (models-data/md-o*.js ناقصة)')}
 function showAll(c){if(!c)return;c.o.traverse(mm=>{if(mm.isSkinnedMesh&&mm.userData.origIndex){mm.geometry.setIndex(new THREE.BufferAttribute(mm.userData.origIndex,1));mm.userData.origIndex=null}})}
 function hideCovered(c,made){ // remove mannequin tris fully enclosed by the outfit -> no poke-through
  const HIDE=0.05,CELL=0.06,grid=new Map(),tris=[];
