@@ -18,6 +18,7 @@ function genFace(Q,f,n,uidc){
   Q.push({uid:uidc.v++,f,nrm:V3(d.n),v:[c(0),c(1),c(2),c(3)],alive:true,cap:false});
  }
 }
+let vmode='f';
 function vkey(p){return Math.round(p.x*1e3)+','+Math.round(p.y*1e3)+','+Math.round(p.z*1e3)}
 function weldSet(Q,quads){
  const keys=new Set();quads.forEach(q=>q.v.forEach(p=>keys.add(vkey(p))));
@@ -25,6 +26,7 @@ function weldSet(Q,quads){
  for(const q of Q)for(const p of q.v)if(keys.has(vkey(p)))objs.add(p);
  return objs;
 }
+function uverts(Q){const mp=new Map();for(const q of Q){if(!q.alive)continue;for(let k=0;k<4;k++){const key=vkey(q.v[k]);if(!mp.has(key))mp.set(key,{p:q.v[k],uid:q.uid,k})}}return mp}
 function renorm(Q){for(const q of Q){const n=qn(q.v);if(n.lengthSq()>.5)q.nrm=n}}
 function quadsFromOps(ops){
  const Q=[],uidc={v:0},links=[];
@@ -46,6 +48,27 @@ function quadsFromOps(ops){
   }else if(op.t==='tr'){
    const q=Q.find(x=>x.uid===op.uid);if(!q)continue;
    weldSet(Q,[q]).forEach(p=>{p.x+=op.v[0];p.y+=op.v[1];p.z+=op.v[2]});renorm(Q);
+  }else if(op.t==='lc'){
+   const ek=(q,k)=>{const a=vkey(q.v[k]),b=vkey(q.v[(k+1)%4]);return a<b?a+'|'+b:b+'|'+a};
+   const kk=op.pts.map(([uid,k])=>{const q=Q.find(x=>x.uid===uid);return q?vkey(q.v[k]):null});
+   if(kk.includes(null))continue;
+   const want=kk[0]<kk[1]?kk[0]+'|'+kk[1]:kk[1]+'|'+kk[0];
+   const em=new Map();Q.forEach(q=>{if(!q.alive)return;for(let k=0;k<4;k++){const key=ek(q,k);if(!em.has(key))em.set(key,[]);em.get(key).push({q,k})}});
+   const st=(em.get(want)||[])[0];if(!st)continue;
+   const vis=new Set([st.q]),list=[{q:st.q,k:st.k}];
+   const walk=(q,ex)=>{for(let g=0;g<400;g++){const others=(em.get(ek(q,ex))||[]).filter(x=>x.q!==q);if(others.length!==1)break;const n=others[0];if(vis.has(n.q))break;vis.add(n.q);list.push({q:n.q,k:n.k});q=n.q;ex=(n.k+2)%4}};
+   walk(st.q,(st.k+2)%4);walk(st.q,st.k);
+   for(const {q,k} of list){
+    const i=Q.indexOf(q);if(i<0)continue;Q.splice(i,1);
+    const v=j=>q.v[(k+j)%4],mA=v(0).clone().lerp(v(1),.5),mB=v(2).clone().lerp(v(3),.5);
+    Q.push({uid:uidc.v++,f:q.f,nrm:q.nrm.clone(),v:[v(0).clone(),mA.clone(),mB.clone(),v(3).clone()],alive:true,cap:false});
+    Q.push({uid:uidc.v++,f:q.f,nrm:q.nrm.clone(),v:[mA.clone(),v(1).clone(),v(2).clone(),mB.clone()],alive:true,cap:false});
+   }
+  }else if(op.t==='vtr'){
+   const keys=new Set();
+   for(const [uid,k] of op.pts){const q=Q.find(x=>x.uid===uid);if(q)keys.add(vkey(q.v[k]))}
+   const objs=new Set();for(const q of Q)for(const p of q.v)if(keys.has(vkey(p)))objs.add(p);
+   objs.forEach(p=>{p.x+=op.v[0];p.y+=op.v[1];p.z+=op.v[2]});renorm(Q);
   }else if(op.t==='xf'){
    const qs=Q.filter(x=>op.uids.includes(x.uid));if(!qs.length)continue;
    const c=new THREE.Vector3(op.c[0],op.c[1],op.c[2]),a=new THREE.Vector3(op.a[0],op.a[1],op.a[2]);
@@ -111,17 +134,26 @@ function rebuild(G){
  for(const q of Q){if(!q.alive)continue;for(let k=0;k<4;k++){const a=q.v[k],b=q.v[(k+1)%4];lp.push(a.x,a.y,a.z,b.x,b.y,b.z)}}
  const lg=new THREE.BufferGeometry();lg.setAttribute('position',new THREE.Float32BufferAttribute(lp,3));
  const w=new THREE.LineSegments(lg,new THREE.LineBasicMaterial({color:0x10131a}));
- w.raycast=()=>{};G.userData.qwire=w;m.add(w);
+w.raycast=()=>{};G.userData.qwire=w;m.add(w);
+ if(G.userData.qpts){m.remove(G.userData.qpts);G.userData.qpts.geometry.dispose();G.userData.qpts=null}
+ if(vmode!=='f'){
+  const uv=uverts(Q),sk=new Set(qe.vsel.map(([uid,k])=>{const q=Q.find(x=>x.uid===uid);return q?vkey(q.v[k]):''}));
+  const pp=[],cc=[];
+  uv.forEach((o,key)=>{pp.push(o.p.x,o.p.y,o.p.z);const on=sk.has(key);cc.push(on?1:.15,on?.85:.75,on?.1:1)});
+  const pg=new THREE.BufferGeometry();pg.setAttribute('position',new THREE.Float32BufferAttribute(pp,3));pg.setAttribute('color',new THREE.Float32BufferAttribute(cc,3));
+  const pt=new THREE.Points(pg,new THREE.PointsMaterial({size:10,sizeAttenuation:false,vertexColors:true,depthTest:true}));
+  pt.raycast=()=>{};pt.renderOrder=5;G.userData.qpts=pt;m.add(pt);
+ }
 }
 window.addQBox=function(x=0,z=0,ry=0,sc=1,col=null,ops){
  const m=new THREE.Mesh(new THREE.BufferGeometry(),new THREE.MeshStandardMaterial({color:0x4a6fa5,roughness:.8,vertexColors:true,polygonOffset:true,polygonOffsetFactor:1,polygonOffsetUnits:1}));
  m.userData.tint=1;m.position.y=.5;
  const G=new THREE.Group();G.add(m);
- G.userData={name:'مكعب شبكة',sc,col,shape:'مكعب شبكة',ax:[1,1,1],pieces:[],geo0:[],geo0i:null,qed:{ops:ops?JSON.parse(JSON.stringify(ops)):FD.map((_,f)=>({t:'grid',f,n:4})),sel:new Set()},qmesh:m};
+ G.userData={name:'مكعب شبكة',sc,col,shape:'مكعب شبكة',ax:[1,1,1],pieces:[],geo0:[],geo0i:null,qed:{ops:ops?JSON.parse(JSON.stringify(ops)):FD.map((_,f)=>({t:'grid',f,n:4})),sel:new Set(),vsel:[]},qmesh:m};
  G.position.set(x,0,z);G.rotation.y=ry;G.scale.setScalar(sc);
  rebuild(G);
  if(col!=null)tint(G,col);shade(G);addShadow(G);furn.add(G);items.push(G);select(G);return G};
-window.quadsFromOps=quadsFromOps;window.qedRebuild=rebuild;window.qedDump=function(o){return JSON.parse(JSON.stringify(o.userData.qed.ops))};
+window.quadsFromOps=quadsFromOps;window.qedRebuild=rebuild;window.qedVMode=m=>{vmode=m};window.qedDump=function(o){return JSON.parse(JSON.stringify(o.userData.qed.ops))};
 // selection + ops
 function qPick(G,e){
  const r=$('c').getBoundingClientRect(),rc=new THREE.Raycaster();
@@ -132,6 +164,36 @@ function qPick(G,e){
  const q=Q[qi];if(!q)return;
  const s=G.userData.qed.sel;
  if(s.has(q.uid))s.delete(q.uid);else s.add(q.uid);
+ rebuild(G);qUIv();
+}
+function qPickV(G,e){
+ const qe=G.userData.qed,m=G.userData.qmesh;m.updateMatrixWorld(true);
+ const Q=quadsFromOps(qe.ops),r=$('c').getBoundingClientRect();
+ const px=e.clientX,py=e.clientY;
+ const S=v=>{const p=m.localToWorld(v.clone());const q=p.clone().project(cam);return {x:r.left+(q.x+1)/2*r.width,y:r.top+(1-q.y)/2*r.height,w:p}};
+ const rc=new THREE.Raycaster();
+ const vis=w=>{const d=w.clone().sub(cam.position),L=d.length();rc.set(cam.position,d.normalize());rc.near=0;rc.far=L;const h=rc.intersectObject(m,false)[0];return !h||h.distance>L-.03*Math.max(1,L*.1)};
+ const toggle=(pts)=>{
+  const key=(uid,k)=>{const q=Q.find(x=>x.uid===uid);return q?vkey(q.v[k]):''};
+  const want=pts.map(([u,k])=>key(u,k)),have=qe.vsel.map(([u,k])=>key(u,k));
+  if(want.every(x=>have.includes(x)))qe.vsel=qe.vsel.filter(([u,k])=>!want.includes(key(u,k)));
+  else pts.forEach(([u,k])=>{if(!have.includes(key(u,k)))qe.vsel.push([u,k])});
+ };
+ if(vmode==='v'){
+  let best=null,bd=32;
+  uverts(Q).forEach(o=>{const s=S(o.p),d=Math.hypot(s.x-px,s.y-py);if(d<bd&&vis(s.w)){bd=d;best=o}});
+  if(best)toggle([[best.uid,best.k]]);
+ }else{
+  let best=null,bd=26;const seen=new Set();
+  for(const q of Q){if(!q.alive)continue;for(let k=0;k<4;k++){
+   const a=q.v[k],b=q.v[(k+1)%4],ka=vkey(a),kb=vkey(b),ek=ka<kb?ka+'|'+kb:kb+'|'+ka;if(seen.has(ek))continue;seen.add(ek);
+   const A=S(a),B=S(b),dx=B.x-A.x,dy=B.y-A.y,L2=dx*dx+dy*dy||1;
+   let t=((px-A.x)*dx+(py-A.y)*dy)/L2;t=Math.max(0,Math.min(1,t));
+   const d=Math.hypot(A.x+dx*t-px,A.y+dy*t-py);
+   if(d<bd&&vis(a.clone().lerp(b,.5).applyMatrix4(m.matrixWorld))){bd=d;best=[[q.uid,k],[q.uid,(k+1)%4]]}
+  }}
+  if(best)toggle(best);
+ }
  rebuild(G);qUIv();
 }
 function qExtrude(G,d){
@@ -155,7 +217,7 @@ function qDel(G){
 }
 function qUndo(G){
  const qe=G.userData.qed;if(!qe.ops.length)return;
- qe.ops.pop();qe.sel.clear();
+ qe.ops.pop();qe.sel.clear();qe.vsel=[];
  rebuild(G);qUIv();
 }
 function qGrid(G,f,dn){
@@ -172,14 +234,17 @@ pd.innerHTML='<div style="display:flex;align-items:center;justify-content:space-
  +'<div style="display:flex;gap:3px;align-items:center">شبكة الوجه <button id="qdgm">−</button><span id="qdg" style="min-width:20px;text-align:center">1</span><button id="qdgp">+</button></div>'
  +'<div style="display:flex;gap:3px;align-items:center">إكسترودد <button id="qdem">−</button><button id="qdep">+</button><button id="qddl">مسح فيس</button></div>'
  +'<div style="display:flex;gap:3px;align-items:center"><button id="qdin">إنست</button><button id="qdbv">بيفل</button><span style="font-size:11px;color:#9ab">إنست: تصغير الفيس · بيفل: حافة مائلة</span></div>'
++'<div style="display:flex;gap:3px;align-items:center">نمط الاختيار <button id="qmf" class="on">فيس</button><button id="qme">حافة</button><button id="qmv">رأس</button></div>'
  +'<div style="display:flex;gap:3px;align-items:center">أداة الأسهم <button id="qgt" class="on">نقل</button><button id="qgr">تدوير</button><button id="qgs">تكبير</button></div>'
  +'<div style="display:flex;gap:3px;align-items:center">قيمة إنست/بيفل <input id="qam" type="range" min=".05" max=".45" step=".01" value=".15" style="width:90px;padding:0"></div>'
  +'<div style="display:flex;gap:3px;align-items:center">قسّم الفيس <button id="qs2">2×2</button><button id="qs3">3×3</button><button id="qs4">4×4</button></div>'
+ +'<div style="display:flex;gap:3px;align-items:center"><button id="qlc">✂ قطع حلقي (على الحافة المختارة)</button></div>'
  +'<button id="qdun">↩ تراجع</button>';
+pd.style.maxHeight='calc(100vh - 200px)';pd.style.overflowY='auto';pd.style.touchAction='pan-y';
 document.body.appendChild(pd);
 let qmode=false;
 function qUI(){const on=!!(sel&&sel.userData.qed);pd.style.display=on?'flex':'none';if(on)qUIv()}
-function qUIv(){if(!sel||!sel.userData.qed)return;const qe=sel.userData.qed;$('qdn').textContent=qe.sel.size+' مختار';
+function qUIv(){if(!sel||!sel.userData.qed)return;const qe=sel.userData.qed;$('qdn').textContent=(vmode==='f'?qe.sel.size:new Set(qe.vsel.map(x=>x.join())).size)+' مختار';
  const lastF=qe.lastF;
  const g=lastF==null?1:(([...qe.ops].reverse().find(o=>o.t==='grid'&&o.f===lastF)||{n:1}).n);
  $('qdg').textContent=g}
@@ -200,11 +265,15 @@ $('qdun').onclick=()=>sel&&sel.userData.qed&&qUndo(sel);
 const amt=()=>+$('qam').value;
 $('qdin').onclick=()=>{const G=sel;if(!G||!G.userData.qed)return;const qe=G.userData.qed;for(const uid of [...qe.sel])qe.ops.push({t:'inset',uid,f:amt()});rebuild(G);qUIv()};
 $('qdbv').onclick=()=>{const G=sel;if(!G||!G.userData.qed)return;const qe=G.userData.qed;for(const uid of [...qe.sel])qe.ops.push({t:'bevel',uid,f:amt()+.03,mv:amt()*.35});rebuild(G);qUIv()};
+[['qmf','f'],['qme','e'],['qmv','v']].forEach(([id,m])=>{$(id).onclick=()=>{vmode=m;if(sel&&sel.userData.qed){sel.userData.qed.vsel=[];sel.userData.qed.sel.clear();rebuild(sel);qUIv()}['qmf','qme','qmv'].forEach(x=>$(x).classList.toggle('on',x===id));if(m!=='f'&&!qmode){qmode=true;$('qdpk').classList.add('on')}}});
 [['qgt','t'],['qgr','r'],['qgs','s']].forEach(([id,m])=>{$(id).onclick=()=>{gmode=m;['qgt','qgr','qgs'].forEach(x=>$(x).classList.toggle('on',x===id))}});
 function qSub(n){const G=sel;if(!G||!G.userData.qed)return;const qe=G.userData.qed;if(!qe.sel.size)return;
  const base=quadsFromOps(qe.ops).uidn;
  for(const uid of [...qe.sel])qe.ops.push({t:'sub',uid,n});
  const Q=quadsFromOps(qe.ops);qe.sel.clear();Q.forEach(q=>{if(q.alive&&q.uid>=base)qe.sel.add(q.uid)});rebuild(G);qUIv()}
+$('qlc').onclick=()=>{const G=sel;if(!G||!G.userData.qed)return;const qe=G.userData.qed;
+ if(vmode!=='e'||new Set(qe.vsel.map(x=>x.join())).size!==2){alert('اختار حافة واحدة في نمط "حافة" الأول');return}
+ qe.ops.push({t:'lc',pts:qe.vsel.map(x=>[x[0],x[1]])});qe.vsel=[];rebuild(G);qUIv()};
 $('qs2').onclick=()=>qSub(2);$('qs3').onclick=()=>qSub(3);$('qs4').onclick=()=>qSub(4);
 $('qdgp').onclick=()=>sel&&sel.userData.qed&&qGrid(sel,sel.userData.qed.lastF==null?4:sel.userData.qed.lastF,1);
 $('qdgm').onclick=()=>sel&&sel.userData.qed&&qGrid(sel,sel.userData.qed.lastF==null?4:sel.userData.qed.lastF,-1);
@@ -223,16 +292,16 @@ AX.forEach((a,i)=>{
 });
 scn.add(gz);window.qedGz=gz;
 function qCen(G){
- const qe=G.userData.qed;if(!qe.sel.size)return null;
- const Q=quadsFromOps(qe.ops),c=new THREE.Vector3();let n=0;
- for(const q of Q)if(qe.sel.has(q.uid)){q.v.forEach(p=>{c.add(p);n++})}
+ const qe=G.userData.qed,Q=quadsFromOps(qe.ops),c=new THREE.Vector3();let n=0;
+ if(vmode!=='f'){if(!qe.vsel.length)return null;const seen=new Set();for(const [uid,k] of qe.vsel){const q=Q.find(x=>x.uid===uid);if(!q)continue;const key=vkey(q.v[k]);if(seen.has(key))continue;seen.add(key);c.add(q.v[k]);n++}}
+ else{if(!qe.sel.size)return null;for(const q of Q)if(qe.sel.has(q.uid)){q.v.forEach(p=>{c.add(p);n++})}}
  if(!n)return null;c.multiplyScalar(1/n);return G.userData.qmesh.localToWorld(c);
 }
 let gzt=0;
 function gzUpd(){
  requestAnimationFrame(gzUpd);
  const now=performance.now();if(now-gzt<40)return;gzt=now;
- if(!sel||!sel.userData.qed||!sel.userData.qed.sel.size){gz.visible=false;return}
+ if(!sel||!sel.userData.qed||!(vmode==='f'?sel.userData.qed.sel.size:sel.userData.qed.vsel.length)){gz.visible=false;return}
  if(gzDrag){gz.visible=true;return}
  const c=qCen(sel);if(!c){gz.visible=false;return}
  gz.position.copy(c);gz.scale.setScalar(Math.max(.2,cam.position.distanceTo(c)*.16));gz.visible=true;
@@ -252,7 +321,8 @@ addEventListener('pointerdown',e=>{
  const p0=gz.position.clone(),s0=scr(p0),s1=scr(p0.clone().add(A.clone().multiplyScalar(gz.scale.x)));
  const sv=[s1[0]-s0[0],s1[1]-s0[1]],len2=sv[0]*sv[0]+sv[1]*sv[1]||1;
  const qe=sel.userData.qed;let ops;
- if(gmode==='t')ops=[...qe.sel].map(uid=>{const op={t:'tr',uid,v:[0,0,0]};qe.ops.push(op);return op});
+ if(vmode!=='f'){const op={t:'vtr',pts:qe.vsel.map(x=>[x[0],x[1]]),v:[0,0,0]};qe.ops.push(op);ops=[op]}
+ else if(gmode==='t')ops=[...qe.sel].map(uid=>{const op={t:'tr',uid,v:[0,0,0]};qe.ops.push(op);return op});
  else{const cl=m.worldToLocal(qCen(sel).clone());const op={t:'xf',k:gmode,uids:[...qe.sel],c:[cl.x,cl.y,cl.z],a:[dirL.x,dirL.y,dirL.z],v:0};qe.ops.push(op);ops=[op]}
  gzDrag={id:e.pointerId,x0:e.clientX,y0:e.clientY,sv,len2,dirL,sc,ops,gs:gz.scale.x,G:sel,p0};
  e.stopImmediatePropagation();e.stopPropagation();e.preventDefault();
@@ -260,7 +330,7 @@ addEventListener('pointerdown',e=>{
 addEventListener('pointermove',e=>{
  if(!gzDrag||e.pointerId!==gzDrag.id)return;
  const d=gzDrag,w=((e.clientX-d.x0)*d.sv[0]+(e.clientY-d.y0)*d.sv[1])/d.len2*d.gs/d.sc,px=((e.clientX-d.x0)*d.sv[0]+(e.clientY-d.y0)*d.sv[1])/Math.sqrt(d.len2);
- if(gmode==='t')d.ops.forEach(op=>{op.v=[d.dirL.x*w,d.dirL.y*w,d.dirL.z*w]});
+ if(gmode==='t'||vmode!=='f')d.ops.forEach(op=>{op.v=[d.dirL.x*w,d.dirL.y*w,d.dirL.z*w]});
  else d.ops.forEach(op=>{op.v=gmode==='r'?px*.015:px*.006});
  rebuild(d.G);
  const c=qCen(d.G);if(c)gz.position.copy(c);
@@ -271,6 +341,7 @@ addEventListener('pointerup',gzEnd,true);addEventListener('pointercancel',gzEnd,
 gzUpd();
 addEventListener('pointerdown',e=>{
  if(!qmode||!sel||!sel.userData.qed||e.target!==$('c'))return;
+ if(vmode!=='f'){qPickV(sel,e);e.stopPropagation();e.preventDefault();return}
  qPick(sel,e);
  const qe=sel.userData.qed;
  // remember last picked face for the grid control
