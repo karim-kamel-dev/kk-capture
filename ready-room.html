@@ -16,7 +16,7 @@ input[type=number]{width:62px}button.on{background:#3d7bff}
 .px{position:sticky;top:0;align-self:flex-end;background:#c0392b;font-weight:bold;padding:4px 12px;flex:none}
 </style></head><body><canvas id="c"></canvas>
 <div class="panel" id="top">
-<b>الغرفة</b> <span id="ver" style="background:#3d7bff;border-radius:6px;padding:2px 6px;font-size:11px">ready-room v9 · 2026-12-03</span> عرض<input id="W" type="number" step="0.1" value="4"> طول<input id="L" type="number" step="0.1" value="5"> ارتفاع<input id="H" type="number" step="0.1" value="2.8"> م
+<b>الغرفة</b> <span id="ver" style="background:#3d7bff;border-radius:6px;padding:2px 6px;font-size:11px">ready-room v11 · 2026-12-03</span> عرض<input id="W" type="number" step="0.1" value="4"> طول<input id="L" type="number" step="0.1" value="5"> ارتفاع<input id="H" type="number" step="0.1" value="2.8"> م
 <button id="bf">صور الوجوه</button><button id="bv">منظور داخلي</button><button id="bli">إضاءة</button><button id="bvid">🎬 فيديو</button><button id="bcam">🎥 كاميرا</button><button id="bchar">🧍 شخصية</button><button id="bq">✨ جودة</button><button id="shot">📷 صورة</button><button id="bs">حفظ</button><button id="bl">فتح</button><input id="lf" type="file" accept=".json" hidden>
 </div>
 <div class="panel" id="faces"></div>
@@ -54,6 +54,27 @@ input[type=number]{width:62px}button.on{background:#3d7bff}
 <label>سرعة الحركة <span id="cspv">1.0</span><input id="csp" type="range" min=".1" max="2.5" step=".05" value="1" style="width:100%;padding:0"></label>
 <div style="display:flex;gap:4px"><button id="cpl">⏯</button></div>
 <label>الطول (م)<input id="cht" type="range" min=".5" max="2.5" step=".05" value="1.7" style="width:100%;padding:0"></label>
+<div style="border-top:1px solid #444;padding-top:6px;display:flex;flex-direction:column;gap:4px"><button id="pmode">🦴 تحريك المفاصل بإيدك</button>
+<div id="ptools" style="display:none;flex-direction:column;gap:4px"><div style="font-size:11px;opacity:.8">دوس على نقطة (مفصل) واسحب على الشاشة عشان تلفّه. أو استخدم السلايدرز.</div>
+<div id="pjn" style="font-size:12px">مفيش مفصل متحدد</div>
+<label>X <input id="px" type="range" min="-180" max="180" step="1" value="0" style="width:100%;padding:0"></label>
+<label>Y <input id="py" type="range" min="-180" max="180" step="1" value="0" style="width:100%;padding:0"></label>
+<label>Z <input id="pz" type="range" min="-180" max="180" step="1" value="0" style="width:100%;padding:0"></label>
+<div style="display:flex;gap:4px;flex-wrap:wrap"><button id="pmir">🪞 انسخ للجنب التاني</button><button id="prst">إرجاع</button><button id="pkeep">✔ ثبّت الوضعية</button><button id="pend">رجوع للحركة</button></div></div></div>
+<div style="border-top:1px solid #444;padding-top:6px;display:flex;flex-direction:column;gap:4px"><button id="fimp">🙂 ركّب وش من face.glb</button><input id="fimpf" type="file" accept=".glb" hidden>
+<div id="ftools" style="display:none;flex-direction:column;gap:3px">
+<label>حجم الوش <span id="fsv"></span><input id="fs" type="range" min=".5" max="1.8" step=".01" value="1" style="width:100%;padding:0"></label>
+<label>يمين/شمال<input id="fx" type="range" min="-5" max="5" step=".1" value="0" style="width:100%;padding:0"></label>
+<label>فوق/تحت<input id="fy" type="range" min="-8" max="8" step=".1" value="0" style="width:100%;padding:0"></label>
+<label>قدام/ورا<input id="fz" type="range" min="-6" max="6" step=".1" value="0" style="width:100%;padding:0"></label>
+<label>ميل للأمام X<input id="frx" type="range" min="-60" max="60" step="1" value="0" style="width:100%;padding:0"></label>
+<label>لفّ Y<input id="fry" type="range" min="-60" max="60" step="1" value="0" style="width:100%;padding:0"></label>
+<label>ميل جانبي Z<input id="frz" type="range" min="-60" max="60" step="1" value="0" style="width:100%;padding:0"></label>
+<label>نعومة الحواف (حلقات)<input id="fe" type="range" min="0" max="12" step="1" value="5" style="width:100%;padding:0"></label>
+<div style="display:flex;gap:6px;align-items:center"><span>لون البشرة</span><input id="ftc" type="color" value="#ffffff" style="padding:0;height:28px;width:50px"><button id="ffl">قلب 180°</button></div>
+<div id="fmorph" style="display:flex;flex-direction:column;gap:2px"></div>
+<div style="display:flex;gap:4px"><button id="fdemo">تعبير تجريبي</button><button id="frm">شيل الوش</button></div>
+<div id="finfo" style="font-size:11px;opacity:.75"></div></div></div>
 <div id="cinfo" style="font-size:11px;opacity:.75"></div></div>
 <div class="panel" id="lp" style="display:none;top:60px;right:6px;width:230px;flex-direction:column;gap:6px">
 <div style="display:flex;gap:4px"><button id="pd">نهار</button><button id="ps">غروب</button><button id="pn">ليل</button></div>
@@ -1161,12 +1182,12 @@ const up=e=>{P.delete(e.pointerId);drag=null};$('c').addEventListener('pointerup
 $('c').addEventListener('wheel',e=>{dist=Math.max(2,Math.min(25,dist*(1+e.deltaY*.001)))});
 ['W','L','H'].forEach(i=>$(i).onchange=()=>{buildRoom();applyLight();faceUrl.forEach((u,k)=>u&&setFace(k,u));});
 // save / load
-$('bs').onclick=()=>{const d={W:+$('W').value,L:+$('L').value,H:+$('H').value,faces:faceUrl.map(u=>u||null),adj,LS,kf:kfSave(),items:items.filter(o=>!o.userData.glb).map(o=>({ck:o.userData.ch?'ual':undefined,cc:o.userData.ch?o.userData.ch.clip:undefined,m:o.userData.ch?undefined:o.userData.model,L:o.userData.light?{y:o.position.y,i:o.userData.pl.intensity,c:o.userData.pl.color.getHex()}:undefined,n:o.userData.name,x:o.position.x,z:o.position.z,r:o.rotation.y,s:o.userData.sc,c:o.userData.col}))};
+$('bs').onclick=()=>{const d={W:+$('W').value,L:+$('L').value,H:+$('H').value,faces:faceUrl.map(u=>u||null),adj,LS,kf:kfSave(),items:items.filter(o=>!o.userData.glb).map(o=>({ck:o.userData.ch?'ual':undefined,cc:o.userData.ch?o.userData.ch.clip:undefined,pq:(o.userData.ch&&(o.userData.ch.pose||o.userData.ch.frozen))?poseDump(o):undefined,m:o.userData.ch?undefined:o.userData.model,L:o.userData.light?{y:o.position.y,i:o.userData.pl.intensity,c:o.userData.pl.color.getHex()}:undefined,n:o.userData.name,x:o.position.x,z:o.position.z,r:o.rotation.y,s:o.userData.sc,c:o.userData.col}))};
  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(d)],{type:'application/json'}));a.download='room.json';a.click()};
 $('bl').onclick=()=>$('lf').click();
 $('lf').onchange=e=>{const f=e.target.files[0];if(!f)return;f.text().then(t=>loadRoom(JSON.parse(t)))};
 function loadRoom(d){if(d.kf)kfLoad(d.kf);if(d.adj)d.adj.forEach((a,i)=>Object.assign(adj[i],a));$('W').value=d.W;$('L').value=d.L;$('H').value=d.H;buildRoom();d.faces.forEach((u,i)=>u&&setFace(i,u));
- items.slice().forEach(o=>furn.remove(o));items=[];if(d.LS){Object.assign(LS,d.LS)}d.items.forEach(i=>{if(i.ck){loadCharData(buf=>addCharacterFromGLB(buf,'Quaternius',{key:'ual',x:i.x,z:i.z,r:i.r,s:i.s,clip:i.cc}),()=>{});return}if(i.L)addLight(i.x,i.z,i.L.y,i.L.i,i.L.c);else if(i.m)addModel(i.m,i.x,i.z,i.r,i.s,i.c);else addItem(i.n,i.x,i.z,i.r,i.s,i.c)});applyLight();select(null)}
+ items.slice().forEach(o=>furn.remove(o));items=[];if(d.LS){Object.assign(LS,d.LS)}d.items.forEach(i=>{if(i.ck){loadCharData(buf=>addCharacterFromGLB(buf,'Quaternius',{key:'ual',x:i.x,z:i.z,r:i.r,s:i.s,clip:i.cc}).then(G=>{if(i.pq)poseLoad(G,i.pq)}),()=>{});return}if(i.L)addLight(i.x,i.z,i.L.y,i.L.i,i.L.c);else if(i.m)addModel(i.m,i.x,i.z,i.r,i.s,i.c);else addItem(i.n,i.x,i.z,i.r,i.s,i.c)});applyLight();select(null)}
 window.loadRoom=loadRoom;window.addModel=addModel;window.addLight=addLight;window.preset=preset;window.LS=LS;window.applyLight=applyLight;window.adj=adj;window.applyAdj=applyAdj;window.addItem=addItem;window.setFace=setFace;window.setView=(y,p,d,ins)=>{yaw=y;pit=p;dist=d;inside=ins};
 buildRoom();applyLight();
 
@@ -1305,11 +1326,11 @@ function addCharacterFromGLB(buf,name,opts={}){return new Promise((ok,no)=>new G
  G.position.set(opts.x||0,0,opts.z||0);G.rotation.y=opts.r||0;if(opts.s){G.userData.sc=opts.s;G.scale.setScalar(opts.s)}
  addShadow(G);furn.add(G);items.push(G);CHARS.push(G);select(G);curCH=G;
  const pref=clips.findIndex(c=>/^Idle_Loop$/.test(c.name));charPlay(G,opts.clip!=null?opts.clip:(pref>=0?pref:(clips.length?0:-1)));charUI();ok(G)},e=>no(e)))}
-function charPlay(G,i){const c=G.userData.ch;if(!c||i<0||!c.clips[i])return;if(c.action){c.action.fadeOut(.25)}
+function charPlay(G,i){const c=G.userData.ch;if(!c||i<0||!c.clips[i])return;c.frozen=false;if(c.action){c.action.fadeOut(.25)}
  const a=c.mixer.clipAction(c.clips[i]);a.reset().setEffectiveTimeScale(c.speed).fadeIn(.25).play();c.action=a;c.clip=i}
 function chSel(){return (sel&&sel.userData.ch)?sel:curCH}
 function charUI(){const G=chSel();const L=$('cclips');L.innerHTML='';if(!G||!G.parent){$('cinfo').textContent='مفيش شخصية لسه';return}const c=G.userData.ch;
- c.clips.forEach((cl,i)=>{const b=document.createElement('button');b.textContent=prettyClip(cl.name);b.className=i===c.clip?'on':'';b.onclick=()=>{charPlay(G,i);charUI()};L.appendChild(b)});
+ c.clips.forEach((cl,i)=>{const b=document.createElement('button');b.textContent=prettyClip(cl.name);b.className=i===c.clip?'on':'';b.onclick=()=>{if(poseG)poseEnd();charPlay(G,i);charUI()};L.appendChild(b)});
  $('csp').value=c.speed;$('cspv').textContent=c.speed.toFixed(1);$('cht').value=(G.userData.sc*1.7).toFixed(2);$('cinfo').textContent=G.userData.name+' · '+c.clips.length+' حركة';}
 const _sel2=select;select=function(o){_sel2(o);if(o&&o.userData.ch){curCH=o;charUI()}};
 $('cadd').onclick=()=>{$('cinfo').textContent='بيحمّل…';loadCharData(buf=>addCharacterFromGLB(buf,'Quaternius',{key:'ual',x:((CHARS.length)%3-1)*.6,z:.4}).catch(e=>$('cinfo').textContent='فشل: '+e),()=>$('cinfo').textContent='مقدرتش أحمّل الشخصية (الملفات models-data/md-c*.js ناقصة)')};
@@ -1318,8 +1339,93 @@ $('cimpf').onchange=e=>{const f=e.target.files[0];if(!f)return;f.arrayBuffer().t
 $('csp').oninput=e=>{const G=chSel();if(!G)return;const c=G.userData.ch;c.speed=+e.target.value;$('cspv').textContent=c.speed.toFixed(1);if(c.action)c.action.setEffectiveTimeScale(c.speed)};
 $('cpl').onclick=()=>{const G=chSel();if(!G||!G.userData.ch.action)return;const a=G.userData.ch.action;a.paused=!a.paused};
 $('cht').oninput=e=>{const G=chSel();if(!G)return;G.userData.sc=+e.target.value/1.7;G.scale.setScalar(G.userData.sc);select(G)};
-let chLast=performance.now();function updChars(){const n=performance.now(),dt=Math.min(.1,(n-chLast)/1000);chLast=n;for(let i=CHARS.length-1;i>=0;i--){const G=CHARS[i];if(!G.parent){CHARS.splice(i,1);continue}G.userData.ch.mixer.update(dt)}}
+let chLast=performance.now();function updChars(){faceTick(performance.now());const n=performance.now(),dt=Math.min(.1,(n-chLast)/1000);chLast=n;for(let i=CHARS.length-1;i>=0;i--){const G=CHARS[i];if(!G.parent){CHARS.splice(i,1);continue}if(!G.userData.ch.pose&&!G.userData.ch.frozen)G.userData.ch.mixer.update(dt)}jscale()}
 window.addCharacterFromGLB=addCharacterFromGLB;window.CHARS=CHARS;window.charPlay=charPlay;
+
+// ===== stage 2: touch-pose bones =====
+const JNT=/^(pelvis|spine_0[123]|neck_01|head|clavicle_[lr]|upperarm_[lr]|lowerarm_[lr]|hand_[lr]|thigh_[lr]|calf_[lr]|foot_[lr])$/i;
+let poseG=null,poseSel=null,pdrag=null;
+const jmat=new THREE.MeshBasicMaterial({color:0x3d9bff,depthTest:false,transparent:true,opacity:.9}),jmatS=new THREE.MeshBasicMaterial({color:0xffcc33,depthTest:false,transparent:true,opacity:1});
+function poseStart(G){if(!G||!G.userData.ch)return;if(poseG&&poseG!==G)poseEnd();poseG=G;const c=G.userData.ch;c.pose=true;c.joints=c.joints||[];
+ if(!c.joints.length){c.o.traverse(b=>{if(b.isBone&&JNT.test(b.name)){const m=new THREE.Mesh(new THREE.SphereGeometry(1,12,8),jmat);m.userData.joint=b;m.renderOrder=999;b.add(m);c.joints.push(m)}})}
+ c.rest=c.rest||{};c.o.traverse(b=>{if(b.isBone)c.rest[b.name]=b.quaternion.clone()});c.start={};c.o.traverse(b=>{if(b.isBone)c.start[b.name]=b.quaternion.clone()});
+ c.joints.forEach(m=>m.visible=true);jscale();$('ptools').style.display='flex';$('pmode').classList.add('on');poseSelect(null)}
+function poseEnd(freeze){const G=poseG;if(!G)return;const c=G.userData.ch;c.pose=false;c.frozen=freeze===true;c.joints.forEach(m=>m.visible=false);poseG=null;poseSel=null;$('ptools').style.display='none';$('pmode').classList.remove('on');if(freeze!==true&&c.action)c.action.reset().play()}
+function jscale(){if(!poseG)return;poseG.userData.ch.joints.forEach(m=>{const b=m.userData.joint,ws=new THREE.Vector3();b.getWorldScale(ws);const r=(/head/i.test(b.name)?.05:.028)/Math.max(1e-4,ws.x);m.scale.setScalar(r)})}
+function poseSelect(b){poseSel=b;if(poseG)poseG.userData.ch.joints.forEach(m=>m.material=(m.userData.joint===b)?jmatS:jmat);
+ $('pjn').textContent=b?('مفصل: '+b.name):'مفيش مفصل متحدد';if(b){const e=new THREE.Euler().setFromQuaternion(b.quaternion,'XYZ');$('px').value=Math.round(e.x*57.2958);$('py').value=Math.round(e.y*57.2958);$('pz').value=Math.round(e.z*57.2958)}}
+$('pmode').onclick=()=>{const G=chSel();if(!G)return;poseG&&poseG.userData.ch.pose?poseEnd():poseStart(G)};
+$('pend').onclick=()=>poseEnd(false);$('pkeep').onclick=()=>poseEnd(true);
+$('prst').onclick=()=>{if(!poseG)return;const c=poseG.userData.ch;c.o.traverse(b=>{if(b.isBone&&c.start[b.name])b.quaternion.copy(c.start[b.name])});poseSelect(poseSel)};
+['px','py','pz'].forEach(id=>$(id).oninput=()=>{if(!poseSel)return;poseSel.rotation.set($('px').value/57.2958,$('py').value/57.2958,$('pz').value/57.2958,'XYZ')});
+$('pmir').onclick=()=>{if(!poseSel||!poseG)return;const n=poseSel.name,m=n.match(/^(.*)_([lr])$/i);if(!m){return}const o=poseG.userData.ch.o,other=o.getObjectByName(m[1]+'_'+(m[2].toLowerCase()=='l'?(m[2]=='L'?'R':'r'):(m[2]=='R'?'L':'l')));if(!other)return;
+ const e=new THREE.Euler().setFromQuaternion(poseSel.quaternion,'XYZ');other.rotation.set(e.x,-e.y,-e.z,'XYZ');poseSelect(other)};
+// pointer interception (capture phase, before the room handlers)
+function jHit(e){if(!poseG)return null;const r=$('c').getBoundingClientRect();ray.setFromCamera(new THREE.Vector2((e.clientX-r.left)/r.width*2-1,-((e.clientY-r.top)/r.height)*2+1),cam);
+ let best=null,bd=1e9;poseG.userData.ch.joints.forEach(m=>{const p=m.getWorldPosition(new THREE.Vector3()).project(cam);if(p.z>1)return;const sx=(p.x+1)/2*innerWidth,sy=(1-p.y)/2*innerHeight,d=Math.hypot(sx-e.clientX,sy-e.clientY);if(d<bd){bd=d;best=m}});return bd<=36?best.userData.joint:null}
+$('c').addEventListener('pointerdown',e=>{if(!poseG)return;const b=jHit(e);if(b){poseSelect(b);pdrag={id:e.pointerId,x:e.clientX,y:e.clientY,b};$('c').setPointerCapture(e.pointerId);e.stopImmediatePropagation();e.preventDefault()}},true);
+$('c').addEventListener('pointermove',e=>{if(!pdrag||e.pointerId!==pdrag.id)return;e.stopImmediatePropagation();const dx=e.clientX-pdrag.x,dy=e.clientY-pdrag.y;pdrag.x=e.clientX;pdrag.y=e.clientY;
+ const b=pdrag.b,right=new THREE.Vector3(1,0,0).applyQuaternion(cam.quaternion),up=new THREE.Vector3(0,1,0).applyQuaternion(cam.quaternion);
+ const q=new THREE.Quaternion().setFromAxisAngle(up,dx*.012).multiply(new THREE.Quaternion().setFromAxisAngle(right,dy*.012));
+ const wq=new THREE.Quaternion(),pq=new THREE.Quaternion();b.getWorldQuaternion(wq);b.parent.getWorldQuaternion(pq);wq.premultiply(q);b.quaternion.copy(pq.invert().multiply(wq));b.updateMatrixWorld(true);poseSelect(b)},true);
+const pup=e=>{if(pdrag&&e.pointerId===pdrag.id){e.stopImmediatePropagation();pdrag=null}};$('c').addEventListener('pointerup',pup,true);$('c').addEventListener('pointercancel',pup,true);
+function poseDump(G){const q={};G.userData.ch.o.traverse(b=>{if(b.isBone)q[b.name]={p:b.position.toArray().map(x=>+x.toFixed(5)),q:b.quaternion.toArray().map(x=>+x.toFixed(5))}});return q}
+function poseLoad(G,q){const c=G.userData.ch;c.frozen=true;c.o.traverse(b=>{if(b.isBone&&q[b.name]){const s=q[b.name];if(s.q){b.position.fromArray(s.p);b.quaternion.fromArray(s.q)}else b.quaternion.fromArray(s)}})}
+window.poseStart=poseStart;window.poseDump=poseDump;window.poseSelect=poseSelect;window.poseEnd=poseEnd;
+
+// ===== face on character =====
+const FACEPRI=['jawOpen','mouthSmile_L','mouthSmile_R','eyeBlink_L','eyeBlink_R','browInnerUp','mouthPucker','cheekPuff'];
+function headBone(o){let h=null;o.traverse(b=>{if(b.isBone&&/^head$/i.test(b.name))h=b});return h}
+function headMetrics(o,head){ // bind pose, in o space
+ const box=new THREE.Box3();let n=0;const inv=new THREE.Matrix4().copy(o.matrixWorld).invert(),v=new THREE.Vector3();
+ o.traverse(m=>{if(!m.isSkinnedMesh)return;const bi=m.skeleton.bones.indexOf(head);if(bi<0)return;const g=m.geometry,P=g.attributes.position,SI=g.attributes.skinIndex,SW=g.attributes.skinWeight,M=new THREE.Matrix4().multiplyMatrices(inv,m.matrixWorld);
+  for(let i=0;i<P.count;i++){const si=[SI.getX(i),SI.getY(i),SI.getZ(i),SI.getW(i)],sw=[SW.getX(i),SW.getY(i),SW.getZ(i),SW.getW(i)];let w=0;for(let k=0;k<4;k++)if(si[k]===bi)w+=sw[k];if(w>.5){v.fromBufferAttribute(P,i).applyMatrix4(M);box.expandByPoint(v);n++}}});
+ return {box,n}}
+function faceEdgeAlpha(geo,rings){const idx=geo.index?geo.index.array:null,nv=geo.attributes.position.count;if(!idx)return new Float32Array(nv).fill(1);
+ const em=new Map(),adj=Array.from({length:nv},()=>[]);const key=(a,b)=>a<b?a*nv+b:b*nv+a;
+ for(let t=0;t<idx.length;t+=3){for(let k=0;k<3;k++){const a=idx[t+k],b=idx[t+(k+1)%3],kk=key(a,b);em.set(kk,(em.get(kk)||0)+1);adj[a].push(b);adj[b].push(a)}}
+ const d=new Int32Array(nv).fill(-1),q=[];for(const [kk,c] of em){if(c===1){const a=Math.floor(kk/nv),b=kk%nv;if(d[a]<0){d[a]=0;q.push(a)}if(d[b]<0){d[b]=0;q.push(b)}}}
+ for(let h=0;h<q.length;h++){const a=q[h];for(const b of adj[a])if(d[b]<0){d[b]=d[a]+1;q.push(b)}}
+ const al=new Float32Array(nv);for(let i=0;i<nv;i++){const x=d[i]<0?99:d[i];const t=rings<=0?1:Math.min(1,x/rings);al[i]=t*t*(3-2*t)}return al}
+const FCUR={};
+function faceBuild(G,buf){const c=G.userData.ch,o=c.o;return new Promise((ok,no)=>new GLTFLoader().parse(buf,'',gl=>{
+ let fm=null;gl.scene.traverse(m=>{if(m.isMesh&&!fm)fm=m});if(!fm)return no('مفيش مجسم في الملف');
+ const head=headBone(o);if(!head)return no('الشخصية دي مفيهاش عظمة راس (Head)');
+ faceRemove(G);
+ // measure everything at the bind pose, then restore the current pose
+ const saved=[];o.traverse(b=>{if(b.isBone)saved.push([b,b.position.clone(),b.quaternion.clone(),b.scale.clone()])});
+ o.traverse(m=>m.isSkinnedMesh&&m.skeleton.pose());o.updateMatrixWorld(true);
+ const hm=headMetrics(o,head);const hs=hm.box.getSize(new THREE.Vector3()),hc=hm.box.getCenter(new THREE.Vector3());
+ const geo=fm.geometry;geo.computeBoundingBox();const fb=geo.boundingBox,fsz=fb.getSize(new THREE.Vector3()),fc=fb.getCenter(new THREE.Vector3());
+ const sAuto=hm.n?(hs.x*.95/Math.max(.01,fsz.x)):.01;
+ // o-space TRS: face centre at head centre horizontally, nose-side z at head front
+ const pos=new THREE.Vector3(hc.x-sAuto*fc.x,hc.y-sAuto*fc.y+hs.y*.02,hc.z+hs.z*.5-sAuto*(fb.max.z*.7+fb.min.z*.3));
+ const holder=new THREE.Group();o.add(holder);holder.position.copy(pos);holder.scale.setScalar(sAuto);holder.updateMatrixWorld(true);
+ head.attach(holder);const base=holder.matrix.clone();
+ const tex=fm.material.map||null;if(tex)tex.colorSpace=THREE.SRGBColorSpace;
+ const mat=new THREE.MeshStandardMaterial({map:tex,color:0xffffff,roughness:.8,metalness:0,transparent:true,vertexColors:true,polygonOffset:true,polygonOffsetFactor:-2,polygonOffsetUnits:-2,side:THREE.DoubleSide});
+ fm.material=mat;fm.position.set(0,0,0);fm.rotation.set(0,0,0);fm.scale.set(1,1,1);fm.castShadow=false;holder.add(fm);
+ if(!geo.attributes.normal)geo.computeVertexNormals();
+ saved.forEach(([b,p,q,s])=>{b.position.copy(p);b.quaternion.copy(q);b.scale.copy(s)});o.updateMatrixWorld(true);
+ const st={holder,base,mesh:fm,mat,geo,sAuto,head,hs:hs.clone(),demo:false,morph:{}};c.face=st;FCUR.cur=G;
+ faceEdges();facePlace();faceMorphUI();$('ftools').style.display='flex';$('finfo').textContent='رأس الشخصية '+(hs.x*100).toFixed(1)+'سم عرض · حجم الوش تلقائي x'+sAuto.toFixed(4)+' · '+(fm.morphTargetInfluences?fm.morphTargetInfluences.length:0)+' تعبير';ok(st)},e=>no(e)))}
+function faceEdges(){const G=FCUR.cur;if(!G||!G.userData.ch.face)return;const st=G.userData.ch.face,al=faceEdgeAlpha(st.geo,+$('fe').value),n=al.length,col=new Float32Array(n*4);for(let i=0;i<n;i++){col[i*4]=col[i*4+1]=col[i*4+2]=1;col[i*4+3]=al[i]}st.geo.setAttribute('color',new THREE.BufferAttribute(col,4));st.mat.needsUpdate=true}
+function facePlace(){const G=FCUR.cur;if(!G||!G.userData.ch.face)return;const st=G.userData.ch.face,d=Math.PI/180;
+ const m=new THREE.Matrix4().compose(new THREE.Vector3(+$('fx').value,+$('fy').value,+$('fz').value),new THREE.Quaternion().setFromEuler(new THREE.Euler($('frx').value*d,$('fry').value*d+(st.flip?Math.PI:0),$('frz').value*d,'XYZ')),new THREE.Vector3(1,1,1).multiplyScalar(+$('fs').value));
+ const full=st.base.clone().multiply(m);full.decompose(st.holder.position,st.holder.quaternion,st.holder.scale);$('fsv').textContent=(+$('fs').value).toFixed(2)}
+['fs','fx','fy','fz','frx','fry','frz'].forEach(id=>$(id).oninput=facePlace);$('fe').oninput=faceEdges;
+$('ftc').oninput=e=>{const G=FCUR.cur;if(G&&G.userData.ch.face)G.userData.ch.face.mat.color.set(e.target.value)};
+$('ffl').onclick=()=>{const G=FCUR.cur;if(G&&G.userData.ch.face){const st=G.userData.ch.face;st.flip=!st.flip;facePlace()}};
+function faceMorphUI(){const L=$('fmorph');L.innerHTML='';const G=FCUR.cur;if(!G||!G.userData.ch.face)return;const m=G.userData.ch.face.mesh,dict=m.morphTargetDictionary||{};const names=Object.keys(dict);
+ const order=FACEPRI.filter(n=>n in dict).concat(names.filter(n=>!FACEPRI.includes(n))).slice(0,7);
+ order.forEach(n=>{const l=document.createElement('label');l.textContent=n;const r=document.createElement('input');r.type='range';r.min=0;r.max=1;r.step=.01;r.dataset.n=n;r.value=m.morphTargetInfluences[dict[n]]||0;r.style.cssText='width:100%;padding:0';r.oninput=()=>{m.morphTargetInfluences[dict[n]]=+r.value};l.appendChild(r);L.appendChild(l)})}
+$('fdemo').onclick=()=>{const G=FCUR.cur;if(!G||!G.userData.ch.face)return;const st=G.userData.ch.face;st.demo=!st.demo;$('fdemo').classList.toggle('on',st.demo)};
+function faceRemove(G){const c=G&&G.userData.ch;if(!c||!c.face)return;c.face.holder.parent&&c.face.holder.parent.remove(c.face.holder);c.face=null;if(FCUR.cur===G)$('ftools').style.display='none'}
+$('frm').onclick=()=>faceRemove(FCUR.cur||chSel());
+function faceTick(t){for(const G of CHARS){const f=G.userData.ch.face;if(f&&f.demo){const m=f.mesh,d=m.morphTargetDictionary||{};const s=(Math.sin(t/350)+1)/2;if('jawOpen' in d)m.morphTargetInfluences[d.jawOpen]=s*.8;if('mouthSmile_L' in d)m.morphTargetInfluences[d.mouthSmile_L]=1-s;if('mouthSmile_R' in d)m.morphTargetInfluences[d.mouthSmile_R]=1-s}}}
+$('fimp').onclick=()=>{if(!chSel()){$('finfo').textContent='ضيف شخصية الأول';return}$('fimpf').click()};
+$('fimpf').onchange=e=>{const f=e.target.files[0];if(!f)return;const G=chSel();FCUR.cur=G;f.arrayBuffer().then(b=>faceBuild(G,b)).catch(err=>{alert('الوش مش اتركّب: '+(err.message||err))});e.target.value=''};
+window.faceBuild=faceBuild;window.FCUR=FCUR;
 const PAN=[['faces','bf'],['lp','bli'],['qp','bq'],['vp','bvid'],['kp','bcam'],['cp','bchar']];
 function layoutPanels(){const tb=$('top').getBoundingClientRect(),bb=$('bot').getBoundingClientRect();
  PAN.forEach(([p])=>{const e=$(p);e.style.top=(tb.bottom+6)+'px';e.style.maxHeight=Math.max(120,bb.top-tb.bottom-12)+'px'})}
