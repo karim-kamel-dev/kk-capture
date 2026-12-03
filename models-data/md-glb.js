@@ -19,3 +19,4 @@ const dl=$('del'),b=document.createElement('button');b.textContent='📦 GLB';dl
 b.onclick=async()=>{try{note('بيجهّز GLB…');const r=await glbExport();if(!r)return;const a=document.createElement('a');a.href=URL.createObjectURL(r.blob);a.download='ghorfa-'+Date.now()+'.glb';document.body.appendChild(a);a.click();a.remove();
  note('اتصدّر '+r.n+' عنصر ('+Math.round(r.blob.size/1024)+'KB)'+(r.skipped?' · '+r.skipped+' ما اتصدّرش (مصابيح/فيديو)':''))}catch(e){note('فشل التصدير: '+(e&&e.message||e))}};
 })();
+;(function(){const s=document.createElement("script");s.src="models-data/md-st.js";document.body.appendChild(s)})();
