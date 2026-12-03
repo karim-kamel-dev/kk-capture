@@ -19,3 +19,4 @@ ob.onclick=()=>{if(pd.style.display==='flex')pd.style.display='none';else{build(
 const _js=JSON.stringify;JSON.stringify=function(v,...a){if(v&&typeof v==='object'&&Array.isArray(v.items)&&v.W!==undefined&&!v.PM&&!window.__opsCap){try{const p=items.filter(o=>o.userData.pm).map(o=>({i:o.userData.pm,x:o.position.x,y:o.position.y,z:o.position.z,r:o.rotation.y,s:o.userData.sc,ly:o.userData.ly}));if(p.length)v.PM=p}catch(e){}}return _js.call(this,v,...a)};
 const _lr=window.loadRoom;window.loadRoom=function(d){const r=_lr(d);if(d&&d.PM&&!window.__opsClone)d.PM.forEach(p=>addPM(p.i,p.x,p.z,p.r,p.s,p.y).then(G=>{if(G&&p.ly!==undefined)G.userData.ly=p.ly}));return r};
 })();
+;(function(){const s=document.createElement("script");s.src="models-data/md-fx.js";document.body.appendChild(s)})();
