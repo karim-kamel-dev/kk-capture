@@ -16,7 +16,7 @@ input[type=number]{width:62px}button.on{background:#3d7bff}
 .px{position:sticky;top:0;align-self:flex-end;background:#c0392b;font-weight:bold;padding:4px 12px;flex:none}
 </style></head><body><canvas id="c"></canvas>
 <div class="panel" id="top">
-<b>الغرفة</b> <span id="ver" style="background:#3d7bff;border-radius:6px;padding:2px 6px;font-size:11px">ready-room v13 · 2026-12-03</span> عرض<input id="W" type="number" step="0.1" value="4"> طول<input id="L" type="number" step="0.1" value="5"> ارتفاع<input id="H" type="number" step="0.1" value="2.8"> م
+<b>الغرفة</b> <span id="ver" style="background:#3d7bff;border-radius:6px;padding:2px 6px;font-size:11px">ready-room v14 · 2026-12-03</span> عرض<input id="W" type="number" step="0.1" value="4"> طول<input id="L" type="number" step="0.1" value="5"> ارتفاع<input id="H" type="number" step="0.1" value="2.8"> م
 <button id="bf">صور الوجوه</button><button id="bv">منظور داخلي</button><button id="bli">إضاءة</button><button id="bvid">🎬 فيديو</button><button id="bcam">🎥 كاميرا</button><button id="bchar">🧍 شخصية</button><button id="bq">✨ جودة</button><button id="shot">📷 صورة</button><button id="bs">حفظ</button><button id="bl">فتح</button><input id="lf" type="file" accept=".json" hidden>
 </div>
 <div class="panel" id="faces"></div>
@@ -51,10 +51,16 @@ input[type=number]{width:62px}button.on{background:#3d7bff}
 <div class="panel" id="cp" style="display:none;top:60px;left:6px;width:270px;flex-direction:column;gap:6px">
 <div style="font-size:12px;opacity:.85">شخصية 3D بهيكل عظمي (rig) وحركات جاهزة. هتتحط في الأوضة زي الأثاث.</div>
 <button id="cadd">+ أضف شخصية جاهزة (Quaternius CC0)</button><button id="cimp">استيراد شخصية GLB فيها حركات</button><input id="cimpf" type="file" accept=".glb,.gltf" hidden>
+<div style="font-size:12px;opacity:.85">شخصيات ملبوسة جاهزة (21 شخصية CC0) — بتتنزّل عند الطلب بس:</div>
+<div style="display:flex;gap:4px"><select id="cpick" style="flex:1;min-width:0"></select><button id="cpadd">+ أضف الشخصية</button></div>
 <div id="cclips" style="display:flex;flex-wrap:wrap;gap:4px"></div>
 <label>سرعة الحركة <span id="cspv">1.0</span><input id="csp" type="range" min=".1" max="2.5" step=".05" value="1" style="width:100%;padding:0"></label>
 <div style="display:flex;gap:4px"><button id="cpl">⏯</button></div>
 <label>الطول (م)<input id="cht" type="range" min=".5" max="2.5" step=".05" value="1.7" style="width:100%;padding:0"></label>
+<label>الاتجاه <span id="cyv">0°</span><input id="cyr" type="range" min="-180" max="180" step="1" value="0" style="width:100%;padding:0"></label>
+<label>الارتفاع من الأرض (م) <span id="cyhv">0</span><input id="chy" type="range" min="0" max="2.5" step=".05" value="0" style="width:100%;padding:0"></label>
+<label>ميل قدام/ورا <span id="cxv">0°</span><input id="crx" type="range" min="-90" max="90" step="1" value="0" style="width:100%;padding:0"></label>
+<label>ميل يمين/شمال <span id="czv">0°</span><input id="crz" type="range" min="-90" max="90" step="1" value="0" style="width:100%;padding:0"></label>
 <div style="border-top:1px solid #444;padding-top:6px;display:flex;flex-direction:column;gap:4px"><button id="pmode">🦴 تحريك المفاصل بإيدك</button>
 <div id="ptools" style="display:none;flex-direction:column;gap:4px"><div style="font-size:11px;opacity:.8">دوس على نقطة (مفصل) واسحب على الشاشة عشان تلفّه. أو استخدم السلايدرز.</div>
 <div id="pjn" style="font-size:12px">مفيش مفصل متحدد</div>
@@ -83,6 +89,9 @@ input[type=number]{width:62px}button.on{background:#3d7bff}
 <div id="wigs" style="display:flex;gap:4px;flex-wrap:wrap"></div>
 <label>حجم الباروكة<input id="wsc" type="range" min=".9" max="1.6" step=".01" value="1.05" style="width:100%;padding:0"></label>
 <div style="display:flex;gap:6px;align-items:center"><span>لون الشعر</span><input id="wc" type="color" value="#7a5230" style="padding:0;height:28px;width:50px"><button id="wrm">شيل الباروكة</button></div></div>
+<div style="border-top:1px solid #444;padding-top:6px;display:none;flex-direction:column;gap:4px"><div>👕 هدوم</div>
+<div id="fits" style="display:flex;gap:4px;flex-wrap:wrap"></div>
+<div style="display:flex;gap:6px;align-items:center"><button id="orm">شيل الهدوم</button></div></div>
 <div id="cinfo" style="font-size:11px;opacity:.75"></div></div>
 <div class="panel" id="lp" style="display:none;top:60px;right:6px;width:230px;flex-direction:column;gap:6px">
 <div style="display:flex;gap:4px"><button id="pd">نهار</button><button id="ps">غروب</button><button id="pn">ليل</button></div>
@@ -260,12 +269,12 @@ const up=e=>{P.delete(e.pointerId);drag=null};$('c').addEventListener('pointerup
 $('c').addEventListener('wheel',e=>{dist=Math.max(2,Math.min(25,dist*(1+e.deltaY*.001)))});
 ['W','L','H'].forEach(i=>$(i).onchange=()=>{buildRoom();applyLight();faceUrl.forEach((u,k)=>u&&setFace(k,u));});
 // save / load
-$('bs').onclick=()=>{const d={W:+$('W').value,L:+$('L').value,H:+$('H').value,faces:faceUrl.map(u=>u||null),adj,LS,kf:kfSave(),items:items.filter(o=>!o.userData.glb).map(o=>({ck:o.userData.ch?'ual':undefined,cc:o.userData.ch?o.userData.ch.clip:undefined,pq:(o.userData.ch&&(o.userData.ch.pose||o.userData.ch.frozen))?poseDump(o):undefined,m:o.userData.ch?undefined:o.userData.model,L:o.userData.light?{y:o.position.y,i:o.userData.pl.intensity,c:o.userData.pl.color.getHex()}:undefined,n:o.userData.name,x:o.position.x,z:o.position.z,r:o.rotation.y,s:o.userData.sc,c:o.userData.col}))};
+$('bs').onclick=()=>{const d={W:+$('W').value,L:+$('L').value,H:+$('H').value,faces:faceUrl.map(u=>u||null),adj,LS,kf:kfSave(),items:items.filter(o=>!o.userData.glb).map(o=>({pk:o.userData.ch?o.userData.pid:undefined,ck:o.userData.ch&&!o.userData.pid?'ual':undefined,cc:o.userData.ch?o.userData.ch.clip:undefined,pq:(o.userData.ch&&(o.userData.ch.pose||o.userData.ch.frozen))?poseDump(o):undefined,m:o.userData.ch?undefined:o.userData.model,L:o.userData.light?{y:o.position.y,i:o.userData.pl.intensity,c:o.userData.pl.color.getHex()}:undefined,n:o.userData.name,x:o.position.x,z:o.position.z,r:o.rotation.y,s:o.userData.sc,c:o.userData.col}))};
  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(d)],{type:'application/json'}));a.download='room.json';a.click()};
 $('bl').onclick=()=>$('lf').click();
 $('lf').onchange=e=>{const f=e.target.files[0];if(!f)return;f.text().then(t=>loadRoom(JSON.parse(t)))};
 function loadRoom(d){if(d.kf)kfLoad(d.kf);if(d.adj)d.adj.forEach((a,i)=>Object.assign(adj[i],a));$('W').value=d.W;$('L').value=d.L;$('H').value=d.H;buildRoom();d.faces.forEach((u,i)=>u&&setFace(i,u));
- items.slice().forEach(o=>furn.remove(o));items=[];if(d.LS){Object.assign(LS,d.LS)}d.items.forEach(i=>{if(i.ck){loadCharData(buf=>addCharacterFromGLB(buf,'Quaternius',{key:'ual',x:i.x,z:i.z,r:i.r,s:i.s,clip:i.cc}).then(G=>{if(i.pq)poseLoad(G,i.pq)}),()=>{});return}if(i.L)addLight(i.x,i.z,i.L.y,i.L.i,i.L.c);else if(i.m)addModel(i.m,i.x,i.z,i.r,i.s,i.c);else addItem(i.n,i.x,i.z,i.r,i.s,i.c)});applyLight();select(null)}
+ items.slice().forEach(o=>furn.remove(o));items=[];if(d.LS){Object.assign(LS,d.LS)}d.items.forEach(i=>{if(i.pk||i.ck){const pi=i.pk?PCHARS.findIndex(p=>p[0]===i.pk):-1;if(pi>=0)addDressed(pi,{x:i.x,z:i.z,r:i.r,s:i.s,clip:i.cc}).then(G=>{if(G&&i.pq)poseLoad(G,i.pq)});else loadCharData(buf=>addCharacterFromGLB(buf,'Quaternius',{key:'ual',x:i.x,z:i.z,r:i.r,s:i.s,clip:i.cc}).then(G=>{if(i.pq)poseLoad(G,i.pq)}),()=>{});return}if(i.L)addLight(i.x,i.z,i.L.y,i.L.i,i.L.c);else if(i.m)addModel(i.m,i.x,i.z,i.r,i.s,i.c);else addItem(i.n,i.x,i.z,i.r,i.s,i.c)});applyLight();select(null)}
 window.loadRoom=loadRoom;window.addModel=addModel;window.addLight=addLight;window.preset=preset;window.LS=LS;window.applyLight=applyLight;window.adj=adj;window.applyAdj=applyAdj;window.addItem=addItem;window.setFace=setFace;window.setView=(y,p,d,ins)=>{yaw=y;pit=p;dist=d;inside=ins};
 buildRoom();applyLight();
 
@@ -416,7 +425,9 @@ function charPlay(G,i){const c=G.userData.ch;if(!c||i<0||!c.clips[i])return;c.fr
 function chSel(){return (sel&&sel.userData.ch)?sel:curCH}
 function charUI(){const G=chSel();const L=$('cclips');L.innerHTML='';if(!G||!G.parent){$('cinfo').textContent='مفيش شخصية لسه';return}const c=G.userData.ch;
  c.clips.forEach((cl,i)=>{const b=document.createElement('button');b.textContent=prettyClip(cl.name);b.className=i===c.clip?'on':'';b.onclick=()=>{if(poseG)poseEnd();charPlay(G,i);charUI()};L.appendChild(b)});
- $('csp').value=c.speed;$('cspv').textContent=c.speed.toFixed(1);$('cht').value=(G.userData.sc*1.7).toFixed(2);$('cinfo').textContent=G.userData.name+' · '+c.clips.length+' حركة';}
+ $('csp').value=c.speed;$('cspv').textContent=c.speed.toFixed(1);$('cht').value=(G.userData.sc*1.7).toFixed(2);$('cinfo').textContent=G.userData.name+' · '+c.clips.length+' حركة';
+ const ry=Math.round(G.rotation.y*180/Math.PI);$('cyr').value=ry;$('cyv').textContent=ry+'°';$('chy').value=G.position.y;$('cyhv').textContent=G.position.y.toFixed(2);
+ const rx=Math.round(G.rotation.x*180/Math.PI);$('crx').value=rx;$('cxv').textContent=rx+'°';const rz=Math.round(G.rotation.z*180/Math.PI);$('crz').value=rz;$('czv').textContent=rz+'°';}
 const _sel2=select;select=function(o){_sel2(o);if(o&&o.userData.ch){curCH=o;charUI()}};
 $('cadd').onclick=()=>{$('cinfo').textContent='بيحمّل…';loadCharData(buf=>addCharacterFromGLB(buf,'Quaternius',{key:'ual',x:((CHARS.length)%3-1)*.6,z:.4}).catch(e=>$('cinfo').textContent='فشل: '+e),()=>$('cinfo').textContent='مقدرتش أحمّل الشخصية (الملفات models-data/md-c*.js ناقصة)')};
 $('cimp').onclick=()=>$('cimpf').click();
@@ -424,6 +435,10 @@ $('cimpf').onchange=e=>{const f=e.target.files[0];if(!f)return;f.arrayBuffer().t
 $('csp').oninput=e=>{const G=chSel();if(!G)return;const c=G.userData.ch;c.speed=+e.target.value;$('cspv').textContent=c.speed.toFixed(1);if(c.action)c.action.setEffectiveTimeScale(c.speed)};
 $('cpl').onclick=()=>{const G=chSel();if(!G||!G.userData.ch.action)return;const a=G.userData.ch.action;a.paused=!a.paused};
 $('cht').oninput=e=>{const G=chSel();if(!G)return;G.userData.sc=+e.target.value/1.7;G.scale.setScalar(G.userData.sc);select(G)};
+$('cyr').oninput=e=>{const G=chSel();if(!G)return;G.rotation.y=+e.target.value*Math.PI/180;$('cyv').textContent=e.target.value+'°'};
+$('chy').oninput=e=>{const G=chSel();if(!G)return;G.position.y=+e.target.value;$('cyhv').textContent=(+e.target.value).toFixed(2)};
+$('crx').oninput=e=>{const G=chSel();if(!G)return;G.rotation.x=+e.target.value*Math.PI/180;$('cxv').textContent=e.target.value+'°'};
+$('crz').oninput=e=>{const G=chSel();if(!G)return;G.rotation.z=+e.target.value*Math.PI/180;$('czv').textContent=e.target.value+'°'};
 let chLast=performance.now();function updChars(){faceTick(performance.now());const n=performance.now(),dt=Math.min(.1,(n-chLast)/1000);chLast=n;for(let i=CHARS.length-1;i>=0;i--){const G=CHARS[i];if(!G.parent){CHARS.splice(i,1);continue}if(!G.userData.ch.pose&&!G.userData.ch.frozen)G.userData.ch.mixer.update(dt)}jscale()}
 window.addCharacterFromGLB=addCharacterFromGLB;window.CHARS=CHARS;window.charPlay=charPlay;
 
@@ -522,8 +537,16 @@ function faceTone(st){ // average cheek/forehead color from the face texture at 
   for(let dy=-2;dy<=2;dy++)for(let dx=-2;dx<=2;dx++){const d=cx.getImageData(Math.min(cv.width-1,Math.max(0,px+dx)),Math.min(cv.height-1,Math.max(0,py+dy)),1,1).data;sr+=d[0];sg+=d[1];sb+=d[2];n++}}
  return n?new THREE.Color(sr/n/255,sg/n/255,sb/n/255):null}
 function bodyTone(G,color,on){ // recolor skin-like texels of the character body, keep clothes/bands
- G.userData.ch.o.traverse(m=>{if(!m.isSkinnedMesh)return;[].concat(m.material).forEach(mat=>{
-  if(!mat.map||!mat.map.image)return;
+ let skinNamed=false;G.userData.ch.o.traverse(m=>{if(m.isSkinnedMesh&&!m.userData.isFit)[].concat(m.material).forEach(mat=>{if(/^skin$/i.test(mat.name||''))skinNamed=true})});
+ G.userData.ch.o.traverse(m=>{if(!m.isSkinnedMesh||m.userData.isFit)return;[].concat(m.material).forEach(mat=>{
+  if(!mat.map||!mat.map.image){ // textureless body: tint skin material (dressed chars) or all mats (UAL mannequin)
+   if(skinNamed&&!/^skin$/i.test(mat.name||''))return;
+   if(!on){if(mat.userData.origCol){mat.color.copy(mat.userData.origCol);delete mat.userData.origCol;if(mat.userData.origEmi){mat.emissive.copy(mat.userData.origEmi);delete mat.userData.origEmi}}return}
+   if(mat.userData.origCol)return;
+   mat.userData.origCol=mat.color.clone();if(mat.emissive)mat.userData.origEmi=mat.emissive.clone();
+   mat.color.copy(color);if(/joint/i.test(mat.name))mat.color.multiplyScalar(0.7);
+   if(mat.emissive)mat.emissive.copy(color).multiplyScalar(0.12);
+   return}
   if(!on){if(mat.userData.origMap){mat.map=mat.userData.origMap;delete mat.userData.origMap;mat.needsUpdate=true}return}
   if(mat.userData.origMap)return; // already toned; refresh via bodyToneRefresh
   const img=mat.map.image,cv=document.createElement('canvas');cv.width=img.width;cv.height=img.height;const cx=cv.getContext('2d',{willReadFrequently:true});cx.drawImage(img,0,0);
@@ -537,6 +560,25 @@ function bodyTone(G,color,on){ // recolor skin-like texels of the character body
 function bodyToneRefresh(G,color){bodyTone(G,null,false);bodyTone(G,color,true)}
 $('fbody').onclick=()=>{const G=FCUR.cur||chSel();if(!G)return;const on=!$('fbody').classList.contains('on');$('fbody').classList.toggle('on',on);bodyTone(G,new THREE.Color($('fbc').value),on)};
 $('fbc').oninput=()=>{if(!$('fbody').classList.contains('on'))return;const G=FCUR.cur||chSel();if(G)bodyToneRefresh(G,new THREE.Color($('fbc').value))};
+// ===== dressed characters catalog (Quaternius CC0, UAL-name-compatible rig, lazy chunks) =====
+const PCHARS=[['m-adventurer','مغامر',0,2],['m-beach','لبس بحر',1,1],['m-casual','كاجوال',2,1],['m-farmer','فلاح',3,1],['m-hoodie','هودي',4,1],['m-king','ملك',5,2],['m-punk','بنك',6,1],['m-spacesuit','رائد فضاء',7,2],['m-suit','بدلة',8,2],['m-swat','سوات',9,2],['m-worker','عامل',10,1],['w-adventurer','مغامرة',11,1],['w-casual','كاجوال',12,1],['w-formal','رسمي',13,1],['w-medieval','قرون وسطى',14,1],['w-punk','بنك',15,1],['w-scifi','خيال علمي',16,2],['w-soldier','جندية',17,2],['w-suit','بدلة',18,1],['w-witch','ساحرة',19,1],['w-worker','عاملة',20,1]];
+{const gm=document.createElement('optgroup');gm.label='رجالة';const gw=document.createElement('optgroup');gw.label='ستات';
+ PCHARS.forEach(([id,n],i)=>{const o=document.createElement('option');o.value=i;o.textContent=n;(id[0]=='m'?gm:gw).appendChild(o)});
+ $('cpick').appendChild(gm);$('cpick').appendChild(gw)}
+let UALCLIPS=null;
+function ualClips(ok,fail){if(UALCLIPS)return ok(UALCLIPS);loadCharData(buf=>new GLTFLoader().parse(buf,'',gl=>{UALCLIPS=gl.animations;ok(UALCLIPS)},fail),fail)}
+function loadDressed(i,cb){window.DCB=window.DCB||{};if(DCB[i]!=null)return cb(DCB[i]);
+ const id=PCHARS[i][0],np=PCHARS[i][3];let p=Promise.resolve();
+ for(let k=0;k<np;k++)p=p.then(()=>(window.DCL||{})[id+'#'+k]?0:loadScript('models-data/md-p'+i+'-'+k+'.js'));
+ p.then(()=>{const b=atob([...Array(np).keys()].map(k=>DCL[id+'#'+k]).join('')),u=new Uint8Array(b.length);for(let j=0;j<b.length;j++)u[j]=b.charCodeAt(j);
+  return new Response(new Blob([u]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer()}).then(ab=>{DCB[i]=ab;cb(ab)}).catch(()=>$('cinfo').textContent='مقدرتش أحمّل الشخصية (models-data/md-p*.js ناقصة)')}
+function addDressed(i,opts={}){return new Promise(res=>{const[id,ar]=PCHARS[i];$('cinfo').textContent='بيحمّل '+ar+'…';
+ ualClips(()=>loadDressed(i,buf=>addCharacterFromGLB(buf,ar,{...opts,key:'p:'+id,x:opts.x!=null?opts.x:((CHARS.length%3)-1)*.6,z:opts.z!=null?opts.z:.4}).then(G=>{
+  G.userData.pid=id;const c=G.userData.ch;c.clips=UALCLIPS;
+  const pref=opts.clip!=null?opts.clip:UALCLIPS.findIndex(cl=>/^Idle_Loop$/.test(cl.name));
+  charPlay(G,pref>=0?pref:0);charUI();$('cinfo').textContent='🧍 '+ar+' ✔';res(G)}).catch(e=>{$('cinfo').textContent='فشل: '+e;res(null)})),()=>{$('cinfo').textContent='مقدرتش أحمّل مكتبة الحركات';res(null)})})}
+$('cpadd').onclick=()=>addDressed(+$('cpick').value);
+window.addDressed=addDressed;window.PCAT=PCHARS;
 // ===== wigs =====
 const WIGS=[['casual','كاجوال'],['punk','بنك'],['suit','رسمي'],['wpunk','بنك بنات'],['witch','ساحرة'],['adv','قصير']];
 WIGS.forEach(([id,n],i)=>{const b=document.createElement('button');b.textContent=n;b.onclick=()=>{const G=chSel();if(!G){$('cinfo').textContent='ضيف شخصية الأول';return}wigSet(G,i)};$('wigs').appendChild(b)});
@@ -558,6 +600,44 @@ function wigRemove(G){const c=G&&G.userData.ch;if(!c||!c.wig)return;c.wig.holder
 $('wc').oninput=()=>{const G=chSel();if(G)wigColor(G)};
 $('wsc').oninput=()=>{const G=chSel(),c=G&&G.userData.ch;if(!c||!c.wig)return;const m=c.wigBase.clone().multiply(new THREE.Matrix4().makeScale(+$('wsc').value,+$('wsc').value,+$('wsc').value));m.decompose(c.wig.holder.position,c.wig.holder.quaternion,c.wig.holder.scale)};
 $('wrm').onclick=()=>wigRemove(chSel());
+// ===== outfits (re-skinned onto the UAL 65-joint skeleton, weights baked offline by reskin.mjs) =====
+const FITS=[['casual','كاجوال'],['punk','بنك'],['suit','بدلة'],['adv','مغامرة'],['wpunk','بنك بنات'],['witch','ساحرة']];
+FITS.forEach(([id,n],i)=>{const b=document.createElement('button');b.textContent=n;b.onclick=()=>{const G=chSel();if(!G){$('cinfo').textContent='ضيف شخصية الأول';return}fitSet(G,i)};$('fits').appendChild(b)});
+function loadFit(i,cb){window.OTB=window.OTB||{};if(OTB[i]!=null)return cb(OTB[i]);
+ loadScript('models-data/md-o'+i+'.js').then(()=>{const b=atob((window.OT||{})[i]),u=new Uint8Array(b.length);for(let k=0;k<b.length;k++)u[k]=b.charCodeAt(k);OTB[i]=u.buffer;cb(OTB[i])}).catch(()=>$('cinfo').textContent='مقدرتش أحمّل الهدوم (models-data/md-o*.js ناقصة)')}
+function showAll(c){if(!c)return;c.o.traverse(mm=>{if(mm.isSkinnedMesh&&mm.userData.origIndex){mm.geometry.setIndex(new THREE.BufferAttribute(mm.userData.origIndex,1));mm.userData.origIndex=null}})}
+function hideCovered(c,made){ // remove mannequin tris fully enclosed by the outfit -> no poke-through
+ const HIDE=0.05,CELL=0.06,grid=new Map(),tris=[];
+ const A=new THREE.Vector3(),B=new THREE.Vector3(),C=new THREE.Vector3(),T=new THREE.Triangle(),V=new THREE.Vector3(),P=new THREE.Vector3();
+ made.forEach(m=>{const p=m.geometry.attributes.position,idx=m.geometry.index;if(!idx)return;
+  for(let i=0;i<idx.count;i+=3){const a=idx.getX(i),b=idx.getX(i+1),d=idx.getX(i+2);
+   tris.push(p.getX(a),p.getY(a),p.getZ(a),p.getX(b),p.getY(b),p.getZ(b),p.getX(d),p.getY(d),p.getZ(d));
+   const k=Math.floor((p.getX(a)+p.getX(b)+p.getX(d))/3/CELL)+','+Math.floor((p.getY(a)+p.getY(b)+p.getY(d))/3/CELL)+','+Math.floor((p.getZ(a)+p.getZ(b)+p.getZ(d))/3/CELL);
+   let arr=grid.get(k);if(!arr)grid.set(k,arr=[]);arr.push(tris.length/9-1)}});
+ const near=(x,y,z)=>{const r=2,bx=Math.floor(x/CELL),by=Math.floor(y/CELL),bz=Math.floor(z/CELL);
+  for(let ix=bx-r;ix<=bx+r;ix++)for(let iy=by-r;iy<=by+r;iy++)for(let iz=bz-r;iz<=bz+r;iz++){const arr=grid.get(ix+','+iy+','+iz);if(!arr)continue;
+   for(const t of arr){const o=t*9;A.set(tris[o],tris[o+1],tris[o+2]);B.set(tris[o+3],tris[o+4],tris[o+5]);C.set(tris[o+6],tris[o+7],tris[o+8]);T.set(A,B,C);V.set(x,y,z);T.closestPointToPoint(V,P);if(P.distanceTo(V)<HIDE)return true}}
+  return false};
+ c.o.traverse(mm=>{if(!mm.isSkinnedMesh||mm.userData.isFit)return;const g=mm.geometry,p=g.attributes.position,idx=g.index;if(!idx)return;
+  if(!mm.userData.origIndex)mm.userData.origIndex=idx.array.slice();
+  const src2=mm.userData.origIndex,cov=new Uint8Array(p.count);
+  for(let v=0;v<p.count;v++)cov[v]=near(p.getX(v),p.getY(v),p.getZ(v))?1:0;
+  const keep=[];for(let i=0;i<src2.length;i+=3){const a=src2[i],b=src2[i+1],d=src2[i+2];if(!(cov[a]&&cov[b]&&cov[d]))keep.push(a,b,d)}
+  g.setIndex(keep)});
+}
+function fitRemove(G){const c=G&&G.userData.ch;if(!c)return;showAll(c);if(!c.fits)return;c.fits.forEach(m=>{m.parent&&m.parent.remove(m)});c.fits=null}
+function fitSet(G,i){const c=G.userData.ch;$('cinfo').textContent='بيحمّل…';loadFit(i,buf=>new GLTFLoader().parse(buf,'',gl=>{
+ let src=null;c.o.traverse(m=>{if(m.isSkinnedMesh&&!src)src=m});
+ if(!src){$('cinfo').textContent='الشخصية مش SkinnedMesh';return}
+ fitRemove(G);const made=[];
+ gl.scene.traverse(m=>{if(!m.isMesh||!m.geometry.attributes.skinIndex)return;
+  const sm=new THREE.SkinnedMesh(m.geometry,m.material.clone());
+  sm.castShadow=true;sm.frustumCulled=false;sm.userData.isFit=true;
+  src.parent.add(sm);sm.bind(src.skeleton,src.bindMatrix);made.push(sm)});
+ if(!made.length){$('cinfo').textContent='ملف الهدوم مفيهوش سكينينج';return}
+ c.fits=made;hideCovered(c,made);$('cinfo').textContent='الهدوم اتركّبت ✔'},e=>{$('cinfo').textContent='فشل تركيب الهدوم'}))}
+$('orm').onclick=()=>{fitRemove(chSel());$('cinfo').textContent='الهدوم اتشالت'};
+window.fitSet=fitSet;window.fitRemove=fitRemove;
 window.faceBuild=faceBuild;window.FCUR=FCUR;window.bodyTone=bodyTone;window.wigSet=wigSet;
 const PAN=[['faces','bf'],['lp','bli'],['qp','bq'],['vp','bvid'],['kp','bcam'],['cp','bchar']];
 function layoutPanels(){const tb=$('top').getBoundingClientRect(),bb=$('bot').getBoundingClientRect();
