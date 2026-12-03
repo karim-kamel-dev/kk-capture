@@ -1,0 +1,72 @@
+// ===== وضع النمذجة: أشكال أساسية + تحجيم لكل محور + إكسترودد أوجه =====
+(function(){
+const SHAPES={'مكعب':()=>new THREE.BoxGeometry(1,1,1),'كورة':()=>new THREE.SphereGeometry(.5,24,16),'أسطوانة':()=>new THREE.CylinderGeometry(.5,.5,1,24),'منشور':()=>new THREE.CylinderGeometry(.5,.5,1,3)};
+function smesh(G){let m=null;G.traverse(o=>{if(!m&&o.isMesh&&!o.userData.shadow)m=o});return m}
+window.addShape=function(name,x=0,z=0,ry=0,sc=1,col=null){
+ const geo=SHAPES[name]();if(!geo)return null;geo.computeBoundingBox();
+ const m=new THREE.Mesh(geo,new THREE.MeshStandardMaterial({color:0x4a6fa5,roughness:.8}));
+ m.userData.tint=1;m.position.y=-geo.boundingBox.min.y;
+ const G=new THREE.Group();G.add(m);
+ G.userData={name,sc,col,shape:name,ax:[1,1,1],geo0:[...geo.attributes.position.array],geo0i:geo.index?[...geo.index.array]:null};
+ G.position.set(x,0,z);G.rotation.y=ry;G.scale.setScalar(sc);
+ if(col!=null)tint(G,col);shade(G);addShadow(G);furn.add(G);items.push(G);select(G);return G};
+window.geoDump=function(o){const m=smesh(o);const p=m.geometry.attributes.position.array;return{p:[...p].map(v=>+v.toFixed(3)),i:m.geometry.index?[...m.geometry.index.array]:null}};
+window.shapeLoad=function(i){const G=addShape(i.shp,i.x,i.z,i.r,i.s,i.c);if(!G)return;const m=smesh(G);
+ if(i.g&&i.g.p){const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(i.g.p,3));if(i.g.i)g.setIndex(i.g.i);g.computeVertexNormals();g.computeBoundingBox();m.geometry.dispose();m.geometry=g;m.position.y=-g.boundingBox.min.y}
+ G.rotation.x=i.rx||0;G.rotation.z=i.rz||0;refreshShadow(G)};
+function refreshShadow(G){G.children.filter(c=>c.userData.shadow).forEach(c=>G.remove(c));addShadow(G)}
+function snapY(G){const m=smesh(G);if(!G.rotation.x&&!G.rotation.z){m.geometry.computeBoundingBox();m.position.y=-m.geometry.boundingBox.min.y}}
+function axStep(a,f){const G=sel;if(!G||!G.userData.shape)return;const m=smesh(G),p=m.geometry.attributes.position;
+ m.geometry.computeBoundingBox();const bb=m.geometry.boundingBox,ext=bb.max.getComponent(a)-bb.min.getComponent(a);
+ if(ext*f<.05)return;const c=bb.getCenter(new THREE.Vector3());
+ for(let i=0;i<p.count;i++)p.setComponent(i,a,c.getComponent(a)+(p.getComponent(i,a)-c.getComponent(a))*f);
+ p.needsUpdate=true;m.geometry.computeVertexNormals();m.geometry.computeBoundingBox();m.geometry.computeBoundingSphere();
+ G.userData.ax[a]=+(G.userData.ax[a]*f).toFixed(3);snapY(G);refreshShadow(G);mdUIv()}
+let mdFace=null;
+function exStep(d){const G=sel;if(!G||!G.userData.shape||!mdFace)return;const m=smesh(G),p=m.geometry.attributes.position,a=mdFace.a,s=mdFace.s;
+ m.geometry.computeBoundingBox();const ext=m.geometry.boundingBox.max.getComponent(a)-m.geometry.boundingBox.min.getComponent(a);
+ if(ext+d<.05)d=.05-ext;if(d===0&&ext<=.05)return;
+ let mx=-1e9;for(let i=0;i<p.count;i++){const v=p.getComponent(i,a)*s;if(v>mx)mx=v}
+ const eps=1e-4+Math.abs(mx)*1e-4;
+ for(let i=0;i<p.count;i++)if(p.getComponent(i,a)*s>mx-eps)p.setComponent(i,a,p.getComponent(i,a)+d*s);
+ p.needsUpdate=true;m.geometry.computeVertexNormals();m.geometry.computeBoundingBox();m.geometry.computeBoundingSphere();
+ snapY(G);refreshShadow(G)}
+function shapeReset(){const G=sel;if(!G||!G.userData.shape)return;const m=smesh(G),g=new THREE.BufferGeometry();
+ g.setAttribute('position',new THREE.Float32BufferAttribute(G.userData.geo0.slice(),3));if(G.userData.geo0i)g.setIndex(G.userData.geo0i.slice());
+ g.computeVertexNormals();g.computeBoundingBox();m.geometry.dispose();m.geometry=g;m.position.y=-g.boundingBox.min.y;
+ G.userData.ax=[1,1,1];G.rotation.x=0;G.rotation.z=0;mdFace=null;$('mxfn').textContent='—';refreshShadow(G);mdUIv()}
+// panel
+const pd=document.createElement('div');pd.id='mdit';pd.style.cssText='display:none;position:fixed;bottom:190px;right:8px;left:auto;z-index:6;background:#161b24ee;border:1px solid #2a3550;border-radius:10px;padding:8px;flex-direction:column;gap:5px;color:#dde;font-size:13px;max-width:215px';
+pd.innerHTML='<b>🧱 نمذجة: <span id="mdname"></span></b>'
+ +'<div style="display:flex;gap:3px;align-items:center">عرض X <button id="mxm">−</button><span id="mxv" style="min-width:34px;text-align:center">1</span><button id="mxp">+</button></div>'
+ +'<div style="display:flex;gap:3px;align-items:center">طول Y <button id="mym">−</button><span id="myv" style="min-width:34px;text-align:center">1</span><button id="myp">+</button></div>'
+ +'<div style="display:flex;gap:3px;align-items:center">عمق Z <button id="mzm">−</button><span id="mzv" style="min-width:34px;text-align:center">1</span><button id="mzp">+</button></div>'
+ +'<div style="display:flex;gap:3px;align-items:center">دوران X <button id="mrxm">−</button><button id="mrxp">+</button> Z <button id="mrzm">−</button><button id="mrzp">+</button></div>'
+ +'<div style="display:flex;gap:3px;align-items:center"><button id="mxpck">👆 وجه</button><span id="mxfn" style="min-width:26px;text-align:center">—</span><button id="mxem">−</button><button id="mxep">+</button></div>'
+ +'<button id="mxrs">استعادة الشكل الأصلي</button>';
+document.body.appendChild(pd);
+function mdUI(){const on=!!(sel&&sel.userData.shape);pd.style.display=on?'flex':'none';if(on){$('mdname').textContent=sel.userData.shape;mdUIv()}}
+function mdUIv(){if(!sel||!sel.userData.shape)return;const a=sel.userData.ax;$('mxv').textContent=a[0];$('myv').textContent=a[1];$('mzv').textContent=a[2]}
+const _selM=select;select=function(o){_selM(o);mdUI()};
+{const sg=document.createElement('optgroup');sg.label='أشكال نمذجة';Object.keys(SHAPES).forEach(k=>{const o=document.createElement('option');o.value='s:'+k;o.textContent=k;sg.appendChild(o)});$('cat').appendChild(sg);
+ const _add=$('add').onclick;$('add').onclick=()=>{const v=$('cat').value;if(v.slice(0,2)=='s:')addShape(v.slice(2));else _add()}}
+$('mxp').onclick=()=>axStep(0,1.15);$('mxm').onclick=()=>axStep(0,1/1.15);
+$('myp').onclick=()=>axStep(1,1.15);$('mym').onclick=()=>axStep(1,1/1.15);
+$('mzp').onclick=()=>axStep(2,1.15);$('mzm').onclick=()=>axStep(2,1/1.15);
+const R15=Math.PI/12;
+$('mrxp').onclick=()=>sel&&sel.userData.shape&&(sel.rotation.x+=R15);$('mrxm').onclick=()=>sel&&sel.userData.shape&&(sel.rotation.x-=R15);
+$('mrzp').onclick=()=>sel&&sel.userData.shape&&(sel.rotation.z+=R15);$('mrzm').onclick=()=>sel&&sel.userData.shape&&(sel.rotation.z-=R15);
+$('mxrs').onclick=shapeReset;
+let pickMode=false;
+$('mxpck').onclick=()=>{pickMode=!pickMode;$('mxpck').classList.toggle('on',pickMode)};
+$('mxep').onclick=()=>exStep(.1);$('mxem').onclick=()=>exStep(-.1);
+addEventListener('pointerdown',e=>{
+ if(!pickMode||!sel||!sel.userData.shape||e.target!==$('c'))return;
+ const r=$('c').getBoundingClientRect(),rc=new THREE.Raycaster();
+ rc.setFromCamera(new THREE.Vector2((e.clientX-r.left)/r.width*2-1,-((e.clientY-r.top)/r.height)*2+1),cam);
+ const ms=[];sel.traverse(o=>{if(o.isMesh&&!o.userData.shadow)ms.push(o)});
+ const hit=rc.intersectObjects(ms,false)[0];
+ if(hit){const n=hit.face.normal,ax=[Math.abs(n.x),Math.abs(n.y),Math.abs(n.z)],a=ax.indexOf(Math.max(ax[0],ax[1],ax[2])),s=Math.sign(n.getComponent(a))||1;
+  mdFace={a,s};$('mxfn').textContent=['X','Y','Z'][a]+(s>0?'+':'−')}else{mdFace=null;$('mxfn').textContent='—'}
+ pickMode=false;$('mxpck').classList.remove('on');e.stopPropagation();e.preventDefault()},true);
+window.mdlReady=1})();
