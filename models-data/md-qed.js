@@ -400,3 +400,4 @@ function mkDrag(el){
 function scanDrag(){DP.forEach(id=>{const el=document.getElementById(id);if(el)mkDrag(el)})}
 scanDrag();setInterval(scanDrag,800);
 })();
+;(function(){const s=document.createElement("script");s.src="models-data/md-layers.js";document.body.appendChild(s)})();
