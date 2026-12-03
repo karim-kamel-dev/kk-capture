@@ -24,8 +24,49 @@ const G=[
  {k:'stone',n:'حجر',t:1,ro:.85,me:0,bp:1.8,col:(x,y)=>mix([88,84,78],[160,152,140],fbm(x,y,21,6,3)),h:(x,y)=>fbm(x,y,21,6,3)},
  {k:'rubber',n:'مطاط',t:2,ro:.95,me:0,bp:.5,col:(x,y)=>mix([30,30,32],[52,52,55],fbm(x,y,31,3,32)),h:(x,y)=>fbm(x,y,31,3,32)},
  {k:'plastic',n:'بلاستيك',t:1,ro:.25,me:0,bp:0,col:()=>[235,235,235],h:null},
- {k:'glass',n:'زجاج',t:1,ro:.05,me:0,bp:0,op:.3,col:()=>[190,225,240],h:null}
+ {k:'glass',n:'زجاج',t:1,ro:.05,me:0,bp:0,op:.3,col:()=>[190,225,240],h:null},
+
+ // --- خشب
+ {k:'oak',n:'سنديان',t:1.5,ro:.6,me:0,bp:.5,col:(x,y)=>{const w=y+30*fbm(x,y,41,3,2);const g=.5+.5*Math.sin(w*.22+fbm(x,y,42)*5);return mix([176,138,86],[214,178,120],g*.7+fbm(x,y,43)*.3)},h:(x,y)=>.5+.5*Math.sin((y+30*fbm(x,y,41,3,2))*.22)},
+ {k:'walnut',n:'جوز',t:1.5,ro:.5,me:0,bp:.5,col:(x,y)=>{const w=y+35*fbm(x,y,44,3,2);const g=.5+.5*Math.sin(w*.3+fbm(x,y,45)*6);return mix([58,36,22],[108,70,44],g*.75+fbm(x,y,46)*.25)},h:(x,y)=>.5+.5*Math.sin((y+35*fbm(x,y,44,3,2))*.3)},
+ {k:'pine',n:'صنوبر',t:1.5,ro:.7,me:0,bp:.5,col:(x,y)=>{const w=y+25*fbm(x,y,47,3,2);const g=.5+.5*Math.sin(w*.28+fbm(x,y,48)*4);const kn=Math.max(0,1-Math.hypot(x-150,y-90)/14);return mix(mix([214,176,112],[236,205,146],g),[140,90,45],kn)},h:(x,y)=>.5+.5*Math.sin((y+25*fbm(x,y,47,3,2))*.28)},
+ {k:'parquet',n:'باركيه',t:1.5,ro:.4,me:0,bp:.6,col:(x,y)=>{const bx=Math.floor(x/64),by=Math.floor(y/32),id=(bx+by*3)%5,gx=x%64<2||y%32<2;if(gx)return[60,38,22];const g=.5+.5*Math.sin(((id%2)?x:y)*.4+fbm(x,y,50+id)*4);return mix([120+id*12,76+id*8,44+id*5],[170+id*8,120+id*6,70],g)},h:(x,y)=>(x%64<2||y%32<2)?0:.8},
+ {k:'planks',n:'ألواح قديمة',t:1.5,ro:.85,me:0,bp:1.2,col:(x,y)=>{const r=Math.floor(x/64),gx=x%64<3;if(gx)return[30,24,18];const g=.5+.5*Math.sin((y+r*40)*.18+fbm(x,y,60+r)*5);return mix([96,84,70],[150,134,112],g*.6+fbm(x,y,70)*.4)},h:(x,y)=>x%64<3?0:.4+.6*fbm(x,y,70,4,8)},
+ // --- قماش
+ {k:'denim',n:'جينز',t:3,ro:.95,me:0,bp:1,col:(x,y)=>{const w=(Math.floor((x+y)/2)%2)?1:.7;return mix([40,60,100],[78,104,150],w*(.7+.3*vn(x,y,128,3)))},h:(x,y)=>(Math.floor((x+y)/2)%2)?1:.5},
+ {k:'velvet',n:'قطيفة',t:2,ro:1,me:0,bp:.3,col:(x,y)=>mix([110,20,40],[160,40,64],fbm(x,y,80,3,8)*.6+vn(x,y,128,81)*.4),h:(x,y)=>vn(x,y,128,81)},
+ {k:'carpet',n:'سجاد',t:2,ro:1,me:0,bp:1.4,col:(x,y)=>mix([120,110,96],[168,156,138],vn(x,y,128,82)*.7+fbm(x,y,83,3,8)*.3),h:(x,y)=>vn(x,y,128,82)},
+ {k:'linen',n:'كتان',t:3,ro:.95,me:0,bp:1,col:(x,y)=>{const a=vn(x*.2,y*8,32,84),b=vn(x*8,y*.2,32,85);return mix([196,186,166],[232,224,206],(a+b)/2)},h:(x,y)=>(vn(x*.2,y*8,32,84)+vn(x*8,y*.2,32,85))/2},
+ {k:'knit',n:'صوف مشغول',t:2,ro:1,me:0,bp:2,col:(x,y)=>{const v=.5+.5*Math.sin(x*.45+Math.sin(y*.2)*3);return mix([150,60,50],[210,100,80],v)},h:(x,y)=>.5+.5*Math.sin(x*.45+Math.sin(y*.2)*3)},
+ {k:'stripes',n:'قماش مقلّم',t:2,ro:.9,me:0,bp:.5,col:(x,y)=>{const s=Math.floor(x/16)%2;return mix(s?[236,236,232]:[40,70,120],[255,255,255],vn(x,y,128,86)*.2)},h:()=>.5},
+ // --- حجر
+ {k:'granite',n:'جرانيت',t:1.5,ro:.35,me:0,bp:.6,col:(x,y)=>{const a=vn(x,y,128,90),b=vn(x,y,64,91);return a>.62?[28,28,30]:b>.55?[210,205,198]:mix([120,116,112],[160,155,150],fbm(x,y,92,3,16))},h:(x,y)=>fbm(x,y,92,3,16)*.4},
+ {k:'sandstone',n:'حجر رملي',t:1.2,ro:.9,me:0,bp:1,col:(x,y)=>mix([190,160,112],[224,196,150],.5+.5*Math.sin(y*.1+fbm(x,y,93,4,3)*5)),h:(x,y)=>fbm(x,y,94,4,6)},
+ {k:'slate',n:'أردواز',t:1.5,ro:.6,me:0,bp:1.4,col:(x,y)=>mix([48,54,60],[86,94,102],fbm(x,y,95,5,3)),h:(x,y)=>fbm(x,y,95,5,3)},
+ {k:'cobble',n:'حصى مرصوص',t:2,ro:.9,me:0,bp:2.2,col:(x,y)=>{const cx=Math.floor(x/42),cy=Math.floor(y/42),dx=(x%42)-21,dy=(y%42)-21,d=Math.hypot(dx,dy);return d>19?[50,48,44]:mix([110,106,100],[160,152,140],rnd(cx,cy,5))},h:(x,y)=>{const dx=(x%42)-21,dy=(y%42)-21;return Math.max(0,1-Math.hypot(dx,dy)/20)}},
+ {k:'terrazzo',n:'تيرازو',t:1.5,ro:.3,me:0,bp:.2,col:(x,y)=>{const n=vn(x,y,32,96);return n>.74?[200,90,70]:n<.22?[50,70,110]:vn(x,y,48,97)>.7?[230,200,120]:[226,222,214]},h:()=>.5},
+ // --- معدن
+ {k:'steel',n:'صلب',t:2,ro:.45,me:.9,bp:.2,col:(x,y)=>mix([110,114,120],[170,174,180],vn(x,y*20,64,100)),h:(x,y)=>vn(x,y*20,64,100)},
+ {k:'copper',n:'نحاس',t:2,ro:.35,me:.9,bp:.3,col:(x,y)=>mix([150,78,48],[220,130,90],vn(x,y*10,32,101)*.7+fbm(x,y,102)*.3),h:(x,y)=>vn(x,y*10,32,101)},
+ {k:'chrome',n:'كروم',t:1,ro:.05,me:1,bp:0,col:()=>[220,224,230],h:null},
+ {k:'rust',n:'صدأ',t:1.5,ro:.9,me:.3,bp:1.6,col:(x,y)=>{const f=fbm(x,y,103,5,4);return f>.55?mix([120,56,24],[170,86,36],f):mix([70,70,72],[110,108,106],f*1.5)},h:(x,y)=>fbm(x,y,103,5,4)},
+ {k:'diamond',n:'ألمنيوم مضلع',t:2,ro:.4,me:.8,bp:1.5,col:(x,y)=>{const u=(x%32)/32,v=(y%32)/32,d=Math.abs(u-.5)+Math.abs(v-.5),r=((Math.floor(x/32)+Math.floor(y/32))%2);const on=(r?Math.abs(u-.5)*2+0*v:Math.abs(v-.5)*2)<.5&&d<.5;return on?[200,204,210]:[150,154,160]},h:(x,y)=>{const u=(x%32)/32,v=(y%32)/32;const r=((Math.floor(x/32)+Math.floor(y/32))%2);return(r?Math.abs(u-.5):Math.abs(v-.5))<.2?1:.3}},
+ // --- أرضيات وحوائط
+ {k:'plaster',n:'بياض',t:1.5,ro:.95,me:0,bp:.5,col:(x,y)=>mix([226,222,214],[242,238,230],fbm(x,y,110,4,4)),h:(x,y)=>fbm(x,y,110,4,8)},
+ {k:'wallpaper',n:'ورق حيطان',t:1.5,ro:.9,me:0,bp:.3,col:(x,y)=>{const u=x%64,v=y%64,d=Math.hypot(u-32,v-32);return d<9?[200,160,90]:Math.abs(u-32)<2?[226,214,190]:[210,198,172]},h:(x,y)=>{const d=Math.hypot(x%64-32,y%64-32);return d<9?1:.5}},
+ {k:'checker',n:'شطرنج',t:2,ro:.25,me:0,bp:0,col:(x,y)=>((Math.floor(x/64)+Math.floor(y/64))%2)?[28,28,30]:[238,238,236],h:null},
+ {k:'hex',n:'بلاط سداسي',t:2,ro:.3,me:0,bp:1,col:(x,y)=>{const hx=x/32,hy=y/(32*.866),r=Math.floor(hy),o=(r%2)*.5,q=hx+o,fx=q-Math.floor(q),fy=hy-r;const e=Math.min(fx,1-fx,fy*1.2,(1-fy)*1.2);return e<.07?[150,150,146]:mix([205,210,214],[228,232,236],rnd(Math.floor(q),r,9))},h:(x,y)=>1},
+ {k:'asphalt',n:'أسفلت',t:2,ro:.95,me:0,bp:1.6,col:(x,y)=>mix([40,40,42],[78,78,80],vn(x,y,128,111)*.6+fbm(x,y,112,3,8)*.4),h:(x,y)=>vn(x,y,128,111)},
+ {k:'grass',n:'عشب',t:2,ro:1,me:0,bp:1.2,col:(x,y)=>mix([40,86,34],[96,150,60],vn(x*.5,y*6,64,113)*.6+fbm(x,y,114,3,8)*.4),h:(x,y)=>vn(x*.5,y*6,64,113)},
+ {k:'sand',n:'رمل',t:2,ro:1,me:0,bp:.8,col:(x,y)=>mix([200,176,128],[230,208,160],vn(x,y,128,115)*.5+fbm(x,y,116,3,6)*.5),h:(x,y)=>fbm(x,y,116,3,6)},
+ {k:'cork',n:'فلين',t:2,ro:.95,me:0,bp:1.4,col:(x,y)=>mix([150,108,64],[196,150,98],vn(x,y,64,117)),h:(x,y)=>vn(x,y,64,117)},
+ {k:'carbon',n:'كربون',t:3,ro:.3,me:.3,bp:.6,col:(x,y)=>{const a=((Math.floor(x/8)+Math.floor(y/8))%2);return a?mix([22,22,24],[50,50,54],(y%8)/8):mix([22,22,24],[50,50,54],(x%8)/8)},h:(x,y)=>((Math.floor(x/8)+Math.floor(y/8))%2)?(y%8)/8:(x%8)/8},
+ {k:'cardboard',n:'كرتون',t:2,ro:.95,me:0,bp:.8,col:(x,y)=>mix([158,120,78],[190,150,100],vn(x,y*.3,32,118)*.6+vn(x,y,128,119)*.4),h:(x,y)=>.5+.5*Math.sin(x*.5)},
+ {k:'snow',n:'تلج',t:2,ro:.9,me:0,bp:.6,col:(x,y)=>mix([226,232,242],[250,252,255],fbm(x,y,120,3,6)),h:(x,y)=>fbm(x,y,120,3,6)}
 ];
+const CAT={wood:'خشب',marble:'حجر',brick:'أرضيات/حوائط',tiles:'أرضيات/حوائط',concrete:'حجر',brushed:'معدن',gold:'معدن',leather:'قماش',fabric:'قماش',stone:'حجر',rubber:'أخرى',plastic:'أخرى',glass:'أخرى',oak:'خشب',walnut:'خشب',pine:'خشب',parquet:'خشب',planks:'خشب',denim:'قماش',velvet:'قماش',carpet:'قماش',linen:'قماش',knit:'قماش',stripes:'قماش',granite:'حجر',sandstone:'حجر',slate:'حجر',cobble:'حجر',terrazzo:'حجر',steel:'معدن',copper:'معدن',chrome:'معدن',rust:'معدن',diamond:'معدن',plaster:'أرضيات/حوائط',wallpaper:'أرضيات/حوائط',checker:'أرضيات/حوائط',hex:'أرضيات/حوائط',asphalt:'أرضيات/حوائط',grass:'أرضيات/حوائط',sand:'أرضيات/حوائط',cork:'أخرى',carbon:'أخرى',cardboard:'أخرى',snow:'أخرى'};
+G.forEach(g=>g.cat=CAT[g.k]||'أخرى');
+const CATS=['الكل','خشب','قماش','حجر','معدن','أرضيات/حوائط','أخرى'];let catSel='الكل';
 const cache={};
 function tex(g){if(cache[g.k])return cache[g.k];const c=paint(g.col);const h=g.h?paint((x,y)=>{const v=Math.max(0,Math.min(1,g.h(x,y)))*255;return[v,v,v]}):null;return cache[g.k]={c,h}}
 function mkT(cv,srgb){const t=new THREE.CanvasTexture(cv);t.wrapS=t.wrapT=THREE.RepeatWrapping;t.anisotropy=8;if(srgb&&THREE.SRGBColorSpace)t.colorSpace=THREE.SRGBColorSpace;return t}
@@ -43,7 +84,7 @@ function apply(o){const mt=o.userData.mt;if(!ok(o))return;
   const T=tex(g);
   if(m.userData._mk!==mt.k||!m.userData._tm){m.userData._tm=T.c?mkT(T.c,true):null;m.userData._tb=T.h?mkT(T.h,false):null;m.userData._mk=mt.k}
   [m.userData._tm,m.userData._tb].forEach(t=>{if(t){t.repeat.set(mt.t,mt.t);t.center.set(.5,.5);t.rotation=mt.r*Math.PI/180;t.needsUpdate=true}});
-  mat.map=m.userData._tm;mat.bumpMap=m.userData._tb;mat.bumpScale=mt.b*2;mat.roughness=mt.ro;let env=false;try{env=!!S.environment}catch(e){}mat.metalness=env?mt.me:mt.me*.4;
+  mat.map=m.userData._tm;mat.bumpMap=m.userData._tb;mat.bumpScale=mt.b*2;mat.roughness=mt.ro;let env=false;try{env=!!S.environment}catch(e){}mat.metalness=env?mt.me:mt.me*.2;
   mat.color.set(mt.c||'#ffffff');if(g.op){mat.transparent=true;mat.opacity=g.op}else{mat.transparent=m.userData._o.tr;mat.opacity=m.userData._o.op}
   mat.needsUpdate=true;m.userData._ms=sig})}
 function reset(o){delete o.userData.mt;meshesOf(o).forEach(m=>{const s=m.userData._o,mat=m.material;if(s&&mat&&!Array.isArray(mat)){mat.color.setHex(s.color);mat.map=s.map;mat.bumpMap=s.bump;mat.bumpScale=s.bs;mat.roughness=s.ro;mat.metalness=s.me;mat.transparent=s.tr;mat.opacity=s.op;mat.needsUpdate=true}delete m.userData._ms;delete m.userData._tm;delete m.userData._tb;delete m.userData._mk})}
@@ -53,7 +94,7 @@ const pd=document.createElement('div');pd.id='mtp';
 pd.style.cssText='display:none;position:fixed;top:120px;right:8px;z-index:7;background:#161b24ee;border:1px solid #2a3550;border-radius:10px;padding:8px;flex-direction:column;gap:5px;color:#dde;font-size:13px;width:225px;max-height:70vh;overflow-y:auto';
 document.body.appendChild(pd);
 let dr=null,cur=null;
-const sw={};G.forEach(g=>{const c=document.createElement('canvas');c.width=c.height=44;c.getContext('2d').drawImage(tex(g).c,0,0,44,44);sw[g.k]=c});
+const sw={};const swOf=g=>{if(!sw[g.k]){const c=document.createElement('canvas');c.width=c.height=44;c.getContext('2d').drawImage(tex(g).c,0,0,44,44);sw[g.k]=c}return sw[g.k]};
 function cfg(){const o=sel;if(!ok(o))return null;return o.userData.mt}
 function setMt(p){const o=sel;if(!ok(o))return;const g=p.k?G.find(x=>x.k===p.k):null;
  if(g&&(!o.userData.mt||o.userData.mt.k!==p.k)){o.userData.mt={k:g.k,t:g.t,r:0,b:g.bp,ro:g.ro,me:g.me,c:'#ffffff'}}
@@ -66,7 +107,8 @@ function render(){pd.innerHTML='';
  if(!ok(sel)){const d=document.createElement('div');d.style.cssText='color:#9ab;font-size:12px';d.textContent='اختار مجسم الأول (مش شخصية ولا إضاءة).';pd.appendChild(d);return}
  const c=cfg();
  const gr=document.createElement('div');gr.style.cssText='display:grid;grid-template-columns:repeat(4,1fr);gap:4px';
- G.forEach(g=>{const b=document.createElement('button');b.style.cssText='padding:2px;display:flex;flex-direction:column;align-items:center;font-size:10px;'+(c&&c.k===g.k?'outline:2px solid #3d7bff':'');b.append(sw[g.k].cloneNode?(()=>{const q=document.createElement('canvas');q.width=q.height=44;q.getContext('2d').drawImage(sw[g.k],0,0);return q})():'',g.n);b.onclick=()=>setMt({k:g.k});gr.appendChild(b)});pd.appendChild(gr);
+ const cb=document.createElement('div');cb.style.cssText='display:flex;flex-wrap:wrap;gap:3px';CATS.forEach(n=>{const b=document.createElement('button');b.textContent=n;b.style.cssText='font-size:11px;padding:3px 6px;'+(n===catSel?'background:#3d7bff':'');b.onclick=()=>{catSel=n;render()};cb.appendChild(b)});pd.appendChild(cb);
+ G.filter(g=>catSel==='الكل'||g.cat===catSel).forEach(g=>{const b=document.createElement('button');b.style.cssText='padding:2px;display:flex;flex-direction:column;align-items:center;font-size:10px;'+(c&&c.k===g.k?'outline:2px solid #3d7bff':'');b.append((()=>{const q=document.createElement('canvas');q.width=q.height=44;q.getContext('2d').drawImage(swOf(g),0,0);return q})(),g.n);b.onclick=()=>setMt({k:g.k});gr.appendChild(b)});pd.appendChild(gr);
  if(!c)return;
  const sl=(lab,key,mn,mx,st)=>{const r=document.createElement('div');r.style.cssText='display:flex;align-items:center;gap:4px;justify-content:space-between';const l=document.createElement('span');l.textContent=lab;const i=document.createElement('input');i.type='range';i.min=mn;i.max=mx;i.step=st;i.value=c[key];i.style.width='130px';i.oninput=()=>{c[key]=+i.value;apply(sel)};r.append(l,i);pd.appendChild(r)};
  sl('تكرار','t',.25,8,.05);sl('دوران','r',0,360,1);sl('بروز','b',0,3,.05);sl('خشونة','ro',0,1,.01);sl('معدنية','me',0,1,.01);
