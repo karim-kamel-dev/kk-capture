@@ -20,10 +20,12 @@ function genFace(Q,f,n,uidc){
 }
 function quadsFromOps(ops){
  const Q=[],uidc={v:0},links=[];
+ const det=q=>{if(links.some(L=>L.s===q)){q.v=q.v.map(p=>p.clone());for(let i=links.length-1;i>=0;i--)if(links[i].s===q)links.splice(i,1)}};
  for(const op of ops){
   if(op.t==='grid'){for(let k=Q.length-1;k>=0;k--)if(Q[k].f===op.f)Q.splice(k,1);genFace(Q,op.f,op.n,uidc)}
   else if(op.t==='ex'){
    const q=Q.find(x=>x.uid===op.uid);if(!q)continue;
+   det(q);
    const base=q.v.map(p=>p.clone());
    q.v.forEach(p=>p.addScaledVector(q.nrm,op.d));
    for(let k=0;k<4;k++){
@@ -33,12 +35,16 @@ function quadsFromOps(ops){
     Q.push(sq);links.push({s:sq,cap:q,e:k});
    }
    q.cap=true;
+  }else if(op.t==='tr'){
+   const q=Q.find(x=>x.uid===op.uid);if(!q)continue;
+   q.v.forEach(p=>{p.x+=op.v[0];p.y+=op.v[1];p.z+=op.v[2]});
   }else if(op.t==='mv'){
    const q=Q.find(x=>x.uid===op.uid);if(!q)continue;
    q.v.forEach(p=>p.addScaledVector(q.nrm,op.d));
    links.filter(L=>L.cap===q).forEach(L=>{L.s.v[2]=q.v[(L.e+1)%4];L.s.v[3]=q.v[L.e]});
   }else if(op.t==='inset'||op.t==='bevel'){
    const q=Q.find(x=>x.uid===op.uid);if(!q)continue;
+   det(q);
    const c=new THREE.Vector3();q.v.forEach(p=>c.add(p));c.multiplyScalar(.25);
    const old=q.v.map(p=>p.clone());
    const mv=op.t==='bevel'?(op.mv||.05):0;
@@ -90,7 +96,7 @@ window.addQBox=function(x=0,z=0,ry=0,sc=1,col=null,ops){
  G.position.set(x,0,z);G.rotation.y=ry;G.scale.setScalar(sc);
  rebuild(G);
  if(col!=null)tint(G,col);shade(G);addShadow(G);furn.add(G);items.push(G);select(G);return G};
-window.qedDump=function(o){return JSON.parse(JSON.stringify(o.userData.qed.ops))};
+window.quadsFromOps=quadsFromOps;window.qedRebuild=rebuild;window.qedDump=function(o){return JSON.parse(JSON.stringify(o.userData.qed.ops))};
 // selection + ops
 function qPick(G,e){
  const r=$('c').getBoundingClientRect(),rc=new THREE.Raycaster();
@@ -167,6 +173,64 @@ $('qdin').onclick=()=>{const G=sel;if(!G||!G.userData.qed)return;const qe=G.user
 $('qdbv').onclick=()=>{const G=sel;if(!G||!G.userData.qed)return;const qe=G.userData.qed;for(const uid of [...qe.sel])qe.ops.push({t:'bevel',uid,f:.18,mv:.05});rebuild(G);qUIv()};
 $('qdgp').onclick=()=>sel&&sel.userData.qed&&qGrid(sel,sel.userData.qed.lastF==null?4:sel.userData.qed.lastF,1);
 $('qdgm').onclick=()=>sel&&sel.userData.qed&&qGrid(sel,sel.userData.qed.lastF==null?4:sel.userData.qed.lastF,-1);
+// ===== أسهم الحركة (X أحمر / Y أخضر / Z أزرق) =====
+const scn=furn.parent,gz=new THREE.Group();gz.visible=false;
+const AX=[[1,0,0,0xe74c3c],[0,1,0,0x2ecc71],[0,0,1,0x3d7bff]];
+AX.forEach((a,i)=>{
+ const col=a[3],mat=new THREE.MeshBasicMaterial({color:col,depthTest:false,transparent:true,opacity:.95});
+ const g=new THREE.Group();
+ const sh=new THREE.Mesh(new THREE.CylinderGeometry(.03,.03,.7,8),mat);sh.position.y=.35;
+ const cn=new THREE.Mesh(new THREE.ConeGeometry(.1,.3,12),mat);cn.position.y=.85;
+ const hit=new THREE.Mesh(new THREE.CylinderGeometry(.17,.17,1.1,6),new THREE.MeshBasicMaterial({visible:false}));hit.position.y=.55;
+ g.add(sh,cn,hit);g.userData.axis=i;
+ if(i===0)g.rotation.z=-Math.PI/2;else if(i===2)g.rotation.x=Math.PI/2;
+ g.traverse(o=>{o.renderOrder=999});gz.add(g);
+});
+scn.add(gz);window.qedGz=gz;
+function qCen(G){
+ const qe=G.userData.qed;if(!qe.sel.size)return null;
+ const Q=quadsFromOps(qe.ops),c=new THREE.Vector3();let n=0;
+ for(const q of Q)if(qe.sel.has(q.uid)){q.v.forEach(p=>{c.add(p);n++})}
+ if(!n)return null;c.multiplyScalar(1/n);return G.userData.qmesh.localToWorld(c);
+}
+let gzt=0;
+function gzUpd(){
+ requestAnimationFrame(gzUpd);
+ const now=performance.now();if(now-gzt<40)return;gzt=now;
+ if(!sel||!sel.userData.qed||!sel.userData.qed.sel.size){gz.visible=false;return}
+ if(gzDrag){gz.visible=true;return}
+ const c=qCen(sel);if(!c){gz.visible=false;return}
+ gz.position.copy(c);gz.scale.setScalar(Math.max(.2,cam.position.distanceTo(c)*.16));gz.visible=true;
+}
+let gzDrag=null;
+function scr(v){const r=$('c').getBoundingClientRect(),p=v.clone().project(cam);return [r.left+(p.x+1)/2*r.width,r.top+(1-p.y)/2*r.height]}
+addEventListener('pointerdown',e=>{
+ if(!gz.visible||!sel||!sel.userData.qed||e.target!==$('c'))return;
+ const r=$('c').getBoundingClientRect(),rc=new THREE.Raycaster();
+ rc.setFromCamera(new THREE.Vector2((e.clientX-r.left)/r.width*2-1,-((e.clientY-r.top)/r.height)*2+1),cam);
+ gz.updateMatrixWorld(true);
+ const h=rc.intersectObjects(gz.children,true)[0];if(!h)return;
+ let o=h.object;while(o&&o.userData.axis==null)o=o.parent;if(!o)return;
+ const i=o.userData.axis,A=new THREE.Vector3(AX[i][0],AX[i][1],AX[i][2]);
+ const m=sel.userData.qmesh;m.updateMatrixWorld(true);
+ const inv=m.matrixWorld.clone().invert(),dirL=A.clone().transformDirection(inv),sc=m.matrixWorld.getMaxScaleOnAxis()||1;
+ const p0=gz.position.clone(),s0=scr(p0),s1=scr(p0.clone().add(A.clone().multiplyScalar(gz.scale.x)));
+ const sv=[s1[0]-s0[0],s1[1]-s0[1]],len2=sv[0]*sv[0]+sv[1]*sv[1]||1;
+ const qe=sel.userData.qed,ops=[...qe.sel].map(uid=>{const op={t:'tr',uid,v:[0,0,0]};qe.ops.push(op);return op});
+ gzDrag={id:e.pointerId,x0:e.clientX,y0:e.clientY,sv,len2,dirL,sc,ops,gs:gz.scale.x,G:sel,p0};
+ e.stopImmediatePropagation();e.stopPropagation();e.preventDefault();
+},true);
+addEventListener('pointermove',e=>{
+ if(!gzDrag||e.pointerId!==gzDrag.id)return;
+ const d=gzDrag,w=((e.clientX-d.x0)*d.sv[0]+(e.clientY-d.y0)*d.sv[1])/d.len2*d.gs/d.sc;
+ d.ops.forEach(op=>{op.v=[d.dirL.x*w,d.dirL.y*w,d.dirL.z*w]});
+ rebuild(d.G);
+ const c=qCen(d.G);if(c)gz.position.copy(c);
+ e.stopImmediatePropagation();e.preventDefault();
+},true);
+const gzEnd=e=>{if(gzDrag&&e.pointerId===gzDrag.id){gzDrag=null;e.stopImmediatePropagation()}};
+addEventListener('pointerup',gzEnd,true);addEventListener('pointercancel',gzEnd,true);
+gzUpd();
 addEventListener('pointerdown',e=>{
  if(!qmode||!sel||!sel.userData.qed||e.target!==$('c'))return;
  qPick(sel,e);
