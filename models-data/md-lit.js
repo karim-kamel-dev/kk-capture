@@ -56,3 +56,4 @@ const _js=JSON.stringify;JSON.stringify=function(v,...a){if(v&&typeof v==='objec
 const _lr=window.loadRoom;window.loadRoom=function(d){_lr(d);if(d&&d.EM){let k=0;d.items.forEach((it,i)=>{if(it.pk||it.ck)return;const o=items[k++],m=d.EM[i];if(o&&m)setEm(o,m)})}};
 window.ltSetEm=setEm;window.ltOffEm=offEm;window.ltTick=tick;window.ltN=nLights;
 })();
+;(function(){const s=document.createElement("script");s.src="models-data/md-env.js";document.body.appendChild(s)})();
