@@ -10,6 +10,7 @@ const FD=[
  {o:[-.5,.5,.5],u:[1,0,0],v:[0,0,-1],n:[0,1,0]},    // 4 top +Y
  {o:[-.5,-.5,-.5],u:[1,0,0],v:[0,0,1],n:[0,-1,0]}]; // 5 bottom -Y
 const V3=a=>new THREE.Vector3(a[0],a[1],a[2]);
+function qn(v){const e1=v[1].clone().sub(v[0]),e2=v[3].clone().sub(v[0]);return e1.cross(e2).normalize()}
 function genFace(Q,f,n,uidc){
  const d=FD[f];
  for(let i=0;i<n;i++)for(let j=0;j<n;j++){
@@ -27,7 +28,7 @@ function quadsFromOps(ops){
    q.v.forEach(p=>p.addScaledVector(q.nrm,op.d));
    for(let k=0;k<4;k++){
     const a=base[k],b=base[(k+1)%4];
-    const sq={uid:uidc.v++,f:q.f,nrm:null,v:[a,b,b.clone(),a.clone()],alive:true,cap:false,side:q.uid,edge:k};
+    const sq={uid:uidc.v++,f:q.f,nrm:null,v:[a,b,b.clone(),a.clone()],alive:true,cap:false,side:q.uid,edge:k};sq.nrm=qn(sq.v);
     sq.v[2]=q.v[(k+1)%4];sq.v[3]=q.v[k];
     Q.push(sq);links.push({s:sq,cap:q,e:k});
    }
@@ -36,6 +37,18 @@ function quadsFromOps(ops){
    const q=Q.find(x=>x.uid===op.uid);if(!q)continue;
    q.v.forEach(p=>p.addScaledVector(q.nrm,op.d));
    links.filter(L=>L.cap===q).forEach(L=>{L.s.v[2]=q.v[(L.e+1)%4];L.s.v[3]=q.v[L.e]});
+  }else if(op.t==='inset'||op.t==='bevel'){
+   const q=Q.find(x=>x.uid===op.uid);if(!q)continue;
+   const c=new THREE.Vector3();q.v.forEach(p=>c.add(p));c.multiplyScalar(.25);
+   const old=q.v.map(p=>p.clone());
+   const mv=op.t==='bevel'?(op.mv||.05):0;
+   const w=old.map(p=>p.clone().lerp(c,op.f).addScaledVector(q.nrm,mv));
+   for(let k=0;k<4;k++){
+    const sq={uid:uidc.v++,f:q.f,nrm:null,v:[old[k],old[(k+1)%4],w[(k+1)%4].clone(),w[k].clone()],alive:true,cap:false};
+    sq.nrm=qn(sq.v);
+    Q.push(sq);links.push({s:sq,cap:q,e:k});
+   }
+   q.v=w;q.cap=true;
   }else if(op.t==='del'){
    const q=Q.find(x=>x.uid===op.uid);if(q&&!q.cap)q.alive=false;
   }
@@ -97,7 +110,7 @@ function qExtrude(G,d){
   const q=Q.find(x=>x.uid===uid);if(!q)continue;
   if(q.cap&&d<0){ // shrink existing extrusion
    const exd=qe.ops.filter(o=>(o.t==='ex'||o.t==='mv')&&o.uid===uid).reduce((s,o)=>s+o.d,0);
-   if(exd+d<.02){qe.ops.push({t:'mv',uid,d:-exd+.02});continue}
+   if(exd>0&&exd+d<.02){qe.ops.push({t:'mv',uid,d:-exd+.02});continue}
   }
   if(q.cap)qe.ops.push({t:'mv',uid,d});
   else qe.ops.push({t:'ex',uid,d});
@@ -127,6 +140,7 @@ pd.innerHTML='<div style="display:flex;align-items:center;justify-content:space-
  +'<div style="display:flex;gap:3px;align-items:center"><button id="qdpk">👆 اختيار فيسات</button><span id="qdn">0 مختار</span></div>'
  +'<div style="display:flex;gap:3px;align-items:center">شبكة الوجه <button id="qdgm">−</button><span id="qdg" style="min-width:20px;text-align:center">1</span><button id="qdgp">+</button></div>'
  +'<div style="display:flex;gap:3px;align-items:center">إكسترودد <button id="qdem">−</button><button id="qdep">+</button><button id="qddl">مسح فيس</button></div>'
+ +'<div style="display:flex;gap:3px;align-items:center"><button id="qdin">إنست</button><button id="qdbv">بيفل</button><span style="font-size:11px;color:#9ab">إنست: تصغير الفيس · بيفل: حافة مائلة</span></div>'
  +'<button id="qdun">↩ تراجع</button>';
 document.body.appendChild(pd);
 let qmode=false;
@@ -145,6 +159,8 @@ $('qdep').onclick=()=>sel&&sel.userData.qed&&qExtrude(sel,.1);
 $('qdem').onclick=()=>sel&&sel.userData.qed&&qExtrude(sel,-.1);
 $('qddl').onclick=()=>sel&&sel.userData.qed&&qDel(sel);
 $('qdun').onclick=()=>sel&&sel.userData.qed&&qUndo(sel);
+$('qdin').onclick=()=>{const G=sel;if(!G||!G.userData.qed)return;const qe=G.userData.qed;for(const uid of [...qe.sel])qe.ops.push({t:'inset',uid,f:.15});rebuild(G);qUIv()};
+$('qdbv').onclick=()=>{const G=sel;if(!G||!G.userData.qed)return;const qe=G.userData.qed;for(const uid of [...qe.sel])qe.ops.push({t:'bevel',uid,f:.18,mv:.05});rebuild(G);qUIv()};
 $('qdgp').onclick=()=>sel&&sel.userData.qed&&qGrid(sel,sel.userData.qed.lastF==null?4:sel.userData.qed.lastF,1);
 $('qdgm').onclick=()=>sel&&sel.userData.qed&&qGrid(sel,sel.userData.qed.lastF==null?4:sel.userData.qed.lastF,-1);
 addEventListener('pointerdown',e=>{
