@@ -250,9 +250,7 @@ setInterval(()=>{
 })();
 ;(function(){const s=document.createElement("script");s.src="models-data/md-mat.js";document.body.appendChild(s)})();
 ;(function(){const s=document.createElement("script");s.src="models-data/md-addons.js";document.body.appendChild(s)})();
-;(function(){let n=0;const go=()=>{n++;try{const s=document.createElement("script");s.src="models-data/md-cc.js?v=9&n="+n;s.async=false;s.onerror=()=>{};(document.head||document.documentElement).appendChild(s)}catch(e){}};
- go();const iv=setInterval(()=>{if(window.ccApi||n>=8){clearInterval(iv);return}go()},2000);
- try{window.addEventListener("load",()=>{if(!window.ccApi)go()})}catch(e){}})();
+
 ;(function(){let n=0;const go=()=>{n++;try{const s=document.createElement("script");s.src="models-data/md-view.js?v=3&n="+n;(document.head||document.documentElement).appendChild(s)}catch(e){}};
  go();const iv=setInterval(()=>{if(window.vwApi||n>=6){clearInterval(iv);return}go()},2000)})();
 ;(function(){let n=0;const go=()=>{n++;try{const s=document.createElement("script");s.src="models-data/md-render.js?v=1&n="+n;(document.head||document.documentElement).appendChild(s)}catch(e){}};
