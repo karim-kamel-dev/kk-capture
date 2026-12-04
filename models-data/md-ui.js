@@ -108,15 +108,15 @@ EDIT.slice(0,5).concat([EDIT[7]]).forEach(t=>{const b=$('button',0,kbar,t[0]);b.
 const sname=$('b',0,kbar,'');kbar.insertBefore(sname,kbar.firstChild);
 // card handles
 const EX=new Set(['top','bot','tlbar','info','ku']);
-function cards(){let n=0;for(const e of document.body.children){if(EX.has(e.id)||['CANVAS','SCRIPT','STYLE','BUTTON','VIDEO'].includes(e.tagName))continue;if(e.closest('#ku'))continue;const cs=getComputedStyle(e);if(cs.position!=='fixed'||cs.display==='none')continue;const r=e.getBoundingClientRect();if(r.height<50||r.height>innerHeight*0.72||!e.querySelector('button,input,select'))continue;n++;
-if(!e.classList.contains('ku-card')){e.classList.add('ku-card');[...e.children].slice(0,3).forEach(c=>{if(c.className!=='ku-h'&&OT(c).length<30&&/اسحب من هنا/.test(OT(c)))c.style.display='none'});const h=$('div','ku-h',null,'⠿ اسحب الكارت');e.insertBefore(h,e.firstChild);
+function cards(){let n=0;for(const e of document.body.children){if(EX.has(e.id)||['CANVAS','SCRIPT','STYLE','BUTTON','VIDEO'].includes(e.tagName))continue;if(e.closest('#ku'))continue;const cs=getComputedStyle(e);if(cs.position!=='fixed'||cs.display==='none')continue;const r=e.getBoundingClientRect();if(r.height<50||r.height>innerHeight*0.72||!e.querySelector('button,input,select')||(e.innerText||'').replace(/⠿[^\n]*|✕|×/g,'').trim().length<2)continue;n++;
+if(!e.classList.contains('ku-card')){e.classList.add('ku-card');[...e.children].slice(0,3).forEach(c=>{if(c.className!=='ku-h'&&OT(c).length<30&&/اسحب من هنا/.test(OT(c)))c.style.display='none'});const h=$('div','ku-h',null,'⠿ اسحب الكارت');e.insertBefore(h,e.firstChild);const cx=document.createElement('button');cx.textContent='✕';cx.setAttribute('aria-label','close');cx.style.cssText='position:absolute;top:4px;inset-inline-end:6px;width:30px;height:26px;padding:0;z-index:2';cx.onclick=ev=>{ev.stopPropagation();e.style.display='none'};cx.onpointerdown=ev=>ev.stopPropagation();h.style.paddingInlineEnd='34px';h.appendChild(cx);
 let sx,sy,ox,oy,d=false;h.onpointerdown=ev=>{const rr=e.getBoundingClientRect();d=true;sx=ev.clientX;sy=ev.clientY;ox=rr.left;oy=rr.top;h.setPointerCapture(ev.pointerId);ev.preventDefault()};
 h.onpointermove=ev=>{if(!d)return;if(!e.classList.contains('ku-dragged')){e.classList.add('ku-dragged');e.style.bottom='auto';e.style.right='auto'}e.style.left=Math.max(0,Math.min(innerWidth-60,ox+ev.clientX-sx))+'px';e.style.top=Math.max(0,Math.min(innerHeight-60,oy+ev.clientY-sy))+'px'};
 h.onpointerup=()=>{d=false}}}
 return n}
 function tick(){const t=cur();kbar.style.display=(t&&st.selbar)?'flex':'none';if(t)sname.textContent=(t.userData&&(t.userData.name||t.userData.label))||t.name||'عنصر محدد';
 const tl=find('~تايم لاين');if(tl&&!tl.dataset.ku){tl.dataset.ku=1;tl.style.display='none'}
-if(cards()>0){grid.classList.remove('show');sheet.classList.remove('show')}}
+const cn=cards();if(cn>(window.__kuCn|0)){grid.classList.remove('show');sheet.classList.remove('show')}window.__kuCn=cn}
 if(document.getElementById('W'))mkRoom();else setTimeout(mkRoom,1500);
 build();paint();setInterval(tick,300);
 window.addEventListener('kk-lang',()=>{paint()});window.kuApi={st,find,close,G,paint,showGrid};
