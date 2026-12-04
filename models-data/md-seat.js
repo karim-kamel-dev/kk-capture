@@ -15,7 +15,7 @@ function wheelProp(car,d){if(car.userData.swp)return car.userData.swp;const g=ne
  const w=new THREE.Group();w.add(g);w.position.set(d.hx,d.wy,d.hz+d.wz);w.rotation.x=-.35;w.userData.sw=g;car.add(w);return car.userData.swp=w}
 window.seatIn=function(chG,car){if(!chG||!chG.userData.ch||!car||!car.userData.car)return false;const c=chG.userData.ch,u=chG.userData;
  if(u.seat)seatOut(chG);
- c.mixer.stopAllAction();c.frozen=true;const o=c.o;o.traverse(m=>m.isSkinnedMesh&&m.skeleton.pose());const q0={},B={};o.traverse(b=>{if(b.isBone){q0[b.name.toLowerCase()]=b.quaternion.clone();B[b.name.toLowerCase()]=b}});
+ c.mixer.stopAllAction();c.frozen=true;const o=c.o;o.traverse(m=>m.isSkinnedMesh&&m.skeleton.pose());const q0={},B={};o.traverse(b=>{if(b.isBone){q0[b.name.toLowerCase()]=b.quaternion.clone();B[b.name.toLowerCase()]=b}});const AL={hips:'pelvis',upperlegl:'thigh_l',upperlegr:'thigh_r',lowerlegl:'calf_l',lowerlegr:'calf_r',footl:'foot_l',footr:'foot_r',upperarml:'upperarm_l',upperarmr:'upperarm_r',lowerarml:'lowerarm_l',lowerarmr:'lowerarm_r',handl:'hand_l',handr:'hand_r'};for(const k in AL)if(B[k]&&!B[AL[k]])B[AL[k]]=B[k];
  const d=seatDims(car);wheelProp(car,d);
  u.seat={car,q0,B,d,sc0:u.sc||1,pel0:null};
  chG.position.set(0,0,0);chG.rotation.set(0,0,0);chG.scale.setScalar(u.seat.sc0);chG.updateMatrixWorld(true);u.seat.pel0=wp(B.pelvis).sub(wp(chG));
