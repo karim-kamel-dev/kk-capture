@@ -18,7 +18,7 @@ addEventListener('pointerdown',e=>{if(!PA.draw||e.target!==cv||(e.button&&e.butt
 addEventListener('pointermove',e=>{if(!dg)return;e.stopPropagation();if(Math.hypot(e.clientX-dg.x,e.clientY-dg.y)>6)dg.mv=1;if(dg.i>=0&&dg.mv){const p=planePt(e,PA.pts[dg.i].y);if(p){PA.pts[dg.i].copy(p);rebuild()}}},true);
 addEventListener('pointerup',e=>{if(!dg)return;e.stopPropagation();const d=dg;dg=null;if(d.i<0&&!d.mv){const p=planePt(e,PA.h);if(p){const W=+$('W').value/2+.5,L=+$('L').value/2+.5;p.x=Math.max(-W,Math.min(W,p.x));p.z=Math.max(-L,Math.min(L,p.z));PA.pts.push(p);rebuild()}}},true);
 // ---- تطبيق ----
-function at(t){if(!curve)return null;const d=Math.max(0,Math.min(len,(t-PA.t0)*PA.speed));const u=len?d/len:0;return {p:curve.getPointAt(u),tg:curve.getTangentAt(Math.min(.999,u)),u}}
+function at(t){if(!curve)return null;const f0=len?Math.max(0,Math.min(1,(t-PA.t0)*PA.speed/len)):0;const u=window.spP?spP(f0):f0;return {p:curve.getPointAt(u),tg:curve.getTangentAt(Math.min(.999,u)),u}}
 function target(){return PA.who==='cam'?'cam':PA.obj}
 function applyCam(){if(!PA.on||!curve||PA.who!=='cam')return;let t=0;try{t=kfT}catch(e){}const r=at(t);if(!r)return;cam.position.copy(r.p);
  if(PA.look){const la=r.p.clone().addScaledVector(r.tg,3);la.y=r.p.y+r.tg.y*3*.5;cam.lookAt(la)}else{cam.rotation.order='YXZ'}cam.updateMatrixWorld()}
@@ -58,3 +58,4 @@ const _js=JSON.stringify;JSON.stringify=function(v,...a){if(v&&typeof v==='objec
 const _lr=window.loadRoom;window.loadRoom=function(d){const r=_lr(d);if(d&&d.PA&&!window.__opsClone){const q=d.PA;PA.pts=q.p.map(a=>new THREE.Vector3().fromArray(a));PA.speed=q.s;PA.t0=q.t;PA.look=q.l;PA.flip=q.f;PA.on=q.on;if(q.cam){PA.who='cam';PA.obj=null}else if(q.w>=0&&items[q.w]){PA.who='obj';PA.obj=items[q.w]}else{PA.who='cam';PA.obj=null}rebuild()}return r};
 window.paApi={rebuild,at,len:()=>len,dur,open:()=>{pd.style.display='flex';build()}};
 })();
+;(function(){const s=document.createElement("script");s.src="models-data/md-sp.js";document.body.appendChild(s)})();
