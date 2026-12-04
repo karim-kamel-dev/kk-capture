@@ -86,6 +86,6 @@ function cBtn(){b2.textContent=FX.cloth?(FX.cloth.wind?'🧣 قماش: هوا ش
 b1.onclick=()=>{if(FX.broken)restore();else{const r=breakSel();if(r[0]!=='o')alert('اختار حاجة الأول (مثلاً إزازة أو فازة) وبعدين دوس كسر')}};
 b2.onclick=()=>{if(!FX.cloth)makeCloth();else if(FX.cloth.wind&&!FX.cloth.drape){FX.cloth.wind=0;cBtn()}else killCloth()};
 bBtn();cBtn();host.parentNode.insertBefore(b1,host);host.parentNode.insertBefore(b2,host);host.parentNode.insertBefore(b3,host);b3.onclick=()=>{if(!sel){alert('اختار الأوبجكت اللي عايز القماش يتحط عليه الأول');return}makeCloth(sel)};
-window.fxBreak=breakSel;window.fxRestore=restore;window.fxCloth=makeCloth;window.fxDrape=()=>makeCloth(sel);window.fxCloth_=()=>FX;
+window.fxKill=killCloth;window.fxBreak=breakSel;window.fxRestore=restore;window.fxCloth=makeCloth;window.fxDrape=()=>makeCloth(sel);window.fxCloth_=()=>FX;
 })();
 ;(function(){const s=document.createElement("script");s.src="models-data/md-cam.js";document.body.appendChild(s)})();
