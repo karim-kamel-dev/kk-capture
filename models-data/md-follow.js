@@ -28,13 +28,13 @@ const _ka=window.kfApply;if(typeof _ka==='function')window.kfApply=function(){_k
 window.tlHooks=window.tlHooks||[];window.tlHooks.push(()=>{if(!F.ground)return;const P=window.paState;if(P&&P.on&&P.who==='obj'&&P.obj&&P.obj.userData.car&&items.includes(P.obj)){P.obj.position.y=0;P.obj.userData.y=0}});
 // ---------- تراب ----------
 const dT=(()=>{const c=document.createElement('canvas');c.width=c.height=64;const g=c.getContext('2d'),r=g.createRadialGradient(32,32,2,32,32,30);r.addColorStop(0,'rgba(190,170,140,.9)');r.addColorStop(1,'rgba(190,170,140,0)');g.fillStyle=r;g.fillRect(0,0,64,64);return new THREE.CanvasTexture(c)})();
-const DP=[];for(let i=0;i<28;i++){const m=new THREE.SpriteMaterial({map:dT,transparent:true,opacity:0,depthWrite:false});const s=new THREE.Sprite(m);s.visible=false;s.raycast=()=>{};root.add(s);DP.push({s,life:0,v:new V3()})}
+const DP=[];for(let i=0;i<64;i++){const m=new THREE.SpriteMaterial({map:dT,transparent:true,opacity:0,depthWrite:false,color:0xd9c3a0,fog:false});const s=new THREE.Sprite(m);s.visible=false;s.raycast=()=>{};root.add(s);DP.push({s,life:0,v:new V3()})}
 let dAcc=0,dPrev=null;
 function dustStep(){const T=nowT();let dt=dPrev==null?0:T-dPrev;dPrev=T;if(dt<0||dt>.5)dt=0;if(!dt)return;
- DP.forEach(d=>{if(d.life>0){d.life-=dt;const k=1-Math.max(0,d.life)/d.max;d.s.position.addScaledVector(d.v,dt);d.v.multiplyScalar(Math.exp(-dt*1.5));d.s.scale.setScalar(.25+k*1.1);d.s.material.opacity=Math.max(0,.4*(1-k));if(d.life<=0)d.s.visible=false}});
- if(!F.dust||!carOK()||spd<2)return;const u=F.car.userData;if(!u.wheels)return;dAcc+=dt*(6+spd*1.2);
- while(dAcc>=1){dAcc-=1;const w=u.wheels.filter(x=>!x.front);if(!w.length)break;const wh=w[(Math.random()*w.length)|0];const p=new V3();wh.n.getWorldPosition(p);p.y=.06;
-  const d=DP.find(x=>x.life<=0);if(!d)break;d.max=d.life=.7+Math.random()*.6;d.s.position.copy(p);d.s.visible=true;d.s.scale.setScalar(.25);d.v.set((Math.random()-.5)*.8,.35+Math.random()*.4,(Math.random()-.5)*.8).addScaledVector(new V3(0,0,-1).applyAxisAngle(new V3(0,1,0),F.car.rotation.y),Math.min(2.5,spd*.18))}}
+ DP.forEach(d=>{if(d.life>0){d.life-=dt;const k=1-Math.max(0,d.life)/d.max;d.s.position.addScaledVector(d.v,dt);d.v.multiplyScalar(Math.exp(-dt*1.5));d.s.scale.setScalar(.45+k*2.2);d.s.material.opacity=Math.max(0,.75*(1-k)*(1-k*.3));if(d.life<=0)d.s.visible=false}});
+ if(!F.dust||!carOK()||spd<2)return;const u=F.car.userData;if(!u.wheels)return;dAcc+=dt*(14+spd*2.5);
+ while(dAcc>=1){dAcc-=1;const w=u.wheels.filter(x=>!x.front);if(!w.length)break;const wh=w[(Math.random()*w.length)|0];const p=new V3();wh.n.getWorldPosition(p);p.y=.12;
+  const d=DP.find(x=>x.life<=0);if(!d)break;d.max=d.life=1+Math.random()*.9;d.s.position.copy(p);d.s.visible=true;d.s.scale.setScalar(.25);d.v.set((Math.random()-.5)*.8,.5+Math.random()*.6,(Math.random()-.5)*1.1).addScaledVector(new V3(0,0,-1).applyAxisAngle(new V3(0,1,0),F.car.rotation.y),Math.min(2.5,spd*.18))}}
 // ---------- واجهة ----------
 const pd=document.createElement('div');pd.style.cssText='display:none;position:fixed;top:110px;right:8px;z-index:8;background:#161b24ee;border:1px solid #2a3550;border-radius:10px;padding:8px;flex-direction:column;gap:6px;color:#dde;font-size:13px;width:250px;max-height:72vh;overflow-y:auto';document.body.appendChild(pd);
 function el(t,css,txt,p){const e=document.createElement(t);if(css)e.style.cssText=css;if(txt!=null)e.textContent=txt;(p||pd).appendChild(e);return e}
