@@ -44,39 +44,48 @@ function stepShards(dt){
    if(s.v.length()<.15){s.rest+=dt*3;s.w.multiplyScalar(.2)}}
   const W=+$('W').value/2-.03,L=+$('L').value/2-.03;if(Math.abs(p.x)>W){p.x=Math.sign(p.x)*W;s.v.x*=-.3}if(Math.abs(p.z)>L){p.z=Math.sign(p.z)*L;s.v.z*=-.3}})}
 // ---------- قماش ----------
-function makeCloth(){
- killCloth();
- const NX=22,NY=18,w=1.3,h=1.0,top=Math.min(2.0,+$('H').value-.3);
- const tg=(typeof tgt!=='undefined')?tgt:new THREE.Vector3();
- const pts=[];for(let j=0;j<NY;j++)for(let i=0;i<NX;i++){const x=tg.x+(i/(NX-1)-.5)*w,y=top-(j/(NY-1))*h,z=tg.z;pts.push({p:new THREE.Vector3(x,y,z),o:new THREE.Vector3(x,y,z),pin:j===0&&(i%3===0||i===NX-1)})}
- const g=new THREE.PlaneGeometry(w,h,NX-1,NY-1);const uv=g.attributes.uv;
+function heightMap(G){G.updateMatrixWorld(true);const bb=new THREE.Box3().setFromObject(G),c=.05;
+ const nx=Math.ceil((bb.max.x-bb.min.x)/c)+1,nz=Math.ceil((bb.max.z-bb.min.z)/c)+1;const ms=[];G.traverse(m=>{if(m.isMesh)ms.push(m)});
+ const rc=new THREE.Raycaster(),dn=new THREE.Vector3(0,-1,0),o=new THREE.Vector3(),H=new Float32Array(nx*nz);
+ for(let k=0;k<nz;k++)for(let i=0;i<nx;i++){o.set(bb.min.x+i*c,bb.max.y+.5,bb.min.z+k*c);rc.set(o,dn);const h=rc.intersectObjects(ms,false)[0];H[k*nx+i]=h?h.point.y:0}
+ return {bb,c,nx,nz,H,at(x,z){const u=(x-bb.min.x)/c,v=(z-bb.min.z)/c;if(u<0||v<0||u>nx-1||v>nz-1)return 0;const i=Math.floor(u),k=Math.floor(v),i2=Math.min(nx-1,i+1),k2=Math.min(nz-1,k+1),fu=u-i,fv=v-k;
+  const a=H[k*nx+i]*(1-fu)+H[k*nx+i2]*fu,b=H[k2*nx+i]*(1-fu)+H[k2*nx+i2]*fu;return a*(1-fv)+b*fv}}}
+function makeCloth(target){
+ killCloth();FX.hm=null;
+ let NX=22,NY=18,w=1.3,h=1.0,top=Math.min(2.0,+$('H').value-.3),cx,cz,drape=!!target;
+ const tg=(typeof tgt!=='undefined')?tgt:new THREE.Vector3();cx=tg.x;cz=tg.z;
+ if(drape){const t0=performance.now();FX.hm=heightMap(target);FX.hmMs=Math.round(performance.now()-t0);const bb=FX.hm.bb;cx=(bb.min.x+bb.max.x)/2;cz=(bb.min.z+bb.max.z)/2;
+  const sp=Math.max(bb.max.x-bb.min.x,bb.max.z-bb.min.z);w=h=Math.max(1.1,sp*1.9);NX=NY=26;top=bb.max.y+.35}
+ const pts=[];for(let j=0;j<NY;j++)for(let i=0;i<NX;i++){const x=cx+(i/(NX-1)-.5)*w,y=drape?top:top-(j/(NY-1))*h,z=drape?cz+(j/(NY-1)-.5)*h:cz;pts.push({p:new THREE.Vector3(x,y,z),o:new THREE.Vector3(x,y,z),pin:!drape&&j===0&&(i%3===0||i===NX-1)})}
+ const g=new THREE.PlaneGeometry(w,h,NX-1,NY-1);
  const mat=new THREE.MeshStandardMaterial({color:0x8e2f3a,roughness:.9,side:THREE.DoubleSide});
  const m=new THREE.Mesh(g,mat);m.frustumCulled=false;m.castShadow=true;root.add(m);
  const cons=[];const id=(i,j)=>j*NX+i,rx=w/(NX-1),ry=h/(NY-1);
  for(let j=0;j<NY;j++)for(let i=0;i<NX;i++){if(i<NX-1)cons.push([id(i,j),id(i+1,j),rx]);if(j<NY-1)cons.push([id(i,j),id(i,j+1),ry]);
   if(i<NX-1&&j<NY-1){cons.push([id(i,j),id(i+1,j+1),Math.hypot(rx,ry)]);cons.push([id(i+1,j),id(i,j+1),Math.hypot(rx,ry)])}
   if(i<NX-2)cons.push([id(i,j),id(i+2,j),rx*2]);if(j<NY-2)cons.push([id(i,j),id(i,j+2),ry*2])}
- FX.cloth={pts,cons,m,NX,NY,t:0,wind:1};cBtn()}
+ FX.cloth={pts,cons,m,NX,NY,t:0,wind:drape?0:1,drape};cBtn()}
 function killCloth(){if(FX.cloth){root.remove(FX.cloth.m);FX.cloth.m.geometry.dispose();FX.cloth=null}cBtn()}
 function stepCloth(dt){const C=FX.cloth;if(!C)return;C.t+=dt;const {pts,cons}=C;
- const wv=C.wind?(.8+Math.sin(C.t*1.3)*.6)*(1+.5*Math.sin(C.t*3.1)):0;
- for(const q of pts){if(q.pin)continue;const vx=(q.p.x-q.o.x)*.985,vy=(q.p.y-q.o.y)*.985,vz=(q.p.z-q.o.z)*.985;q.o.copy(q.p);
+ const wv=C.wind&&!C.drape?(.8+Math.sin(C.t*1.3)*.6)*(1+.5*Math.sin(C.t*3.1)):0;
+ for(const q of pts){if(q.pin)continue;const dm=C.drape?.97:.985,vx=(q.p.x-q.o.x)*dm,vy=(q.p.y-q.o.y)*dm,vz=(q.p.z-q.o.z)*dm;q.o.copy(q.p);
   const n=Math.sin(q.p.x*3+C.t*2.2)*.5+Math.sin(q.p.y*4+C.t*1.7)*.5;
   q.p.x+=vx+wv*.4*dt*dt*5;q.p.y+=vy-9.8*dt*dt*.6;q.p.z+=vz+wv*(1+n)*dt*dt*7}
  for(let it=0;it<6;it++){for(const [a,b,r] of cons){const A=pts[a],B=pts[b];const dx=B.p.x-A.p.x,dy=B.p.y-A.p.y,dz=B.p.z-A.p.z;const d=Math.hypot(dx,dy,dz)||1e-6;const k=(d-r)/d;
    const wa=A.pin?0:.5,wb=B.pin?0:.5,sw=wa+wb;if(!sw)continue;const fa=wa/sw*k,fb=wb/sw*k;
    A.p.x+=dx*fa;A.p.y+=dy*fa;A.p.z+=dz*fa;B.p.x-=dx*fb;B.p.y-=dy*fb;B.p.z-=dz*fb}
-  for(const q of pts){if(q.p.y<.02)q.p.y=.02}}
+  for(const q of pts){let f=.02;if(FX.hm){const hh=FX.hm.at(q.p.x,q.p.z);if(hh>0)f=hh+.012}if(q.p.y<f){q.p.y=f;if(f>.03){q.o.x+=(q.p.x-q.o.x)*.6;q.o.z+=(q.p.z-q.o.z)*.6}}}}
  const P=C.m.geometry.attributes.position;for(let k=0;k<pts.length;k++)P.setXYZ(k,pts[k].p.x,pts[k].p.y,pts[k].p.z);P.needsUpdate=true;C.m.geometry.computeVertexNormals()}
 // ---------- UI + حلقة ----------
 let last=performance.now();
 function frame(t){let dt=Math.min(.1,(t-last)/1000);last=t;const n=Math.max(1,Math.ceil(dt/.02));dt/=n;try{for(let k=0;k<n;k++){stepShards(dt);stepCloth(dt)}}catch(e){}requestAnimationFrame(frame)}requestAnimationFrame(frame);
 const host=document.getElementById('del')||document.body.lastChild;
-const b1=document.createElement('button'),b2=document.createElement('button');
+const b1=document.createElement('button'),b2=document.createElement('button'),b3=document.createElement('button');b3.textContent='🎯 غطّي المحدد بالقماش';
 function bBtn(){b1.textContent=FX.broken?'🔨 رجّع':'💥 كسر';b1.style.background=FX.broken?'#7a3b2b':''}
 function cBtn(){b2.textContent=FX.cloth?(FX.cloth.wind?'🧣 قماش: هوا شغال':'🧣 قماش: ساكن'):'🧣 قماش';b2.style.background=FX.cloth?'#2b4a6a':''}
 b1.onclick=()=>{if(FX.broken)restore();else{const r=breakSel();if(r[0]!=='o')alert('اختار حاجة الأول (مثلاً إزازة أو فازة) وبعدين دوس كسر')}};
-b2.onclick=()=>{if(!FX.cloth)makeCloth();else if(FX.cloth.wind){FX.cloth.wind=0;cBtn()}else killCloth()};
-bBtn();cBtn();host.parentNode.insertBefore(b1,host);host.parentNode.insertBefore(b2,host);
-window.fxBreak=breakSel;window.fxRestore=restore;window.fxCloth=makeCloth;window.fxCloth_=()=>FX;
+b2.onclick=()=>{if(!FX.cloth)makeCloth();else if(FX.cloth.wind&&!FX.cloth.drape){FX.cloth.wind=0;cBtn()}else killCloth()};
+bBtn();cBtn();host.parentNode.insertBefore(b1,host);host.parentNode.insertBefore(b2,host);host.parentNode.insertBefore(b3,host);b3.onclick=()=>{if(!sel){alert('اختار الأوبجكت اللي عايز القماش يتحط عليه الأول');return}makeCloth(sel)};
+window.fxBreak=breakSel;window.fxRestore=restore;window.fxCloth=makeCloth;window.fxDrape=()=>makeCloth(sel);window.fxCloth_=()=>FX;
 })();
+;(function(){const s=document.createElement("script");s.src="models-data/md-cam.js";document.body.appendChild(s)})();
