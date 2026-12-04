@@ -255,3 +255,5 @@ setInterval(()=>{
  go();const iv=setInterval(()=>{if(window.vwApi||n>=6){clearInterval(iv);return}go()},2000)})();
 ;(function(){let n=0;const go=()=>{n++;try{const s=document.createElement("script");s.src="models-data/md-render.js?v=1&n="+n;(document.head||document.documentElement).appendChild(s)}catch(e){}};
  go();const iv=setInterval(()=>{if(window.rrApi||n>=6){clearInterval(iv);return}go()},2000)})();
+;(function(){let n=0;const go=()=>{n++;try{const s=document.createElement("script");s.src="models-data/md-video.js?v=1&n="+n;(document.head||document.documentElement).appendChild(s)}catch(e){}};
+ go();const iv=setInterval(()=>{if(window.vidApi||n>=6){clearInterval(iv);return}go()},2000)})();
