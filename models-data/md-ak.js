@@ -4,13 +4,13 @@
 const $=id=>document.getElementById(id);
 const ak=o=>o.userData.ak||(o.userData.ak=[]);
 let T=0,play=0,loop=0,last=0,info,tl,tv;
-const ease=u=>u*u*(3-2*u);
+const ease=u=>window.spEase&&window.spState&&window.spState.k?window.spEase(u):u*u*(3-2*u);
 const dur=()=>{let m=0;items.forEach(o=>{const a=o.userData.ak;if(a&&a.length)m=Math.max(m,a[a.length-1].t)});try{m=Math.max(m,kfDur())}catch(e){}return m};
 function pose(o,t){const u=o.userData,pl=u.pl;return{t,p:o.position.toArray().map(v=>+v.toFixed(4)),r:[o.rotation.x,o.rotation.y,o.rotation.z].map(v=>+v.toFixed(4)),s:+o.scale.x.toFixed(4),li:pl?+(u.base!==undefined?u.base:pl.intensity).toFixed(3):undefined,lc:pl?pl.color.getHex():undefined}}
 function addKey(o,t){const a=ak(o),k=pose(o,+t.toFixed(2)),i=a.findIndex(x=>Math.abs(x.t-k.t)<.05);if(i>=0)a[i]=k;else{a.push(k);a.sort((x,y)=>x.t-y.t)}}
 function at(o,t){const a=o.userData.ak;if(!a||!a.length)return;let A=a[0],Bk=a[a.length-1];
  if(t<=A.t)Bk=A;else if(t>=Bk.t)A=Bk;else{for(let i=0;i<a.length-1;i++)if(t>=a[i].t&&t<=a[i+1].t){A=a[i];Bk=a[i+1];break}}
- const u=A===Bk?0:ease((t-A.t)/(Bk.t-A.t)),L=(x,y)=>x+(y-x)*u;
+ const u=A===Bk?0:(window.spEaseFor?spEaseFor(o,(t-A.t)/(Bk.t-A.t)):ease((t-A.t)/(Bk.t-A.t))),L=(x,y)=>x+(y-x)*u;
  o.position.set(L(A.p[0],Bk.p[0]),L(A.p[1],Bk.p[1]),L(A.p[2],Bk.p[2]));o.rotation.set(L(A.r[0],Bk.r[0]),L(A.r[1],Bk.r[1]),L(A.r[2],Bk.r[2]));o.scale.setScalar(L(A.s,Bk.s));
  const pl=o.userData.pl;if(pl&&A.li!==undefined){const li=L(A.li,Bk.li);if(o.userData.base!==undefined)o.userData.base=li;else pl.intensity=li;
   if(A.lc!==Bk.lc){const c1=new THREE.Color(A.lc),c2=new THREE.Color(Bk.lc);const c=c1.lerp(c2,u);if(window.lkRecolor&&o.userData.lk)lkRecolor(o,c.getHex());else pl.color.copy(c)}else if(pl.color.getHex()!==A.lc){if(window.lkRecolor&&o.userData.lk)lkRecolor(o,A.lc);else pl.color.setHex(A.lc)}}}
