@@ -67,7 +67,7 @@ button.on{background:var(--acbg)!important}input[type=range]{accent-color:var(--
 #ku-sheet button{display:flex;flex-direction:column;align-items:center;flex:1 1 28%;font-size:12px;min-height:54px;justify-content:center}#ku-sheet button i{font-style:normal;font-size:19px}`;
 const R=$('div',0,document.body);R.id='ku';
 const top=$('div',0,R);top.id='ku-top';
-const bs=$('button',0,top,'⚙');const pill=$('div',0,top);pill.id='ku-pill';pill.textContent='v40 · غرفة جاهزة';
+const bs=$('button',0,top,'⚙');const pill=$('div',0,top);pill.id='ku-pill';pill.textContent='v41 · غرفة جاهزة';
 const bu=$('button',0,top,'↶'),br=$('button',0,top,'↷');bu.onclick=()=>{close();(find('↶')||{click(){}}).click()};br.onclick=()=>{close();(find('↷')||{click(){}}).click()};
 const kbar=$('div',0,R);kbar.id='ku-sel';const dock=$('div',0,R);dock.id='ku-dock';const tabs=$('div',0,R);tabs.id='ku-tabs';const rail=$('div',0,R);rail.id='ku-rail';
 const grid=$('div',0,R);grid.id='ku-grid';const sheet=$('div',0,R);sheet.id='ku-sheet';const set=$('div',0,R);set.id='ku-set';const room=$('div',0,R);room.id='ku-room';
