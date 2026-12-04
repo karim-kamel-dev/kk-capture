@@ -2,14 +2,16 @@
 (function(){
 if(window.folApi)return;
 const $=id=>document.getElementById(id);const V3=THREE.Vector3;
-const F={on:0,mode:'chase',car:null,dist:6.5,h:2.2,lag:.35,look:.8,shake:0,amp:1,dust:1,ground:1,side:1,cuts:[]};window.folState=F;
+const F={on:0,mode:'chase',car:null,dist:6.5,h:2.2,lag:.35,look:.8,shake:0,amp:1,auto:1,dust:1,ground:1,side:1,cuts:[]};window.folState=F;
 let yawS=0,T0=0,Tprev=null,spd=0,lastPos=null,snap=1,simT=0;
 const root=new THREE.Group();root.name='folfx';root.userData.hitfx=1;S.add(root);
 const nowT=()=>{let on=false;try{on=kfOn}catch(e){}if(on){try{return kfT}catch(e){}}return performance.now()/1000};
 function curMode(){let m=F.mode,sd=F.side;if(F.cuts.length){let t=0;try{t=kfT}catch(e){}for(const c of F.cuts){if(c.t<=t+1e-6){m=c.mode;sd=c.side}}if(t<F.cuts[0].t){m=F.cuts[0].mode;sd=F.cuts[0].side}}return[m,sd]}
 function carOK(){return F.car&&items.includes(F.car)}
 // ---------- الكاميرا ----------
-function drive(){if(!F.on||!carOK())return;const c=F.car,T=nowT();let dt=Tprev==null?0:T-Tprev;Tprev=T;if(dt<0||dt>.5){dt=0;snap=1}
+let wasAuto=0;
+function autoCar(){const P=window.paState;if(!F.auto||!P||!P.on||P.who!=='obj'||!P.obj||!P.obj.userData.car||!items.includes(P.obj))return null;let pl=false;try{pl=kfOn||(window.tlState&&tlState.playing)}catch(e){}return pl?P.obj:null}
+function drive(){let ac=F.on?null:autoCar();if(ac){if(F.car!==ac||!wasAuto){F.car=ac;snap=1;lastPos=null;Tprev=null}wasAuto=1}else{wasAuto=0;if(!F.on||!carOK())return}const c=F.car,T=nowT();let dt=Tprev==null?0:T-Tprev;Tprev=T;if(dt<0||dt>.5){dt=0;snap=1}
  const p=c.position,h=c.rotation.y;
  if(lastPos&&dt>0){const s=Math.hypot(p.x-lastPos.x,p.z-lastPos.z)/dt;spd+=(Math.min(s,60)-spd)*Math.min(1,dt*6)}if(!lastPos)lastPos=new V3();lastPos.copy(p);
  if(snap){yawS=h;snap=0}else if(dt>0){let d=h-yawS;while(d>Math.PI)d-=2*Math.PI;while(d<-Math.PI)d+=2*Math.PI;yawS+=d*(1-Math.exp(-dt/Math.max(.02,F.lag)))}
@@ -43,6 +45,7 @@ function build(){pd.innerHTML='';const t=el('div','display:flex;justify-content:
  const nm=carOK()?(F.car.userData.name||'-'):'-';
  const a=el('button','padding:7px','🎯 خد العربية المحددة');el('div','font-size:12px;color:#9ab',nm);a.onclick=()=>{if(typeof sel!=='undefined'&&sel&&items.includes(sel)){F.car=sel;snap=1;build()}else inf.textContent='اختار العربية الأول'};
  const on=el('button','padding:8px',F.on?'⏺ التتبع: شغال':'⏺ التتبع: مقفول');on.style.background=F.on?'#2b6a3a':'';on.onclick=()=>{if(!F.on&&!carOK()){if(typeof sel!=='undefined'&&sel&&items.includes(sel))F.car=sel;else{inf.textContent='اختار العربية الأول';return}}F.on=F.on?0:1;snap=1;lastPos=null;build()};
+ const au=el('button','padding:6px;font-size:12px',F.auto?'🤖 تلقائي مع مسار العربية: شغال':'🤖 تلقائي مع مسار العربية: مقفول');au.style.background=F.auto?'#2b4a6a':'';au.onclick=()=>{F.auto=F.auto?0:1;build()};
  const g=el('div','display:grid;grid-template-columns:1fr 1fr;gap:4px');
  [['🚗 خلف','chase'],['↔ جنب','side'],['🔄 قدام','front'],['⬆ فوق','top']].forEach(([l,m])=>{const b=el('button','padding:6px;font-size:12px',l,g);b.style.background=F.mode===m?'#2b4a6a':'';b.onclick=()=>{F.mode=m;snap=1;build()}});
  const sb=el('button','padding:6px;font-size:12px','↔ الجنب: '+(F.side>0?'شمال العربية':'يمين العربية'));sb.onclick=()=>{F.side=-F.side;build()};

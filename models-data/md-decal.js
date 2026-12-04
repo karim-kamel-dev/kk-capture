@@ -21,20 +21,31 @@ function place(d){const n=new V3().fromArray(d.n),p=new V3().fromArray(d.p);cons
  q.multiply(new THREE.Quaternion().setFromAxisAngle(new V3(0,0,1),(d.roll||0)*Math.PI/180));
  // لو الحيطة قايمة نخلي أعلى النص لفوق
  if(Math.abs(n.y)<.9&&!d.roll0){const up=new V3(0,1,0).applyQuaternion(q);const tgtUp=new V3(0,1,0).sub(n.clone().multiplyScalar(n.y)).normalize();const ang=Math.atan2(new V3().crossVectors(up,tgtUp).dot(n),up.dot(tgtUp));q.premultiply(new THREE.Quaternion().setFromAxisAngle(n,ang))}
- d.mesh.quaternion.copy(q);d.mesh.position.copy(p).addScaledVector(n,.012)}
+ d.mesh.quaternion.copy(q);d.mesh.position.copy(p).addScaledVector(n,.012);
+ if(d.att&&d.att.parent){d.mesh.updateMatrix();try{d.att.updateMatrixWorld(true);d.locM=d.att.matrixWorld.clone().invert().multiply(d.mesh.matrix);d.mesh.matrixAutoUpdate=false;d.mesh.matrix.copy(d.mesh.matrix)}catch(e){}}}
+// لو السطح اللي النص ملزوق عليه اتحرك، النص يمشي معاه
+function followTick(){try{for(let i=0;i<DS.list.length;i++){const d=DS.list[i];if(!d||!d.att||!d.locM||!d.mesh||!d.att.parent)continue;
+ d.att.updateMatrixWorld&&d.att.updateMatrixWorld();
+ d.mesh.matrixAutoUpdate=false;d.mesh.matrix.copy(d.att.matrixWorld).multiply(d.locM);
+ }}catch(e){}}
+setInterval(followTick,80);
 function build1(d){if(d.mesh){root.remove(d.mesh);d.mesh.geometry.dispose();d.mesh.material.map&&d.mesh.material.map.dispose();d.mesh.material.dispose();d.mesh=null}
- const mk=cv=>{const m=new THREE.Mesh(new THREE.PlaneGeometry(1,1),mkMat(cv,d));m.scale.set(d.size,d.size*cv.height/cv.width,1);m.raycast=()=>{};m.userData.hitfx=1;m.userData.decal=1;m.renderOrder=2;d.mesh=m;root.add(m);place(d);if(!d.placed)m.visible=false;else m.visible=true};
+ const mk=cv=>{const m=new THREE.Mesh(new THREE.PlaneGeometry(1,1),mkMat(cv,d));m.scale.set(d.size,d.size*cv.height/cv.width,1);m.raycast=()=>{};m.userData.hitfx=1;m.userData.decal=1;m.renderOrder=2;m.castShadow=true;
+ try{const _t=m.material.map;if(_t){const dm=new THREE.MeshDepthMaterial({depthPacking:THREE.RGBADepthPacking,map:_t,alphaTest:.35});m.customDepthMaterial=dm}}catch(e){}
+ d.mesh=m;root.add(m);place(d);if(!d.placed)m.visible=false;else m.visible=true};
  if(d.kind==='img'){if(d.img)imgCanvas(d,mk)}else mk(textCanvas(d))}
 // ---------- التصاق ----------
 const rc=new THREE.Raycaster();
 function pickAt(x,y){const r=$('c').getBoundingClientRect(),v=new THREE.Vector2((x-r.left)/r.width*2-1,-((y-r.top)/r.height)*2+1);rc.setFromCamera(v,cam);
  const hs=rc.intersectObjects(S.children,true).filter(h=>h.object.visible&&h.object.isMesh&&!(h.object.userData&&(h.object.userData.hitfx||h.object.userData.decal))&&h.face);if(!hs.length)return null;
- const h=hs[0],n=h.face.normal.clone().transformDirection(h.object.matrixWorld).normalize();if(n.dot(rc.ray.direction)>0)n.negate();return{p:h.point.clone(),n}}
+ const h=hs[0],n=h.face.normal.clone().transformDirection(h.object.matrixWorld).normalize();if(n.dot(rc.ray.direction)>0)n.negate();return{p:h.point.clone(),n,obj:h.object}}
 $('c').addEventListener('pointerdown',e=>{if(!DS.pick)return;const d=DS.list[DS.sel];if(!d)return;e.stopPropagation();e.preventDefault();const h=pickAt(e.clientX,e.clientY);if(!h){inf&&(inf.textContent='دوس على حيطة أو سطح');return}
- d.p=h.p.toArray();d.n=h.n.toArray();d.placed=1;DS.pick=0;if(d.mesh){d.mesh.visible=true;place(d)}else build1(d);build()},true);
+ d.p=h.p.toArray();d.n=h.n.toArray();d.att=h.obj||null;d.locM=null;d.placed=1;DS.pick=0;if(d.mesh){d.mesh.visible=true;place(d)}else build1(d);build()},true);
 // ---------- إضافة ----------
 function addText(){const d={kind:'text',text:DS.text,color:DS.color,bg:DS.bg,font:DS.font,bold:DS.bold,size:1.4,roll:0,op:1,p:[0,1.5,0],n:[0,0,1],placed:0,id:++seq};DS.list.push(d);DS.sel=DS.list.length-1;DS.pick=1;build1(d);build()}
-function addImg(file){if(!file)return;const fr=new FileReader();fr.onload=()=>{const d={kind:'img',img:fr.result,size:1.2,roll:0,op:1,p:[0,1.5,0],n:[0,0,1],placed:0,id:++seq};imgCanvas(d,cv=>{const c2=document.createElement('canvas');c2.width=cv.width;c2.height=cv.height;c2.getContext('2d').drawImage(cv,0,0);d.img=c2.toDataURL('image/png');DS.list.push(d);DS.sel=DS.list.length-1;DS.pick=1;build1(d);build()})};fr.readAsDataURL(file)}
+function addImg(file){if(!file)return;const fr=new FileReader();fr.onload=()=>{const d={kind:'img',img:fr.result,size:1.2,roll:0,op:1,p:[0,1.5,0],n:[0,0,1],placed:0,id:++seq};imgCanvas(d,cv=>{const c2=document.createElement('canvas');c2.width=cv.width;c2.height=cv.height;const cx2=c2.getContext('2d');cx2.drawImage(cv,0,0);
+  let alpha=0;try{const px=cx2.getImageData(0,0,c2.width,c2.height).data;for(let i=3;i<px.length;i+=4*13){if(px[i]<250){alpha=1;break}}}catch(e){alpha=1}
+  d.img=alpha?c2.toDataURL('image/png'):c2.toDataURL('image/jpeg',.82);DS.list.push(d);DS.sel=DS.list.length-1;DS.pick=1;build1(d);build()})};fr.readAsDataURL(file)}
 function del(i){const d=DS.list[i];if(!d)return;if(d.mesh){root.remove(d.mesh);d.mesh.geometry.dispose();d.mesh.material.map&&d.mesh.material.map.dispose();d.mesh.material.dispose()}DS.list.splice(i,1);DS.sel=Math.min(DS.sel,DS.list.length-1);DS.pick=0;build()}
 // ---------- حفظ/تحميل ----------
 const _js=JSON.stringify;JSON.stringify=function(v,...a){if(v&&typeof v==='object'&&Array.isArray(v.items)&&v.W!==undefined&&!window.__opsCap){try{v.DEC=DS.list.filter(d=>d.placed).map(d=>({kind:d.kind,text:d.text,color:d.color,bg:d.bg,font:d.font,bold:d.bold,img:d.img,flat:d.flat,size:d.size,roll:d.roll,op:d.op,p:d.p,n:d.n}))}catch(e){}}return _js.call(this,v,...a)};

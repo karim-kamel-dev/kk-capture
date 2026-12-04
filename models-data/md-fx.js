@@ -2,7 +2,7 @@
 (function(){
 const FX={shards:[],broken:null,cloth:null};window.fxState=FX;
 let sd=777;const rnd=()=>(sd=(sd*1664525+1013904223)>>>0)/4294967296;
-const root=new THREE.Group();S.add(root);
+const root=new THREE.Group();S.add(root);window.fxRoot=root;
 // ---------- كسر ----------
 function shatter(G,K){
  G.updateMatrixWorld(true);const bb=new THREE.Box3().setFromObject(G),sz=bb.getSize(new THREE.Vector3()),c=bb.getCenter(new THREE.Vector3());
