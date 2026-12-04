@@ -21,7 +21,7 @@ function btn(t,f,bg){const b=mk('button','min-height:34px;padding:2px 8px;flex:n
 function build(){NS.innerHTML='';W=NS.clientWidth||innerWidth;RG=RNG();const E=END();
  const top=mk('div','display:flex;gap:4px;align-items:center;flex-wrap:wrap;margin-bottom:3px');
  top.append(btn('⏮',()=>{TL.playing=0;setT(TL.s);build()}),btn(TL.playing?'⏸':'▶',()=>{if(TL.playing)TL.playing=0;else{if(T()<TL.s||T()>=END())setT(TL.s);TL.playing=1}build()},TL.playing?'#2b6a3a':''),btn(TL.loop?'🔁✓':'🔁',()=>{TL.loop=TL.loop?0:1;build()},TL.loop?'#2b4a6a':''),
-  btn('＋🎥',()=>{addCam()}),btn('＋◆',()=>{addObj()}),btn('🗑',()=>{delKey()}),btn('⇤ بداية',()=>{TL.s=Math.min(T(),END()-.1);build()}),btn('⇥ نهاية',()=>{TL.e=Math.max(T(),TL.s+.1);build()}),btn('🎞⬇ فيديو',()=>{exportRange()},'#6a2b4a'),btn('×',()=>{close()}));
+  btn('＋🎥',()=>{addCam()}),btn('＋◆',()=>{addObj()}),btn('🗑',()=>{delKey()}),btn('⇤ بداية',()=>{TL.s=Math.min(T(),END()-.1);build()}),btn('⇥ نهاية',()=>{TL.e=Math.max(T(),TL.s+.1);build()}),btn('📈',()=>{window.spApi&&spApi.open()}),btn('🎞⬇ فيديو',()=>{exportRange()},'#6a2b4a'),btn('×',()=>{close()}));
  els.time=mk('span','margin-left:auto;color:#8fd;font-size:12px;white-space:nowrap');top.appendChild(els.time);NS.appendChild(top);
  const box=mk('div','position:relative;max-height:120px;overflow-y:auto;overflow-x:hidden');NS.appendChild(box);
  // مسطرة
