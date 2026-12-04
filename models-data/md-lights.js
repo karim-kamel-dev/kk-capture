@@ -38,6 +38,11 @@ function render(){pd.innerHTML='';
  const o=sel;if(!o||!o.userData.light){const d=document.createElement('div');d.style.cssText='color:#9ab;font-size:11px';d.textContent='اختار لمبة عشان تعدّل لونها ورعشتها. شدتها وارتفاعها من بانل الإضاءة.';pd.appendChild(d);return}
  const lk=o.userData.lk=o.userData.lk||{k:'bulb',f:0,a:0,p:0};
  slider('رعشة',()=>lk.f,v=>lk.f=v,0,1,.05);
+ {const HH=()=>+$('H').value,WW=()=>+$('W').value/2,LL=()=>+$('L').value/2;let ys;const sy=(y)=>{o.position.y=o.userData.y=y;if(ys&&ys.value!=y)ys.value=y};
+  slider('↔ يمين/شمال',()=>o.position.x,v=>{o.position.x=v},-WW(),WW(),.05);
+  slider('↕ ارتفاع',()=>o.position.y,v=>sy(v),0,HH(),.05);ys=pd.lastChild.querySelector('input');
+  slider('↗ قدّام/ورا',()=>o.position.z,v=>{o.position.z=v},-LL(),LL(),.05);
+  const lb=document.createElement('button');lb.textContent='⬇ نزّلها لنص الارتفاع';lb.onclick=()=>{sy(Math.min(1,HH()/2));render()};pd.appendChild(lb)}
  if(o.userData.pl.isSpotLight){const sp=o.userData.pl;slider('زاوية',()=>lk.a,v=>{lk.a=v;sp.angle=v*Math.PI/180},8,80,1);slider('نعومة الحواف',()=>lk.p,v=>{lk.p=v;sp.penumbra=v},0,1,.05);
   const n=document.createElement('div');n.style.cssText='font-size:11px;color:#9ab';n.textContent='لف الكشاف بزرار الدوران ⟳ عشان يتحرك اتجاهه.';pd.appendChild(n)}
  const c=document.createElement('div');c.style.cssText='display:flex;flex-wrap:wrap;gap:3px';COL.forEach(([n,hx])=>{const b=document.createElement('button');b.textContent=n;b.style.cssText='font-size:11px;padding:3px 6px;border-bottom:3px solid #'+hx.toString(16).padStart(6,'0');b.onclick=()=>recolor(o,hx);c.appendChild(b)});pd.appendChild(c)}
