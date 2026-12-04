@@ -48,7 +48,9 @@ function set(l){if(!CODES.includes(l))return;cur=l;chosen=true;try{localStorage.
 ['alert','confirm','prompt'].forEach(k=>{const o=window[k];window[k]=function(m,...r){return o.call(window,typeof m==='string'?tr(m):m,...r)}});
 const t0=document.title;
 window.kuT={LANGS,cur:()=>cur,set,tr,detect,chosen:()=>chosen,
+ add(o){for(const l in o){if(!D[l])continue;for(const k in o[l])if(D[l][k]==null)D[l][k]=o[l][k];delete rx[l]}revert()},
  orig(el){let s='';const w=document.createTreeWalker(el,NodeFilter.SHOW_TEXT);let n;while(n=w.nextNode())s+=TO.has(n)?TO.get(n):n.data;return s}};
 function start(){document.documentElement.dir=cur==='ar'?'rtl':'ltr';mo.observe(document.body,{subtree:true,childList:true,characterData:true,attributes:true,attributeFilter:ATT});walk(document.body);apply();try{document.title=tr(t0)}catch(e){}}
 if(document.body)start();else addEventListener('DOMContentLoaded',start);
 })();
+;(function(){var s=document.createElement("script");s.src="models-data/md-wx.js";document.body.appendChild(s)})();
