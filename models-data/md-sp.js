@@ -59,3 +59,4 @@ const _lr=window.loadRoom;window.loadRoom=function(d){const r=_lr(d);if(d&&d.SP&
  if(pd.style.display==='flex')build()}return r};
 window.spApi={ease,open:()=>{pd.style.display='flex';build()},applyKeys};
 })();
+;(function(){const s=document.createElement("script");s.src="models-data/md-car.js";document.body.appendChild(s)})();
