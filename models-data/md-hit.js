@@ -61,7 +61,7 @@ function ragPose(f,dt){// أهداف الزنبركات حسب الطور
  ['L','R'].forEach((S,i)=>{const sg=i?-1:1,ph=B['UpperArm'+S]?B['UpperArm'+S].ph:0;
   if(air){set('UpperArm'+S,(-1.5+.6*Math.sin(s*9+ph))*fl,0,(.5+.3*Math.sin(s*7+ph))*fl);set('LowerArm'+S,(-.9-.4*Math.sin(s*11+ph))*fl,0,0);
    set('UpperLeg'+S,(-.7+.5*Math.sin(s*8+ph))*fl,0,(.18)*fl);set('LowerLeg'+S,(.9+.4*Math.sin(s*10+ph))*fl,0,0)}
-  else{set('UpperArm'+S,.1,0,.45);set('LowerArm'+S,-.25,0,0);set('UpperLeg'+S,-.1,0,.22);set('LowerLeg'+S,.2,0,0)}
+  else{const T=window.__legT||{};set('UpperArm'+S,T.ua!=null?T.ua:.1,0,T.uaz!=null?T.uaz:.45);set('LowerArm'+S,T.la!=null?T.la:-.25,0,0);set('UpperLeg'+S,T.ul!=null?T.ul:-.1,0,T.ulz!=null?T.ulz:.22);set('LowerLeg'+S,T.ll!=null?T.ll:.2,0,0)}
   set('Shoulder'+S,0,0,0)});
  const jk=air?(limp?-.1:.5*Math.exp(-s*3)-.25):0;set('Hips',0,0,0);set('Abdomen',jk/3,0,0);set('Torso',jk/3,0,0);set('Chest',jk/3,0,0);
  set('Neck',(air?Math.max(-.8,Math.min(.8,-f.w*.18)):.15)*.5,0,0);set('Head',(air?Math.max(-.8,Math.min(.8,-f.w*.18)):.2)*.5,0,0)}
@@ -86,7 +86,17 @@ function stepRag(f,dt){f.t+=dt;const o=f.o;
   // offset في إطار الضربة: Fb*off*Fb^-1
   const ow=new THREE.Quaternion().copy(Fb).multiply(off).multiply(Fbi);
   b.b.quaternion.copy(PW.clone().invert().multiply(ow).multiply(PW).multiply(b.base));b.b.updateMatrix();b.b.updateMatrixWorld(false)});
- }
+ if(f.land&&f.th>=Math.PI/2-.02)layLimbs(f,dt,tq)}
+// بعد ما الشخصية تقع وتبقى مفرودة: الإيدين والرجلين تتفرد على الأرض بدل ما تتني الركبة وتدخل في الأرض
+const _Y=new V3(0,1,0);
+function aimBone(b,ch,dir,k){b.updateWorldMatrix(true,false);ch.updateWorldMatrix(true,false);const p=new V3(),c=new V3();b.getWorldPosition(p);ch.getWorldPosition(c);const d0=c.sub(p);if(d0.lengthSq()<1e-9)return;d0.normalize();const d1=dir.clone().normalize();
+ const dq=new THREE.Quaternion().setFromUnitVectors(d0,d1);const bw=new THREE.Quaternion();b.getWorldQuaternion(bw);const nw=dq.multiply(bw);const pq=new THREE.Quaternion();if(b.parent)b.parent.getWorldQuaternion(pq);const lq=pq.invert().multiply(nw);b.quaternion.slerp(lq,k);b.updateMatrix();b.updateMatrixWorld(true)}
+function layLimbs(f,dt,tq){f.lk=Math.min(1,(f.lk||0)+dt*3);const k=f.lk;if(k<=0)return;const down=new V3(0,-1,0).applyQuaternion(tq);down.y=0;if(down.lengthSq()<1e-6)return;down.normalize();
+ const X=f.X.clone().applyQuaternion(f.yaw?new THREE.Quaternion():new THREE.Quaternion());const hp=new V3();if(f.bones.Hips)f.bones.Hips.b.getWorldPosition(hp);
+ const find=(n)=>{let r=null;f.o.traverse(x=>{if(!r&&x.isBone&&x.name===n)r=x});return r};
+ const cfg=[['UpperLeg','LowerLeg',.14,.18],['LowerLeg','Foot',.18,.18],['UpperArm','LowerArm',.55,.55],['LowerArm','Hand',.62,.62]];
+ ['L','R'].forEach(S=>{const bp=new V3();const ub=f.bones['UpperLeg'+S];if(!ub)return;ub.b.getWorldPosition(bp);const side=bp.sub(hp).dot(f.X)<0?-1:1;
+  cfg.forEach(([a,c,ab])=>{const B=find(a+S),C=find(c+S);if(!B||!C)return;const dir=down.clone().multiplyScalar(/Leg/.test(a)?1:.85).addScaledVector(f.X,side*ab);aimBone(B,C,dir,k)})})}
 function bleedLand(f,final){if(!H.bleed)return;const p=f.o.position.clone().add(new V3(0,0,0));const c=f.C;bleedAt(null,new V3(c.x,0,c.z))}
 function stepFly(dt){H.fly.forEach(f=>{if(f.done&&f.ch)return;if(f.ch){stepRag(f,dt);return}if(f.done)return;const o=f.o;f.v.y-=9.8*dt;o.position.addScaledVector(f.v,dt);o.rotateOnWorldAxis(f.ax,f.sp*dt);o.rotateY(f.sp*dt*.4);
   if(o.position.y<=f.rest){o.position.y=f.rest;if(f.v.y<-2&&f.bounced<2){f.v.y=-f.v.y*.28;f.v.x*=.6;f.v.z*=.6;f.bounced++}else{f.v.y=0;f.v.x*=Math.max(0,1-dt*5);f.v.z*=Math.max(0,1-dt*5);if(Math.hypot(f.v.x,f.v.z)<.05)f.done=1}}})}
