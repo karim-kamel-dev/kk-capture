@@ -144,7 +144,7 @@ function seg(label,attr,val,icon){
  if(label&&window.viewApi&&viewApi.attachTip)viewApi.attachTip(b,label);
  b.onclick=()=>{if(attr==='g')mode=val;else axes=val;save();paint()};return b;
 }
-if(strip){
+function mountStrip(strip){
  const sep=()=>{const d=document.createElement('div');d.className='rs-sep';return d};
  const frag=document.createDocumentFragment();
  [['move','نقل'],['rot','تدوير'],['scl','تحجيم']].forEach(([k,t])=>frag.appendChild(seg(t,'g',k,GI[k])));
@@ -152,7 +152,9 @@ if(strip){
  frag.appendChild(sep());
  strip.insertBefore(frag,strip.firstChild);
  tb=[...strip.querySelectorAll('button[data-g],button[data-a]')];
+ paint();
 }
+if(strip)mountStrip(strip);else{const t=setInterval(()=>{const e=document.getElementById('rs-vm');if(e){clearInterval(t);mountStrip(e)}},150)}
 const st=document.createElement('style');
 st.textContent='#rs-vm .rs-sep{flex:none;width:1px;height:20px;background:rgba(255,255,255,.18);margin:0 3px}';
 document.head.appendChild(st);
