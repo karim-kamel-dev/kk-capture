@@ -137,6 +137,7 @@ function makeZip(files){
 
 const $=id=>document.getElementById(id);
 const Q=new URLSearchParams(location.search);
+const DEV=/^(localhost|127\.0\.0\.1|\[::1\]|0\.0\.0\.0)$/.test(location.hostname)||location.protocol==='file:'; // prod: false on github.io
 const MAXLONG=+(Q.get('size')||1440), FPS=+(Q.get('fps')||8), MAXFRAMES=+(Q.get('max')||400), FLIP=Q.get('flip')!=='0';
 let FORCE_LONG=0,mode='video',photoReq=false;
 let frames=[];   // {i,t,transform,proj,w,h,jpegP}
@@ -500,10 +501,10 @@ if(Q.get('objhint')==='1'){ // pre-placement state: hint ring only, no full-scre
   drawPlaceHint($('gd').getContext('2d'),$('gd').width,$('gd').height,P,m,A);
   $('place').hidden=false;$('ret').style.display='block';$('st').textContent='حدّد مكان الجسم الأول: صوّب على الطاولة واضغط "حط الجسم هنا"';
 }
-if(Q.get('cleantest')==='1')cleanTest();
-if(Q.get('guidesim')){if(Q.get('obj')==='1')objSim(+Q.get('guidesim'));else guideSim(+Q.get('guidesim'))}
+if(DEV&&Q.get('cleantest')==='1')cleanTest();
+if(DEV&&Q.get('guidesim')){if(Q.get('obj')==='1')objSim(+Q.get('guidesim'));else guideSim(+Q.get('guidesim'))}
 $('start').onclick=start;$('sim').onclick=sim;
-if(Q.get('autosim')==='1')sim();
+if(DEV&&Q.get('autosim')==='1')sim();
 </script><nav id="kknav" aria-label="التبويبات"><a href="index.html" data-t="room"><svg viewBox="0 0 24 24"><path d="M3 10.5L12 3l9 7.5V20H3z"/><path d="M9.5 20v-6h5v6"/></svg>غرفة</a><a href="index.html?mode=object" data-t="object"><svg viewBox="0 0 24 24"><path d="M12 3l8 4.5v9L12 21l-8-4.5v-9z"/><path d="M12 12l8-4.5M12 12v9M12 12L4 7.5"/></svg>جسم</a><a href="face.html" data-t="face"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><circle cx="9" cy="10.5" r=".6"/><circle cx="15" cy="10.5" r=".6"/><path d="M8.7 15c1.9 1.7 4.7 1.7 6.6 0"/></svg>وش</a><a href="viewer.html" data-t="viewer"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="3"/><path d="M10 9.5l5 2.5-5 2.5z"/></svg>عارض</a></nav>
 <script>(function(){var p=location.pathname.split('/').pop()||'index.html',m=new URLSearchParams(location.search).get('mode'),t=p==='face.html'?'face':p==='viewer.html'?'viewer':(m==='object'?'object':'room');document.querySelectorAll('#kknav a').forEach(function(a){a.classList.toggle('on',a.dataset.t===t)})})()</script>
 <script>(function(){if(new URLSearchParams(location.search).get('mode')!=='object')return;var q=function(x){return document.querySelector(x)},h=q('.bar h1'),p=q('.bar p');if(h)h.textContent='مسح جسم';if(p)p.textContent='جسم صغير على طاولة · صور من كل الزوايا';document.title='مسح جسم';var b=q('.hero b'),hp=q('.hero p');if(b)b.textContent='ابدأ مسح الجسم';if(hp)hp.textContent='الكاميرا + مكان وزاوية الموبايل مع كل صورة، وبيطلّع ملف zip';var ol=q('.steps');if(ol)ol.innerHTML='<li><i>1</i><span>اضغط الدايرة الكبيرة واسمح بالكاميرا. وضع "جسم" هيتختار لوحده.</span></li><li><i>2</i><span>صوّب على الطاولة عند الجسم واضغط "حط الجسم هنا".</span></li><li><i>3</i><span>لفّ حوالين الجسم ببطء والصفحة بتصوّر لوحدها لحد ما الشبكة تتملي. بعدها "إنهاء" وحمّل الملف.</span></li>'})()</script></body></html>
