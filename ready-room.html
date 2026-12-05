@@ -1623,7 +1623,7 @@ $('wsc').oninput=()=>{const G=chSel(),c=G&&G.userData.ch;if(!c||!c.wig)return;co
 $('wrm').onclick=()=>wigRemove(chSel());
 const FITS=[['casual','كاجوال'],['punk','بنك'],['suit','بدلة'],['adv','مغامرة'],['wpunk','بنك بنات'],['witch','ساحرة']];
 FITS.forEach(([id,n],i)=>{const b=document.createElement('button');b.textContent=n;b.onclick=()=>{const G=chSel();if(!G){$('cinfo').textContent='ضيف شخصية الأول';return}fitSet(G,i)};$('fits').appendChild(b)});
-const OCHUNKS=[3,2,2,3,3,2,1];
+const OCHUNKS=[3,2,2,3,3,2];
 function loadFit(i,cb){window.OTB=window.OTB||{};if(OTB[i]!=null)return cb(OTB[i]);
  loadGz('ofit'+i,'o'+i,OCHUNKS[i]).then(buf=>{OTB[i]=buf;cb(OTB[i])}).catch(()=>$('cinfo').textContent='مقدرتش أحمّل الهدوم (models-data/md-o*.js ناقصة)')}
 function showAll(c){if(!c)return;c.o.traverse(mm=>{if(mm.isSkinnedMesh&&mm.userData.origIndex){mm.geometry.setIndex(new THREE.BufferAttribute(mm.userData.origIndex,1));mm.userData.origIndex=null}})}
@@ -1697,4 +1697,4 @@ $('shot').onclick=()=>{const ow=innerWidth,oh=innerHeight,pr=R.getPixelRatio();c
  $('c').toBlob(b=>{const a=document.createElement('a');a.href=URL.createObjectURL(b);a.download='room.png';a.click();R.setPixelRatio(pr);size();if(comp){comp.setPixelRatio(pr);comp.setSize(ow,oh)}},'image/png')};
 window.Q=Q;window.applyQ=applyQ;
 (function loop(){updCam();kfTick();draw();frames++;const n=performance.now();if(n-t0>1000){$('qfps').textContent='FPS '+Math.round(frames*1000/(n-t0));frames=0;t0=n}requestAnimationFrame(loop)})();
-</script><script src="models-data/md-mdl.js"></script><script src="models-data/md-rlz.js"></script><script src="models-data/md-qed.js"></script><a href="credits.html" target="_blank" rel="noopener" title="حقوق وتراخيص" style="position:fixed;right:6px;bottom:112px;z-index:4;font-size:10px;line-height:1;padding:5px 7px;border-radius:8px;background:rgba(20,22,28,.55);color:#8b93a7;text-decoration:none;border:1px solid rgba(255,255,255,.08)">حقوق وتراخيص</a><script src="models-data/md-fx.js"></script><script src="models-data/md-wx.js"></script><script src="models-data/md-door.js"></script><script src="models-data/md-glass.js"></script><script src="models-data/md-gi.js"></script></body></html>
+</script><script src="models-data/md-mdl.js"></script><script src="models-data/md-rlz.js"></script><script src="models-data/md-qed.js"></script><a href="credits.html" target="_blank" rel="noopener" title="حقوق وتراخيص" style="position:fixed;right:6px;bottom:112px;z-index:4;font-size:10px;line-height:1;padding:5px 7px;border-radius:8px;background:rgba(20,22,28,.55);color:#8b93a7;text-decoration:none;border:1px solid rgba(255,255,255,.08)">حقوق وتراخيص</a><script src="models-data/md-fx.js"></script><script src="models-data/md-wx.js"></script><script src="models-data/md-door.js"></script><script src="models-data/md-glass.js"></script></body></html>
