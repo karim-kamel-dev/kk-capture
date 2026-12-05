@@ -13,7 +13,7 @@ const PRE={
  breath:{n:'🌬 تنفس بطيء',pos:.004,rot:.18,roll:.05,f:.55},
  drift:{n:'🚁 طيران بطيء (0.6 م/ث)',pos:.0,rot:.3,roll:.4,f:.4,sp:.6,dm:5,fly:1},
  dolly:{n:'🎞 دولي للأمام (0.8 م/ث)',pos:.003,rot:.15,roll:.05,f:1.0,sp:.8,dm:3}};
-const inRoom=()=>Math.abs(FC.x)<+$('W').value/2&&Math.abs(FC.z)<+$('L').value/2&&FC.y<+$('H').value;
+const inRoom=()=>!(window.openEnv&&window.openEnv())&&Math.abs(FC.x)<+$('W').value/2&&Math.abs(FC.z)<+$('L').value/2&&FC.y<+$('H').value;
 function offs(t){const P=PRE[FC.pre];const o={x:0,y:0,z:0,yaw:0,pit:0,roll:0};if(!P||FC.pre==='none')return o;const a=FC.amp,w=t*P.f*2;
  o.x=nz(w,1)*P.pos*a;o.y=nz(w,1.3)*P.pos*a+(P.bob?Math.abs(Math.sin(t*P.f*Math.PI))*P.bob*a:0);o.z=nz(w,.8)*P.pos*a;
  o.yaw=nz(w,.9)*P.rot*a*D2R;o.pit=nz(w,1.1)*P.rot*a*D2R+(P.bob?Math.sin(t*P.f*Math.PI*2)*.25*a*D2R:0);o.roll=nz(w,.7)*P.roll*a*D2R;
@@ -25,9 +25,17 @@ function offs(t){const P=PRE[FC.pre];const o={x:0,y:0,z:0,yaw:0,pit:0,roll:0};if
 function walls(){try{if($('rshp').value!=='box'){faceMesh.forEach(m=>m.visible=true);return}
  faceMesh.forEach((m,i)=>{const n=new THREE.Vector3(0,0,1).applyEuler(m.rotation);const toCam=cam.position.clone().sub(m.position);if(i<4||i==5)m.visible=n.dot(toCam)>0;else m.visible=true})}catch(e){}}
 const _u=window.updCam;
-window.updCam=function(){_u();if(!FC.on){if(fov0!==null){cam.fov=fov0;fov0=null;cam.updateProjectionMatrix()}return}
- if(fov0===null)fov0=cam.fov;const t=(performance.now()-FC.t0)/1000,o=offs(t);
+let lastApp=null;
+window.updCam=function(){_u();if(!FC.on){lastApp=null;if(fov0!==null){cam.fov=fov0;fov0=null;cam.updateProjectionMatrix()}return}
+ if(fov0===null)fov0=cam.fov;
+ // حركة الإيد: لو المستخدم حرّك الكاميرا بنفسه، التغيير بيتضاف للأساس بدل ما يترجع كل فريم
+ if(lastApp){const dx=cam.position.x-lastApp.x,dy=cam.position.y-lastApp.y,dz=cam.position.z-lastApp.z;
+  if(Math.abs(dx)+Math.abs(dy)+Math.abs(dz)>1e-4){FC.x+=dx;FC.y+=dy;FC.z+=dz;FC.lim=null}
+  const dyaw=cam.rotation.y-lastApp.yaw,dpit=cam.rotation.x-lastApp.pit;
+  if(Math.abs(dyaw)>1e-5)FC.yaw+=dyaw;if(Math.abs(dpit)>1e-5)FC.pit+=dpit}
+ const t=(performance.now()-FC.t0)/1000,o=offs(t);
  cam.position.set(FC.x+o.x,FC.y+o.y,FC.z+o.z);cam.rotation.order='YXZ';cam.rotation.set(FC.pit+o.pit,FC.yaw+o.yaw,FC.roll+o.roll);
+ lastApp={x:cam.position.x,y:cam.position.y,z:cam.position.z,yaw:cam.rotation.y,pit:cam.rotation.x};
  if(Math.abs(cam.fov-FC.fov)>.01){cam.fov=FC.fov;cam.updateProjectionMatrix()}walls()};
 function grab(){const d=new THREE.Vector3();cam.getWorldDirection(d);FC.x=cam.position.x;FC.y=cam.position.y;FC.z=cam.position.z;FC.yaw=Math.atan2(-d.x,-d.z);FC.pit=Math.asin(Math.max(-1,Math.min(1,d.y)));FC.roll=0;FC.fov=fov0!==null?fov0:cam.fov}
 // ---- واجهة ----
@@ -57,3 +65,19 @@ host.parentNode.insertBefore(bt,host);
 window.fcSet=o=>{Object.assign(FC,o);build()};
 })();
 ;(function(){const s=document.createElement("script");s.src="models-data/md-tl.js";document.body.appendChild(s)})();
+
+// ---- تبسيط بانل تسجيل الكاميرا (#kp) ----
+;(function(){
+ const kp=document.getElementById('kp');if(!kp||kp.dataset.simp)return;kp.dataset.simp='1';
+ const add=document.getElementById('kadd'),play=document.getElementById('kplay'),loop=document.getElementById('kloop'),clr=document.getElementById('kclr');
+ const instr=[...kp.children].find(d=>d.tagName==='DIV'&&!d.querySelector('button')&&/حرّك الكاميرا بإيدك/.test(d.textContent));
+ if(instr)instr.style.display='none';
+ if(add){add.style.cssText='width:100%;min-height:42px;font-weight:700;font-size:14px';add.textContent='＋ لقطة'}
+ if(play){play.style.cssText='flex:1;min-height:36px'}
+ if(loop){loop.textContent='🔁';loop.title='تكرار';loop.style.cssText='min-height:36px;padding:0 12px;flex:0 0 auto'}
+ if(clr){clr.textContent='🗑';clr.title='مسح الكل';clr.style.cssText='min-height:36px;padding:0 12px;flex:0 0 auto'}
+ {const hint=document.createElement('div');hint.textContent='حرّك الكاميرا ودوس لقطة، وبعدين شغّل.';
+  hint.style.cssText='font-size:11px;opacity:.6;margin:0 0 2px';
+  if(instr&&instr.parentNode)instr.parentNode.insertBefore(hint,instr.nextSibling);else if(add&&add.parentNode)add.parentNode.insertBefore(hint,add)}
+ [...kp.querySelectorAll('label')].forEach(l=>{const t=l.firstChild;if(t&&t.nodeType===3&&/زاوية العدسة/.test(t.textContent))t.textContent='العدسة '});
+})();

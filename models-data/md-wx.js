@@ -212,10 +212,17 @@ function build(){pd.innerHTML='';
  sld('كمية الحاجات',()=>WX.cnt,v=>WX.cnt=v,.05,1,.05);
  const mb=el('button','padding:6px','🏠 جوه الغرفة: '+({on:'جاف',off:'ممطر'}[WX.mask]));mb.onclick=()=>{WX.mask=WX.mask==='on'?'off':'on';build()};
  info=el('div','font-size:12px;color:#cde;text-align:center');paintInfo();
- const ob2=el('div','display:flex;gap:6px');const fb=el('button','flex:1;padding:6px','📊 FPS ظاهر: '+(ovOn?'شغال':'مقفول'),ob2);fb.onclick=()=>{ovOn=!ovOn;if(!ovOn)ov.style.display='none';build();paintOv()};
- const bb=el('button','flex:1;padding:6px','🧪 قياس 10 ثواني',ob2);const br=el('div','font-size:12px;color:#cde;text-align:center;white-space:pre-line');
+ const L2=(a,e)=>{try{const c=window.kuT&&kuT.cur();return (c&&c!=='ar')?e:a}catch(x){return a}};
+ const ob2=el('div','display:flex;gap:6px');const fb=el('button','flex:1;padding:6px',L2('📊 FPS ظاهر: '+(ovOn?'شغال':'مقفول'),'📊 Show FPS: '+(ovOn?'On':'Off')),ob2);fb.dataset.noTr='1';fb.onclick=()=>{ovOn=!ovOn;if(!ovOn)ov.style.display='none';build();paintOv()};
+ const bb=el('button','flex:1;padding:6px',L2('🧪 قياس 10 ثواني','🧪 Measure 10 s'),ob2);bb.dataset.noTr='1';const br=el('div','font-size:12px;color:#cde;text-align:center;white-space:pre-line');
+ window.wxPerfRow=ob2;window.wxPerfRes=br;
+ window.wxPerfLabels=function(){try{fb.textContent=L2('📊 FPS ظاهر: '+(ovOn?'شغال':'مقفول'),'📊 Show FPS: '+(ovOn?'On':'Off'));bb.textContent=L2('🧪 قياس 10 ثواني','🧪 Measure 10 s')}catch(e){}};
+ if(!window.__wxLangHook){window.__wxLangHook=1;window.addEventListener('kk-lang',function(){try{window.wxPerfLabels&&window.wxPerfLabels()}catch(e){}})}
+
  bb.onclick=()=>{bb.disabled=true;br.textContent='بيقيس… 5 ثواني من غير طقس ثم 5 بالطقس. سيب الشاشة ومتلمسهاش';bench((off,on)=>{bb.disabled=false;if(!off||!on){br.textContent='مقدرش يقيس (فريمات قليلة)';return}const d=Math.round((1-on.fps/off.fps)*100);br.textContent='من غير طقس: '+off.fps.toFixed(0)+' FPS (أبطأ فريم '+off.max.toFixed(0)+'ms)\nبالطقس: '+on.fps.toFixed(0)+' FPS (أبطأ فريم '+on.max.toFixed(0)+'ms)\nالفرق: '+(d>0?'-':'+')+Math.abs(d)+'%'})};
  pd.appendChild(br);
+ try{ob2.remove();br.remove()}catch(e){}
+ try{if(window.lmMountPerf)window.lmMountPerf()}catch(e){}
  el('div','font-size:11px;color:#9ab','المطر والتلج والهوا على كارت الشاشة (GPU). الورق والأكياس فيزيا بسيطة من غير تصادم مع الأثاث، والشعر نابض واحد للشعر كله.');
  const rs=el('button','padding:6px','↺ وقّف كل الطقس');rs.onclick=()=>{WX.rain.on=WX.snow.on=0;WX.wind.k=0;Object.keys(WX.props).forEach(k=>WX.props[k]=0);build()};
  pd.insertBefore(t,pd.firstChild)}
@@ -224,7 +231,8 @@ ob.onclick=()=>{if(pd.style.display==='flex')pd.style.display='none';else{build(
 try{const mood=kuApi.G.find(g=>g[0]==='mood');if(mood&&!mood[3].some(t=>t[2]==='🌦 طقس'))mood[3].splice(mood[3].length-1,0,['🌦','طقس','🌦 طقس'])}catch(e){}
 // ---------- حفظ/فتح ----------
 const _js=JSON.stringify;JSON.stringify=function(v,...a){if(v&&typeof v==='object'&&Array.isArray(v.items)&&v.W!==undefined&&v.WX===undefined&&!window.__opsCap){try{if(anyOn())v.WX=JSON.parse(_js(WX))}catch(e){}}return _js.call(this,v,...a)};
-const _lr=window.loadRoom;window.loadRoom=function(d){const r=_lr.apply(this,arguments);if(d&&!window.__opsClone){try{const w=d.WX;WX.rain.on=WX.snow.on=0;WX.wind.k=0;Object.keys(WX.props).forEach(k=>WX.props[k]=0);
+const _lr=window.loadRoom;try{build()}catch(e){}
+window.loadRoom=function(d){const r=_lr.apply(this,arguments);if(d&&!window.__opsClone){try{const w=d.WX;WX.rain.on=WX.snow.on=0;WX.wind.k=0;Object.keys(WX.props).forEach(k=>WX.props[k]=0);
  if(w){Object.assign(WX.rain,w.rain);Object.assign(WX.snow,w.snow);Object.assign(WX.wind,w.wind);Object.assign(WX.props,w.props);if(w.cnt!=null)WX.cnt=w.cnt;if(w.mask)WX.mask=w.mask}
  ENT.paper.length=ENT.leaf.length=ENT.bag.length=0;if(pd.style.display==='flex')build()}catch(e){}}return r};
 })();

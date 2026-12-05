@@ -12,12 +12,22 @@ const TMP=new THREE.Vector3();
 
 // نسيج فيديو، بيتحدّث لما يوصل إطار جديد بس (مش كل رندر)
 function makeTex(v){
-  const t=new THREE.VideoTexture(v);
+  // نسيج على كانفس بمقاس اللي السطح محتاجه على الشاشة: بيقلل حجم الرفع للكارت في الفيديو 1080
+  const cv=document.createElement('canvas');cv.width=2;cv.height=2;
+  const ctx=cv.getContext('2d',{alpha:false});
+  const t=new THREE.CanvasTexture(cv);
   t.colorSpace=THREE.SRGBColorSpace;
   t.minFilter=THREE.LinearFilter;t.magFilter=THREE.LinearFilter;
   t.generateMipmaps=false;t.wrapS=THREE.ClampToEdgeWrapping;t.wrapT=THREE.ClampToEdgeWrapping;
+  t.userData.cv=cv;t.userData.ctx=ctx;t.userData.cap=1080;t.userData.lastW=0;
   t.needsUpdate=true;
-  const bump=()=>{t.needsUpdate=true;frames++};
+  const bump=()=>{
+    const vw=v.videoWidth||0,vh=v.videoHeight||0;if(!vw||!vh)return;
+    const cap=t.userData.cap||1080,k=Math.min(1,cap/Math.max(vw,vh));
+    const w=Math.max(2,Math.round(vw*k)),h=Math.max(2,Math.round(vh*k));
+    if(cv.width!==w||cv.height!==h){cv.width=w;cv.height=h;t.userData.lastW=w}
+    try{ctx.drawImage(v,0,0,w,h)}catch(e){return}
+    t.needsUpdate=true;frames++};
   if(v.requestVideoFrameCallback){
     const cb=()=>{bump();v.requestVideoFrameCallback(cb)};
     v.requestVideoFrameCallback(cb);
@@ -44,6 +54,17 @@ function getSlot(q){
   return pool[q];
 }
 function refresh(){objs.forEach(o=>{if(o.material&&o.material.map)o.material.map.needsUpdate=true})}
+// مقاس الرفع = قد إيه السطح كبير على الشاشة بالبكسل (بحد أدنى 480 وأقصى 1440)
+function updCap(){try{
+  const H=(window.renderer&&renderer.domElement)?renderer.domElement.height:(window.innerHeight||844);
+  const f=(H/2)/Math.tan(((cam&&cam.fov)||60)*Math.PI/360);
+  objs.forEach(o=>{const tex=o.material&&o.material.map;if(!tex||!tex.userData||!tex.userData.cv)return;
+   let px=1080;try{if(!o.geometry.boundingSphere)o.geometry.computeBoundingSphere();
+    const r=o.geometry.boundingSphere.radius*(o.scale.x||1);const d=Math.max(.3,cam.position.distanceTo(o.position));
+    px=Math.round(2*r*f/d)}catch(e){}
+   tex.userData.cap=Math.max(480,Math.min(1440,px))})
+ }catch(e){}}
+setInterval(updCap,1000);
 
 function place(obj,dist){
   const dir=new THREE.Vector3();cam.getWorldDirection(dir);
@@ -278,4 +299,13 @@ function diag(){
   }));
 }
 window.vidApi={addCurved,addCube,play,pause,stats,diag,rebuild,useUserFile,fileInput,get recs(){return recs},get pool(){return pool}};
+// زرار البانل جوه الشريط المخفي (#bot): نضيفه لكارت «حركة» عشان يبقى واصل
+(function addTile(){try{const g=window.kuApi&&kuApi.G&&kuApi.G.find(x=>x[0]==='move');
+ if(g){if(!g[3].some(t=>t[2]==='#vidopen'))g[3].push(['🎬','سطح فيديو','#vidopen']);return}
+ }catch(e){}setTimeout(addTile,600)})();
 })();
+
+;(function(){const vp=document.getElementById('vp');if(!vp)return;
+ [...vp.querySelectorAll('label')].forEach(l=>{const t=l.firstChild;if(t&&t.nodeType===3&&/طول الشخص/.test(t.textContent))t.textContent='طول السطح (م)'})})();
+
+;(function(){if(document.getElementById("kk-item-ld"))return;var s=document.createElement("script");s.id="kk-item-ld";s.src="models-data/md-item.js";document.body.appendChild(s)})();

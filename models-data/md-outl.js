@@ -12,6 +12,16 @@ function render(){pd.innerHTML='';
  h.onpointermove=e=>{if(!dr)return;pd.style.left=Math.max(0,e.clientX-dr.dx)+'px';pd.style.top=Math.max(0,e.clientY-dr.dy)+'px';pd.style.right='auto'};
  h.onpointerup=()=>{dr=null};pd.appendChild(h);
  const t=document.createElement('div');t.style.cssText='display:flex;justify-content:space-between;align-items:center';t.innerHTML='<b>📋 المكونات</b>';
+// لمبة: نخفي المجسم بس والضوء يفضل شغال
+if(!window.kuLampVis)window.kuLampVis=function(o,shown){
+  if(!o)return false;
+  const u=o.userData||{},isL=!!(u.pl||u.light);
+  if(!isL){o.visible=shown;return false}
+  u.hideMesh=!shown;o.visible=true;
+  o.traverse(c=>{if(c!==o&&(c.isMesh||c.isPoints||c.isLine))c.visible=shown});
+  o.traverse(c=>{if(c.isLight)c.visible=true});
+  return true;
+};
  const x=document.createElement('button');x.textContent='×';x.className='px';x.onclick=()=>{pd.style.display='none'};t.appendChild(x);pd.appendChild(t);
  const F=FXs();
  if(F&&F.cloth){const r=document.createElement('div');r.style.cssText='display:flex;gap:3px;align-items:center;background:#2b4a6a;border-radius:6px;padding:3px';
@@ -25,12 +35,17 @@ function render(){pd.innerHTML='';
  let lastC='';[...rows()].sort((p,q)=>{const a=cat(p.o),b=cat(q.o);return a<b?-1:a>b?1:p.i-q.i}).forEach(({o,i})=>{const c=cat(o);if(c!==lastC){lastC=c;sec(c)}const r=document.createElement('div');r.style.cssText='display:flex;gap:3px;align-items:center;padding:2px;border-radius:6px;'+(o===sel?'background:#2b4a8a':'');
   const nm=document.createElement('button');nm.textContent=(o.userData.name||('عنصر '+(i+1)));nm.style.cssText='flex:1;text-align:right;overflow:hidden;white-space:nowrap;text-overflow:ellipsis';
   nm.onclick=()=>{select(o);if(sel!==o&&o.userData.ly!==undefined)nm.title='الطبقة مقفولة';render()};
-  const ey=document.createElement('button');ey.textContent=o.visible?'👁':'🚫';ey.onclick=()=>{o.visible=!o.visible;if(!o.visible&&sel===o)select(null);render()};
+  const isLamp=!!(o.userData&&(o.userData.pl||o.userData.light));
+  const hid=isLamp?!!o.userData.hideMesh:!o.visible;
+  const ey=document.createElement('button');ey.textContent=hid?'🚫':'👁';
+  if(isLamp)ey.title='يخفي اللمبة من المشهد والنور يفضل شغال';
+  ey.onclick=()=>{const show=hid;const handled=window.kuLampVis&&window.kuLampVis(o,show);if(!handled)o.visible=show;if(!show&&sel===o)select(null);render()};
   const dl=document.createElement('button');dl.textContent='🗑';dl.onclick=()=>{select(o);if(sel===o){$('del').click()}render()};
-  r.append(nm,ey,dl);pd.appendChild(r)});
+  if(isLamp){const lb=document.createElement('button');lb.textContent=o.userData.loff?'🌚':'💡';lb.title='نور اللمبة: اقفله ومع الإخفاء يبقى إخفاء كلي';
+   lb.onclick=()=>{o.userData.loff=o.userData.loff?0:1;window.kuLampVis&&window.kuLampVis(o,!o.userData.hideMesh);render()};r.append(nm,ey,lb,dl)}else r.append(nm,ey,dl);pd.appendChild(r)});
  const hint=document.createElement('div');hint.style.cssText='font-size:11px;color:#9ab';hint.textContent='كل حاجة في المشهد هنا، حتى المخفي. 🚫 يعني مخفي (دوس 👁 يرجّعه).';pd.appendChild(hint)}
-setInterval(()=>{if(pd.style.display!=='flex')return;const F=FXs();const s=(window.decApi?decApi.DS.list.map(d=>d.id+(d.placed?1:0)+(d.mesh&&d.mesh.visible?1:0)).join(','):'')+items.map(o=>o.uuid+(o.visible?1:0)+(o===sel?'s':'')+(o.userData.name||'')).join('|')+(F&&F.cloth?'c':'');if(s!==sig){sig=s;render()}},400);
-const b=document.createElement('button');b.id='olopen';b.textContent='📋 المكونات';const dl=$('del');dl.parentNode.insertBefore(b,dl);
+setInterval(()=>{if(pd.style.display!=='flex')return;const F=FXs();const s=(window.decApi?decApi.DS.list.map(d=>d.id+(d.placed?1:0)+(d.mesh&&d.mesh.visible?1:0)).join(','):'')+items.map(o=>o.uuid+(o.visible?1:0)+(o.userData.hideMesh?1:0)+(o.userData.loff?1:0)+(o===sel?'s':'')+(o.userData.name||'')).join('|')+(F&&F.cloth?'c':'');if(s!==sig){sig=s;render()}},400);
+const b=document.createElement('button');b.id='olopen';b.textContent='📋 المكونات';b.style.display='none';const dl=$('del');dl.parentNode.insertBefore(b,dl);
 b.onclick=()=>{if(pd.style.display==='flex')pd.style.display='none';else{sig='';render();pd.style.display='flex'}};
 // زرار شيل القماش ظاهر جنب زرار القماش لما يكون فيه قماش
 const kb=document.createElement('button');kb.id='clkill';kb.textContent='❌ شيل القماش';kb.style.display='none';kb.style.background='#7a3b2b';b.parentNode.insertBefore(kb,b);

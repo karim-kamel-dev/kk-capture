@@ -17,10 +17,33 @@ function depthOf(L){let d=0,p=L.p;while(p>=0&&d<20){d++;p=(byId(p).p)}return d}
 function chainOK(L){let p=L;while(p){if(!p.v)return false;if(p.p<0)break;p=byId(p.p)}return true}
 function lockedChain(L){let p=L;while(p){if(p.l)return true;if(p.p<0)break;p=byId(p.p)}return false}
 const lyOf=o=>{const v=o.userData.ly;return (v==null||v===undefined)?1:v};
+// لمبة: نخفي المجسم من المشهد بس، والضوء يفضل شغال
+if(!window.kuLampVis)window.kuLampVis=function(o,shown,lightOff){
+ if(!o)return false;
+ const u=o.userData||{},isL=!!(u.pl||u.light);
+ if(!isL){o.visible=shown;return false}
+ u.hideMesh=!shown;o.visible=true;
+ o.traverse(c=>{if(c!==o&&(c.isMesh||c.isPoints||c.isLine))c.visible=shown});
+ const off=!!(lightOff||u.loff);u.lightOff=off;
+ o.traverse(c=>{if(c.isLight)c.visible=!off});
+ return true;
+};
+
 const ICON=o=>o.userData.light?'💡':o.userData.car?'🚗':((o.userData.ch||o.userData.pid!==undefined)?'🧍':(o.userData.decal?'🪧':'📦'));
 const NAMEOF=(o,i)=>String(o.userData.name||o.userData.key||o.userData.pm||('عنصر '+(i+1)));
+function lightOffChain(L){let p=L;while(p){if(p.lf)return true;if(p.p<0)break;p=byId(p.p)}return false}
+// «مضيء» = لمبة (ليها نور) أو مادة بتشع نور بنفسها (emissive)
+function isLum(o){
+ const u=o.userData||{};if(u.light||u.pl)return true;
+ let em=false;try{o.traverse(c=>{if(em||!c.material)return;const arr=Array.isArray(c.material)?c.material:[c.material];
+  for(const m of arr){if(!m||!m.emissive)continue;const e=m.emissive;const i=(m.emissiveIntensity==null?1:m.emissiveIntensity);
+   if(i>0.05&&(e.r+e.g+e.b)*i>0.08){em=true;break}}})}catch(e){}
+ return em}
+let LUM=new Set();
+function subtree(id,out){out.push(id);kids(id).forEach(k=>subtree(k.id,out));return out}
+function layerHasLum(id){const ids=new Set(subtree(id,[]));for(const o of LUM)if(ids.has(lyOf(o)))return true;return false}
 function apply(){
- items.forEach(o=>{const L=byId(lyOf(o));o.visible=chainOK(L)&&o.userData.vis!==0});
+ items.forEach(o=>{const L=byId(lyOf(o));const v=chainOK(L)&&o.userData.vis!==0;window.kuLampVis(o,v,lightOffChain(L))});
  if(sel&&!sel.visible)select(null);
 }
 function assignNew(){items.forEach(o=>{if(o.userData.ly===undefined)o.userData.ly=act;if(o.userData.vis===undefined)o.userData.vis=1;if(o.userData.lk===undefined)o.userData.lk=0;if(o.userData.lo===undefined)o.userData.lo=0})}
@@ -85,11 +108,13 @@ function itemRow(o,k){
  r.appendChild(hd);
  const nm=document.createElement('button');nm.type='button';nm.textContent=ICON(o)+' '+NAMEOF(o,k);
  nm.style.cssText='flex:1;text-align:right;background:none;border:0;color:#dde;font-size:12px;padding:1px 0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis';
- nm.onclick=()=>{select(o);render()};
+ nm.onclick=()=>{select(o);render();try{if(window.itApi)itApi.open()}catch(e){}};
  let tm=null;nm.onpointerdown=()=>{tm=setTimeout(()=>{const s=prompt('اسم العنصر',NAMEOF(o,k));if(s){o.userData.name=s.slice(0,30);render()}},700)};
  nm.onpointerup=nm.onpointerleave=nm.onpointercancel=()=>clearTimeout(tm);
  r.appendChild(nm);
- const ey=B(o.userData.vis===0?'🚫':'👁');ey.onclick=()=>{o.userData.vis=o.userData.vis===0?1:0;apply();render()};r.appendChild(ey);
+ const ey=B(o.userData.vis===0?'🚫':'👁');ey.title='إخفاء جزئي: يخفي المجسم والنور يفضل شغال';
+ ey.onclick=()=>{o.userData.vis=o.userData.vis===0?1:0;apply();render()};r.appendChild(ey);
+ if(o.userData.light||o.userData.pl){const lb=B(o.userData.loff?'🌚':'💡');lb.title='نور اللمبة: اقفله ومع الإخفاء يبقى إخفاء كلي';lb.onclick=()=>{o.userData.loff=o.userData.loff?0:1;apply();render()};r.appendChild(lb)}
  const lk=B(o.userData.lk?'🔒':'🔓');lk.onclick=()=>{o.userData.lk=o.userData.lk?0:1;if(o.userData.lk&&sel===o)select(null);render()};r.appendChild(lk);
  const up=B('▲');up.onclick=()=>moveItem(o,-1);r.appendChild(up);
  const dn=B('▼');dn.onclick=()=>moveItem(o,1);r.appendChild(dn);
@@ -110,7 +135,9 @@ function layerRow(L){
  let tm=null;nm.onpointerdown=()=>{tm=setTimeout(()=>{const s=prompt('اسم الطبقة',L.n);if(s){L.n=s.slice(0,24);render()}},700)};
  nm.onpointerup=nm.onpointerleave=nm.onpointercancel=()=>clearTimeout(tm);
  r.appendChild(nm);
- const ey=B(L.v?'👁':'🚫');ey.onclick=()=>{L.v=L.v?0:1;apply();render()};r.appendChild(ey);
+ const ey=B(L.v?'👁':'🚫');ey.title='إخفاء جزئي للطبقة: يخفي المجسمات ونور المصابيح يفضل شغال';
+ ey.onclick=()=>{L.v=L.v?0:1;apply();render()};r.appendChild(ey);
+ if(layerHasLum(L.id)){const lf=B(L.lf?'🌚':'💡');lf.title='نور الطبقة: اقفله ومع إخفاء الطبقة يبقى إخفاء كلي';lf.onclick=()=>{L.lf=L.lf?0:1;apply();render()};r.appendChild(lf)}
  const lk=B(L.l?'🔒':'🔓');lk.onclick=()=>{L.l=L.l?0:1;if(L.l&&sel&&lyOf(sel)===L.id)select(null);apply();render()};r.appendChild(lk);
  if(L.id!==0){
   const hd=B('⠿','cursor:grab');hd.title='اسحب الطبقة جوه طبقة تانية';
@@ -147,6 +174,7 @@ function layerRow(L){
 
 function render(){
  if(pd.style.display!=='flex')return;
+ LUM=new Set(items.filter(isLum));
  pd.innerHTML='';
  const hd=row('justify-content:space-between;background:#1a2130;padding:5px');
  const grip=B('⠿','font-size:12px;padding:1px 6px;cursor:grab');grip.title='اسحب لتحريك اللوحة';
@@ -179,12 +207,14 @@ function render(){
    const k=B('❌');k.onclick=()=>{window.fxKill&&window.fxKill();render()};r.appendChild(k);body.appendChild(r)}
  }catch(e){}
  if(!items.length)body.appendChild(txt('المشهد فاضي — ضيف حاجة','font-size:12px;color:#6b7a90;padding:6px 2px'));
+ const hint=txt('العين: تخفي المجسم بس والنور يفضل شغال · زرار اللمبة: يقفل النور (مع العين = إخفاء كلي)','font-size:10.5px;color:#8aa;line-height:1.35;padding:3px 2px');
+ pd.appendChild(hint);
  sig=signature();
 }
 function signature(){
  let s='';
- items.forEach((o,k)=>{s+=k+':'+lyOf(o)+':'+(o.visible?1:0)+':'+(o.userData.vis===0?0:1)+':'+(o.userData.lk?1:0)+':'+(o.userData.lo||0)+':'+NAMEOF(o,k)+';'});
- s+='|'+LY.map(L=>L.id+','+L.n+','+L.v+','+L.l+','+L.p+','+L.o).join('/')+'|'+act+'|'+q+'|'+[...EXP].join(',')+'|'+(sel?items.indexOf(sel):-1);
+ items.forEach((o,k)=>{s+=k+':'+lyOf(o)+':'+(o.visible?1:0)+':'+(o.userData.hideMesh?1:0)+':'+(o.userData.loff?1:0)+':'+(o.userData.vis===0?0:1)+':'+(o.userData.lk?1:0)+':'+(o.userData.lo||0)+':'+NAMEOF(o,k)+';'});
+ s+='|'+LY.map(L=>L.id+','+L.n+','+L.v+','+L.l+','+L.lf+','+L.p+','+L.o).join('/')+'|'+act+'|'+q+'|'+[...EXP].join(',')+'|'+(sel?items.indexOf(sel):-1);
  return s;
 }
 

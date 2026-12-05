@@ -12,7 +12,7 @@ const spN=()=>({weak:1,mid:2,strong:3}[tier()]||1);
 const shSize=()=>({weak:512,mid:1024,strong:2048}[tier()]||1024);
 let over=0;
 function enforce(){try{const L=items.filter(o=>o.userData.light&&o.userData.pl),cap=capOf();over=Math.max(0,L.length-cap);let sp=0;
- L.forEach((o,i)=>{const pl=o.userData.pl,on=i<cap;if(pl.visible!==on)pl.visible=on;
+ L.forEach((o,i)=>{const pl=o.userData.pl,on=i<cap&&!o.userData.loff&&!o.userData.lightOff;if(pl.visible!==on)pl.visible=on;
   if(pl.isSpotLight){const want=!!(LM.sh&&on&&sp<spN());if(want)sp++;
    if(want){const sh=pl.shadow,sz=shSize();if(sh.mapSize.x!==sz){sh.mapSize.set(sz,sz);if(sh.map){sh.map.dispose();sh.map=null}}sh.bias=-.0005;sh.normalBias=.02;sh.camera.near=.2}
    if(pl.castShadow!==want){pl.castShadow=want;S.traverse(m=>{if(m.material&&!Array.isArray(m.material))m.material.needsUpdate=true})}}
@@ -27,12 +27,17 @@ const B=(t,f)=>{const b=document.createElement('button');b.textContent=t;b.oncli
 const row=(...a)=>{const r=document.createElement('div');r.style.cssText='display:flex;gap:4px;flex-wrap:wrap;align-items:center';a.forEach(x=>r.appendChild(x));return r};
 const lab=t=>{const d=document.createElement('div');d.textContent=t;d.style.cssText='font-size:11px;color:#9ab';return d};
 window.lmPanel={add:null};
+// أدوات القياس (FPS + قياس 10 ثواني) بقت هنا بدل بانل الطقس
+function mountPerf(){try{const r=window.wxPerfRow;if(!r||!pd){if((mountPerf.n=(mountPerf.n||0)+1)<24)setTimeout(mountPerf,500);return}
+ if(!document.getElementById('lmperfttl')){const t=document.createElement('div');t.id='lmperfttl';t.textContent='أدوات القياس';t.style.cssText='font-size:12px;color:#9cf;margin-top:2px';pd.appendChild(t)}
+ if(r.parentNode!==pd)pd.appendChild(r);const res=window.wxPerfRes;if(res&&res.parentNode!==pd)pd.appendChild(res)}catch(e){}}
+window.lmMountPerf=mountPerf;
 function upd(){if(!info)return;info.textContent='الجهاز: '+({weak:'خفيف',mid:'متوسط',strong:'قوي'}[det])+' (تقدير) · المستخدم: '+({weak:'خفيف',mid:'متوسط',strong:'قوي'}[tier()])+' · حد المصابيح '+capOf()+(over?' · '+over+' مصباح مطفي فوق الحد':'')}
 function build(){pd.innerHTML='';
  const h=document.createElement('div');h.textContent='⠿ اسحب من هنا';h.style.cssText='background:#2a3550;border-radius:6px;text-align:center;padding:6px;font-size:11px;color:#9ab;touch-action:none;cursor:grab';
  h.onpointerdown=e=>{const r=pd.getBoundingClientRect();dr={dx:e.clientX-r.left,dy:e.clientY-r.top};h.setPointerCapture&&h.setPointerCapture(e.pointerId)};
  h.onpointermove=e=>{if(!dr)return;pd.style.left=Math.max(0,e.clientX-dr.dx)+'px';pd.style.top=Math.max(0,e.clientY-dr.dy)+'px';pd.style.right='auto'};h.onpointerup=()=>{dr=null};pd.appendChild(h);
- const t=document.createElement('div');t.style.cssText='display:flex;justify-content:space-between';t.innerHTML='<b>⚙ أداء وإضاءة</b>';const x=B('×',()=>pd.style.display='none');x.style.flex='none';x.style.minHeight='0';t.appendChild(x);pd.appendChild(t);
+ const t=document.createElement('div');t.style.cssText='display:flex;justify-content:space-between';t.innerHTML='<b>⚙ أداء الجهاز</b>';const x=B('×',()=>pd.style.display='none');x.style.flex='none';x.style.minHeight='0';t.appendChild(x);pd.appendChild(t);
  pd.appendChild(lab('مستوى الأداء (بيحدد حد المصابيح وجودة الظل). تلقائي بيقدّر من الجهاز'));
  const ts=['auto','weak','mid','strong'],tn={auto:'تلقائي',weak:'خفيف',mid:'متوسط',strong:'قوي'},tb=ts.map(k=>{const b=B(tn[k],()=>{LM.tier=k;build();enforce()});b.style.background=LM.tier===k?'#2b6a3a':'';return b});pd.appendChild(row(...tb));
  pd.appendChild(lab('أقصى عدد مصابيح شغالة (الباقي بيتطفي بالترتيب، مش بيتمسح)'));
@@ -41,8 +46,14 @@ function build(){pd.innerHTML='';
  pd.appendChild(lab('ظل الكشاف (أول '+spN()+' كشاف بس بيعملوا ظل في المستوى ده)'));
  const sb=B(LM.sh?'✅ الظل شغال':'⬜ الظل مقفول',()=>{LM.sh=LM.sh?0:1;build();enforce()});pd.appendChild(row(sb));
  if(window.lmPanel.add)window.lmPanel.add(pd,{B,row,lab});
+ mountPerf();
  info=document.createElement('div');info.style.cssText='font-size:11px;color:#9ab';pd.appendChild(info);upd()}
-const dl=$('del'),ob=document.createElement('button');ob.textContent='⚙ أداء';dl.parentNode.insertBefore(ob,dl);
+const dl=$('del'),ob=document.createElement('button');ob.id='lmopen';ob.textContent='⚙ أداء';dl.parentNode.insertBefore(ob,dl);
+// كارت في شبكة التطبيق عشان البانل يبقى واصل (زراره الأصلي جوه شريط مخفي)
+(function tile(){try{const G=window.kuApi&&kuApi.G;if(!G)return setTimeout(tile,600);
+ let fixed=0;G.forEach(g=>g[3].forEach(t=>{if(t[1]==='أداء'&&t[2]!=='#lmopen'){t[2]='#lmopen';fixed++}}));
+ if(!fixed){const m=G.find(x=>x[0]==='mood')||G[0];if(m&&!m[3].some(t=>t[2]==='#lmopen'))m[3].push(['⚙','أداء','#lmopen'])}
+ }catch(e){}})();
 ob.onclick=()=>{if(pd.style.display==='flex')pd.style.display='none';else{build();pd.style.display='flex'}};
 window.lmBuild=()=>{if(pd.style.display==='flex')build()};
 const _js=JSON.stringify;JSON.stringify=function(v,...a){if(v&&typeof v==='object'&&Array.isArray(v.items)&&v.W!==undefined&&!v.LM){try{v.LM={tier:LM.tier,cap:LM.cap,sh:LM.sh,gi:LM.gi,gq:LM.gq}}catch(e){}}return _js.call(this,v,...a)};

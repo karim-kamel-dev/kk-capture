@@ -42,7 +42,7 @@ function stepShards(dt){
   s.v.y-=9.8*dt;p.addScaledVector(s.v,dt);let fl=0;for(const b of (FX.boxes||[]))if(p.x>b.min.x&&p.x<b.max.x&&p.z>b.min.z&&p.z<b.max.z&&py-s.r>=b.max.y-.06)fl=Math.max(fl,b.max.y);s.m.rotation.x+=s.w.x*dt;s.m.rotation.y+=s.w.y*dt;s.m.rotation.z+=s.w.z*dt;
   if(p.y<fl+s.r){p.y=fl+s.r;if(Math.abs(s.v.y)>.6){s.v.y*=-.32}else s.v.y=0;s.v.x*=.7;s.v.z*=.7;s.w.multiplyScalar(.6);
    if(s.v.length()<.15){s.rest+=dt*3;s.w.multiplyScalar(.2)}}
-  const W=+$('W').value/2-.03,L=+$('L').value/2-.03;if(Math.abs(p.x)>W){p.x=Math.sign(p.x)*W;s.v.x*=-.3}if(Math.abs(p.z)>L){p.z=Math.sign(p.z)*L;s.v.z*=-.3}})}
+  if(!(window.openEnv&&window.openEnv())){const W=+$('W').value/2-.03,L=+$('L').value/2-.03;if(Math.abs(p.x)>W){p.x=Math.sign(p.x)*W;s.v.x*=-.3}if(Math.abs(p.z)>L){p.z=Math.sign(p.z)*L;s.v.z*=-.3}}})}
 // ---------- قماش ----------
 function heightMap(G){G.updateMatrixWorld(true);const bb=new THREE.Box3().setFromObject(G),c=.05;
  const nx=Math.ceil((bb.max.x-bb.min.x)/c)+1,nz=Math.ceil((bb.max.z-bb.min.z)/c)+1;const ms=[];G.traverse(m=>{if(m.isMesh)ms.push(m)});

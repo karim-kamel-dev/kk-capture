@@ -41,7 +41,9 @@ function render(){pd.innerHTML='';
  if(o.userData.bb){const bb=o.userData.bb;let vl=o.userData.vl;
   btn(vl?'💡 ضوء من الفيديو: شغال':'💡 ضوء من الفيديو: مقفول',()=>{if(vl){o.userData.vl=null;killLight(o,'vlL')}else{if(nLights()>=MAXL){msg='الحد الأقصى '+MAXL+' مصادر ضوء. قفّل واحد الأول.'}else{o.userData.vl={i:2,f:0};msg=''}}render()},!!vl);
   if(vl){slider('الشدة',()=>vl.i,v=>vl.i=v,0,8,.1);slider('رعشة',()=>vl.f,v=>vl.f=v,0,1,.05)}}
- else if(o.userData.light||o.userData.ch){const d=document.createElement('div');d.style.cssText='color:#9ab;font-size:12px';d.textContent='التوهج للمجسمات العادية بس.';pd.appendChild(d)}
+ else if(o.userData.light||o.userData.ch){const d=document.createElement('div');d.style.cssText='color:#9ab;font-size:12px';d.textContent='اللمبة ليها بانل خاص بيها.';pd.appendChild(d);
+  const gb=document.createElement('button');gb.textContent='افتح بانل المصابيح';gb.style.cssText='padding:7px;font-size:12px';
+  gb.onclick=()=>{const b=document.getElementById('lkopen');if(b)b.click()};pd.appendChild(gb)}
  else{const em=o.userData.em;
   btn(em?'✨ توهج: شغال':'✨ خلّي المجسم متوهج',()=>{if(em){offEm(o)}else{setEm(o,{})}render()},!!em);
   if(em){const ci=document.createElement('input');ci.type='color';ci.value=em.c;ci.oninput=()=>{em.c=ci.value};row('لون',ci);
@@ -54,6 +56,6 @@ b.onclick=()=>{if(pd.style.display==='flex')pd.style.display='none';else{msg='';
 const _s=select;select=function(o){_s(o);if(pd.style.display==='flex')render()};
 const _js=JSON.stringify;JSON.stringify=function(v,...a){if(v&&typeof v==='object'&&Array.isArray(v.items)&&v.kf!==undefined&&v.W!==undefined&&!v.EM){try{v.EM=items.filter(o=>!o.userData.glb).map(o=>o.userData.em||0)}catch(e){}}return _js.call(this,v,...a)};
 const _lr=window.loadRoom;window.loadRoom=function(d){_lr(d);if(d&&d.EM){let k=0;d.items.forEach((it,i)=>{if(it.pk||it.ck)return;const o=items[k++],m=d.EM[i];if(o&&m)setEm(o,m)})}};
-window.ltSetEm=setEm;window.ltOffEm=offEm;window.ltTick=tick;window.ltN=nLights;
+window.ltSetEm=setEm;window.ltOffEm=offEm;window.ltTick=tick;window.ltN=nLights;window.ltKill=killLight;
 })();
 ;(function(){const s=document.createElement("script");s.src="models-data/md-env.js";document.body.appendChild(s)})();

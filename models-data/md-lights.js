@@ -27,7 +27,7 @@ const pd=document.createElement('div');pd.id='lkp';
 pd.style.cssText='display:none;position:fixed;top:120px;left:240px;z-index:7;background:#161b24ee;border:1px solid #2a3550;border-radius:10px;padding:8px;flex-direction:column;gap:5px;color:#dde;font-size:13px;width:225px;max-height:70vh;overflow-y:auto';
 document.body.appendChild(pd);let dr=null;
 function row(lab,el){const r=document.createElement('div');r.style.cssText='display:flex;align-items:center;gap:4px;justify-content:space-between';const l=document.createElement('span');l.textContent=lab;r.append(l,el);pd.appendChild(r)}
-function slider(lab,get,set,mn,mx,st){const i=document.createElement('input');i.type='range';i.min=mn;i.max=mx;i.step=st;i.value=get();i.style.width='120px';i.oninput=()=>set(+i.value);row(lab,i)}
+function slider(lab,get,set,mn,mx,st){const i=document.createElement('input');i.type='range';i.min=mn;i.max=mx;i.step=st;i.value=get();i.style.width='120px';i.oninput=()=>set(+i.value);row(lab,i);return i}
 function render(){pd.innerHTML='';
  const h=document.createElement('div');h.textContent='⠿ اسحب من هنا';h.style.cssText='background:#2a3550;border-radius:6px;text-align:center;padding:6px;font-size:11px;color:#9ab;touch-action:none;cursor:grab';
  h.onpointerdown=e=>{const r=pd.getBoundingClientRect();dr={dx:e.clientX-r.left,dy:e.clientY-r.top};h.setPointerCapture&&h.setPointerCapture(e.pointerId)};
@@ -37,6 +37,11 @@ function render(){pd.innerHTML='';
  Object.keys(T).forEach(k=>{const b=document.createElement('button');b.textContent=T[k].n;b.onclick=()=>mk(k);g.appendChild(b)});pd.appendChild(g);
  const o=sel;if(!o||!o.userData.light){const d=document.createElement('div');d.style.cssText='color:#9ab;font-size:11px';d.textContent='اختار لمبة عشان تعدّل لونها ورعشتها. شدتها وارتفاعها من بانل الإضاءة.';pd.appendChild(d);return}
  const lk=o.userData.lk=o.userData.lk||{k:'bulb',f:0,a:0,p:0};
+ // الشدة هنا كمان، ومتزامنة مع بانل الإضاءة التاني (نفس خاصية اللمبة)
+ {const pl=o.userData.pl;const cur=()=>Math.round((o.userData.base!=null?o.userData.base:pl.intensity)*10)/10;
+  const si=slider('الشدة',cur,v=>{pl.intensity=v;o.userData.base=v;o.userData.last=v},0,8,.1);
+  if(si){const iv=setInterval(()=>{if(pd.style.display!=='flex'||!si.isConnected){clearInterval(iv);return}
+   if(document.activeElement!==si){const v=cur();if(+si.value!==v)si.value=v}},400)}}
  slider('رعشة',()=>lk.f,v=>lk.f=v,0,1,.05);
  {const HH=()=>+$('H').value,WW=()=>+$('W').value/2,LL=()=>+$('L').value/2;let ys;const sy=(y)=>{o.position.y=o.userData.y=y;if(ys&&ys.value!=y)ys.value=y};
   slider('↔ يمين/شمال',()=>o.position.x,v=>{o.position.x=v},-WW(),WW(),.05);
@@ -54,3 +59,18 @@ const _lr=window.loadRoom;window.loadRoom=function(d){_lr(d);if(d&&d.LK){let k=0
 window.lkMake=mk;window.lkRecolor=recolor;window.lkTypes=Object.keys(T);
 })();
 ;(function(){const s=document.createElement("script");s.src="models-data/md-ops.js";document.body.appendChild(s)})();
+
+// ---- لمبة واحدة مكانها بانل العنصر: نشيل سلايدرات اللمبة المكررة من بانل «إضاءة» ونحط مكانها مدخل للبانل ----
+;(function(){
+ function fix(){
+  const lp=document.getElementById('lp');if(!lp)return;
+  const rows=[...lp.querySelectorAll('label')].filter(l=>/^(شدة اللمبة|ارتفاعها|لونها)/.test((l.textContent||'').trim()));
+  if(rows.length)rows.forEach(l=>{const r=l.parentElement;if(r&&r.parentElement===lp)r.style.display='none';else l.style.display='none'});
+  if(lp.querySelector('#itplampbtn'))return;
+  const b=document.createElement('button');b.id='itplampbtn';b.textContent='⚙ إعدادات اللمبة';
+  b.style.cssText='margin-top:4px;padding:8px;font-size:12px';
+  b.onclick=()=>{try{if(window.itApi){itApi.open();return}}catch(e){}const t=document.getElementById('itopen');if(t)t.click()};
+  lp.appendChild(b);
+ }
+ setInterval(fix,900);
+})();

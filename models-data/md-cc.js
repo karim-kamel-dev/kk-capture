@@ -10,7 +10,7 @@ const HEAD={cy:0,R:0.1};
 
 const g=(t,c,w)=>{const d=(t-c)/w;return Math.exp(-d*d)};
 const sg=t=>t<=0?0:(t>=1?1:t*t*(3-2*t));
-const KEY=[[0,0.083],[0.12,0.092],[0.34,0.076],[0.58,0.100],[0.80,0.116],[1.00,0.126]];
+const KEY=[[0,0.030],[0.05,0.062],[0.13,0.090],[0.24,0.093],[0.42,0.078],[0.62,0.100],[0.83,0.114],[1.00,0.118]];
 function keyR(t){
   const K=KEY;
   let i=1; while(i<K.length-1 && t>K[i][0]) i++;
@@ -67,7 +67,8 @@ function buildBody(){
   const H=1.75*P.h;
   const legLen=0.44*H*P.ll;
   const ankleY=0.045*H, kneeY=ankleY+legLen*0.48, hipY=ankleY+legLen;
-  const neckY=hipY+0.33*H, headR=0.058*H*P.hd, headCY=neckY+0.045*H+headR*0.85;
+  const neckY=hipY+0.33*H, headR=0.066*H*P.hd, headCY=neckY+0.045*H+headR*0.85;
+  const torsoBot=hipY-0.085*H;
   HEAD.cy=headCY;HEAD.R=headR;
   const shY=neckY-0.045*H;
 
@@ -76,7 +77,7 @@ function buildBody(){
   {
     const N=30,prof=[];
     for(let k=0;k<N;k++){
-      const t=k/(N-1), y=hipY+(neckY-hipY)*t;
+      const t=k/(N-1), y=torsoBot+(shY-torsoBot)*t;
       const wHi=g(t,0.05,0.18),wWa=g(t,0.34,0.16),wCh=g(t,0.62,0.18),wSh=g(t,0.95,0.12);
       const be=g(t,0.26,0.22);
       let rx=keyR(t)*H;
@@ -97,8 +98,8 @@ function buildBody(){
   }
   // ---- الرقبة ----
   {
-    const r=0.036*H*P.sh*0.95, prof=[];
-    for(let k=0;k<=4;k++)prof.push([neckY-0.01*H+(0.055*H)*(k/4), r*(0.95+0.15*(k/4))]);
+    const r=0.040*H*P.sh*0.95, prof=[];
+    for(let k=0;k<=4;k++)prof.push([shY-0.010*H+(neckY+0.030*H-shY+0.010*H)*(k/4), r*(1.05-0.10*(k/4))]);
     part(out,idx,prof,{rx:1,rz:0.9});
   }
   // ---- الراس: كورة ناعمة من غير ملامح (زي الريفرانس) ----
@@ -127,7 +128,7 @@ function buildBody(){
       const t=k/(N-1);
       let r=baseR*(1.00-0.24*t+(P.mu-1)*0.30*g(t,0.25,0.22));
       r*=1+0.35*g(t,1.0,0.10);
-      r*=1-0.15*g(t,0.52,0.055)-0.11*g(t,0.96,0.04); // كوع + رسغ
+      r*=1-0.18*g(t,0.52,0.055)-0.14*g(t,0.96,0.04); // كوع + رسغ
       prof.push([botY+len*t,r]);
     }
     const vStart=out.length/3;
@@ -141,7 +142,7 @@ function buildBody(){
   for(const s of [-1,1]){
     const shoulderX=(shRx*0.92+0.010*H)*s;
     const botY=shY-0.44*H*P.al;
-    const cy=botY-0.030*H, rx=0.027*H*P.at, ry=0.043*H, rz=0.017*H*P.at;
+    const cy=botY-0.022*H, rx=0.024*H*P.at, ry=0.040*H, rz=0.016*H*P.at;
     const vStart=out.length/3;
     const rings=12,rs=[];
     for(let k=0;k<rings;k++){
@@ -164,9 +165,10 @@ function buildBody(){
     const N=20,prof=[];
     for(let k=0;k<N;k++){
       const t=k/(N-1);
-      let r=baseR*(1.00-0.42*t);
+      let r=baseR*(0.92-0.42*t+0.20*g(t,0.80,0.13));
+      r*=1+0.16*g(t,0.70,0.15); // بطّة السمانة
       r*=1+(P.mu-1)*0.22*g(t,0.15,0.25);
-      r*=1-0.14*g(t,0.50,0.055)-0.10*g(t,0.96,0.04); // ركبة + كاحل
+      r*=1-0.17*g(t,0.50,0.055)-0.13*g(t,0.96,0.04); // ركبة + كاحل
       prof.push([botY+(topY-botY)*t,r]);
     }
     const vStart=out.length/3;
@@ -179,8 +181,8 @@ function buildBody(){
   // ---- القدمان ----
   for(const s of [-1,1]){
     const hipX=(0.068*H)*s;
-    const rx=0.030*H, ry=0.030*H, rz=0.072*H;
-    const cy=0.026*H, cz=0.026*H;
+    const rx=0.030*H, ry=0.021*H, rz=0.092*H;
+    const cy=0.021*H, cz=0.034*H;
     const vStart=out.length/3, rings=14, rs=[];
     for(let k=0;k<rings;k++){
       const a=Math.PI*(k/(rings-1));

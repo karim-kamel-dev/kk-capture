@@ -64,5 +64,13 @@ b.onclick=()=>{if(pd.style.display==='flex')pd.style.display='none';else{render(
 const _js=JSON.stringify;JSON.stringify=function(v,...a){if(v&&typeof v==='object'&&Array.isArray(v.items)&&v.kf!==undefined&&v.W!==undefined&&!v.EN){try{if(E.open)v.EN={g:E.ground,h:E.h,c:E.cloud}}catch(e){}}return _js.call(this,v,...a)};
 const _lr=window.loadRoom;window.loadRoom=function(d){_lr(d);if(d&&d.EN){Object.assign(E,{open:1,ground:d.EN.g,h:d.EN.h,cloud:d.EN.c});openApply()}else if(E.open){E.open=0;openApply()}};
 window.envSet=p=>{Object.assign(E,p);openApply()};window.envState=E;
+// في البيئة المفتوحة مفيش حدود أوضة: الأجسام تتسحب بره الحدود القديمة
+window.openEnv=()=>!!E.open;
+(function(){const cv=document.getElementById('c');if(!cv)return;
+ cv.addEventListener('pointermove',e=>{if(!E.open)return;
+  let d=null;try{d=(typeof drag!=='undefined')?drag:null}catch(_){d=null}
+  if(!d||!d.o)return;let p=null;
+  try{p=floorPt(e,d.o.userData.light?d.o.position.y:0)}catch(_){return}
+  if(!p)return;d.o.position.x=p.x+d.off.x;d.o.position.z=p.z+d.off.z},false)})();
 })();
 ;(function(){const s=document.createElement("script");s.src="models-data/md-lights.js";document.body.appendChild(s)})();
