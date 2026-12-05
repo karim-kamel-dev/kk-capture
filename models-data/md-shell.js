@@ -36,10 +36,10 @@ const MODES=[
  {k:'look',n:'خامات',i:IC.look,pat:/خامة|خامات|إضاءة|لمب|بيئة|ظلال|سماء|ضباب/,tools:[
   {k:'room',n:'الغرفة',i:IC.room,room:true,items:[['صور الوجوه','#bf'],['منظور داخلي','#bv'],['حرّر الغرفة','#redit']]},
   {k:'mat',n:'الخامات',i:IC.mat,items:[['خامات','#mtopen'],['لون','#col']]},
-  {k:'light',n:'الإضاءة',i:IC.light,items:[['إضاءة','#bli'],['توهج','#ltopen'],['بيئة','#enopen'],['نجوم','⭐ نجوم*']]},
+  {k:'light',n:'الإضاءة',i:IC.light,items:[['إضاءة','#bli'],['بيئة','#enopen'],['نجوم','⭐ نجوم*']]},
   {k:'qual',n:'الجودة',i:IC.quality,items:[['جودة','#bq'],['أداء','⚙ أداء']]}]},
  {k:'anim',n:'أنيميشن',i:IC.anim,pat:/تايم|لقطة|مسار|حركة|تصدير|كاميرا|فيديو/,tools:[
-  {k:'motion',n:'الحركة',i:IC.anim,items:[['حركة','🎞 حركة'],['مسار','🛤 مسار'],['سرعة','📈 سرعة'],['كسر','💥 كسر'],['تايم لاين','~تايم لاين']]},
+  {k:'motion',n:'الحركة',i:IC.anim,items:[['حركة','🎞 حركة'],['مسار','🛤 مسار'],['سرعة','📈 سرعة'],['كسر','💥 كسر'],['خط الزمن','~تايم لاين']]},
   {k:'cam',n:'الكاميرا',i:IC.cam,view:true,items:[['كاميرا','#bcam'],['كاميرا حرة','🎥 كاميرا حرة']]},
   {k:'out',n:'التصدير',i:IC.exp,items:[['صورة','#shot'],['فيديو','#bvid'],['GLB','📦 GLB'],['حفظ ملف','#bs']]}]}];
 const ALLT={k:'all',n:'كل الأدوات',i:IC.all,all:true,items:[]};
@@ -127,13 +127,21 @@ html,body{background:#0B0C0E!important}
 #rs-modes button.on{background:var(--ac2)!important;color:var(--ac)!important;box-shadow:none!important}
 #rs-modes button.all{width:44px;border-inline-end:0!important;background:var(--s3)!important;color:var(--tx)!important}
 #rs-modes button.all.on{background:var(--ac2)!important;color:var(--ac)!important}
-#rs-sheet{background:var(--s2);border:1px solid var(--ln);border-bottom:0;border-radius:24px 24px 0 0;box-shadow:0 -10px 40px rgba(0,0,0,.55),0 -2px 10px rgba(0,0,0,.4);transition:height .42s cubic-bezier(.34,1.3,.5,1)}
+#rs-sheet{background:var(--s2);border:1px solid var(--ln);border-bottom:0;border-radius:24px 24px 0 0;box-shadow:0 -10px 40px rgba(0,0,0,.55),0 -2px 10px rgba(0,0,0,.4);transition:height .42s cubic-bezier(.34,1.3,.5,1);touch-action:auto}
+#rs-grab{touch-action:none}
+#rs-body,#rs-body *{touch-action:pan-y!important}
+#rs-body input[type=range]{touch-action:pan-x!important}
 #rs-sheet.drag{transition:none}
 #rs-grab:before{background:rgba(255,255,255,.22);width:36px;margin-left:-18px;top:8px}
 #rs-title{font-size:12px;color:var(--mu);letter-spacing:.6px}
 #rs-chev{background:transparent!important;border:0!important;color:var(--mu)}
 #rs-fab{background:var(--ac)!important;color:#04141a!important;border:0!important;border-radius:18px!important;height:36px;min-height:36px!important;padding:0 16px!important;font-weight:600;box-shadow:none}
 #rs-fab:active{transform:scale(.94)}
+#rs-toast{position:fixed;left:50%;transform:translate(-50%,10px);bottom:calc(150px + env(safe-area-inset-bottom));background:rgba(20,21,24,.96);border:1px solid rgba(76,201,240,.4);color:#e8e9ec;padding:10px 16px;border-radius:16px;font-size:12.5px;z-index:120;opacity:0;pointer-events:none;transition:opacity .2s,transform .2s;box-shadow:0 10px 30px rgba(0,0,0,.5)}#rs-toast.show{opacity:1;transform:translate(-50%,0)}
+#rs-body{scrollbar-width:thin;scrollbar-color:rgba(255,255,255,.25) transparent}
+#rs-body::-webkit-scrollbar{width:4px}#rs-body::-webkit-scrollbar-thumb{background:rgba(255,255,255,.25);border-radius:2px}
+#rs-sheet[data-s="0"]:after{display:none}
+#rs-sheet:after{content:'';position:absolute;left:0;right:0;bottom:0;height:34px;background:linear-gradient(transparent,#141518);pointer-events:none;border-radius:0}
 #rs-body.sw{animation:rsfade .26s ease both}
 @keyframes rsfade{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
 #rs-body{padding:6px 16px calc(34px + env(safe-area-inset-bottom))}
@@ -191,14 +199,17 @@ let cur=null,state=0,curMode=null,toolIdx={},stM={};try{const m=JSON.parse(local
 const saveM=()=>{try{localStorage.setItem('rs_modes',JSON.stringify({t:toolIdx,s:stM,m:curMode&&curMode.k}))}catch(e){}};
 const H=()=>{const mx=Math.round(innerHeight*.36),c=44+body.scrollHeight-(body.clientHeight>0&&state===0?0:0);return [44,Math.max(150,Math.min(mx,44+(body.firstElementChild?body.scrollHeight:60)+6)),innerHeight-58-96-8]};
 let aoT=0;function autoOpen(){setTimeout(()=>{const t=cur;if(!t||t.all||t.room||t.edit||!t.items||t.items.length!==1||state<1||Date.now()-aoT<900||live.querySelector('.rs-cur'))return;aoT=Date.now();const b=grid.querySelector('button');if(b){b.click();setTimeout(()=>{if(state===1)setState(1)},250)}},120)}
-function setState(s,anim){state=Math.max(0,Math.min(2,s));if(state>0)autoOpen();sheet.classList.remove('drag');sheet.style.height=H()[state]+'px';chev.innerHTML=state>0?IC.down:IC.up}
+function setState(s,anim){state=Math.max(0,Math.min(2,s));sheet.dataset.s=state;if(state>0)autoOpen();sheet.classList.remove('drag');sheet.style.height=H()[state]+'px';chev.innerHTML=state>0?IC.down:IC.up}
 function closeCards(){[...live.children].forEach(e=>{const open=e.classList.contains('rs-cur')||e.classList.contains('show')||e.style.display!=='none';if(!open)return;const x=e.querySelector('.ku-h button');if(x)try{x.click()}catch(_){}e.classList.remove('show');e.style.display='none';e.classList.remove('rs-cur')})}
 function hideCards(){[...live.children].forEach(e=>e.classList.remove('rs-cur'))}
 function runT(target){K.close();closeCards();const b=K.find(target);if(b)b.click();else console.log('rs: missing '+target)}
 function toolBtn(t,i,mode){const b=$('button',null,tabs,t.i+'<span>'+t.n+'</span>');b.onclick=()=>{popClose();if(cur===t&&state>0){setState(0);return}toolIdx[mode.k]=i;renderTab(t);setState(Math.max(state,1));saveM()}}
-const IL=[[/قياس/,'<rect x="3" y="8.5" width="18" height="7" rx="2"/><path d="M7 8.5v3M11 8.5v2M15 8.5v3M19 8.5v2"/>'],[/شخصية|ركّب/,'<circle cx="12" cy="8" r="3.2"/><path d="M5.5 20c.6-3.8 3.2-6 6.5-6s5.9 2.2 6.5 6"/>'],[/إضافة|مجسم|\+/,'<path d="M12 5v14M5 12h14"/>'],[/واقعي/,'<path d="M7 4h10l-1 5a4 4 0 0 1-8 0zM12 13v7M9 20h6"/>'],[/عربي/,'<path d="M4 15v-3l2-4h12l2 4v3zM7 18v-3M17 18v-3"/><circle cx="8" cy="13" r=".6"/><circle cx="16" cy="13" r=".6"/>'],[/GLB|استيراد/,'<path d="M12 4v11M7.5 10.5 12 15l4.5-4.5M5 19h14"/>'],[/مصابيح|إضاءة|توهج/,'<path d="M9.5 17.5h5M10.5 20.5h3M12 3.5a5.5 5.5 0 0 0-3.3 9.9c.5.4.8 1 .9 1.6h4.8c.1-.6.4-1.2.9-1.6A5.5 5.5 0 0 0 12 3.5z"/>'],[/قماش/,'<path d="M4 7c3-2 5 2 8 0s5 2 8 0v10c-3 2-5-2-8 0s-5-2-8 0z"/>'],[/غطّي/,'<rect x="5" y="5" width="14" height="14" rx="4"/><path d="M9 12l2 2 4-4"/>'],[/طبقات/,'<path d="M12 4 4 8.5 12 13l8-4.5zM4 12.5l8 4.5 8-4.5M4 16.5l8 4.5 8-4.5"/>'],[/أدوات/,'<circle cx="12" cy="12" r="3"/><path d="M12 3.5v3M12 17.5v3M3.5 12h3M17.5 12h3"/>'],[/لف/,'<path d="M19 8a7.5 7.5 0 1 0 1.5 5M19 3.5V8h-4.5"/>'],[/كبّر/,'<circle cx="11" cy="11" r="6"/><path d="M20 20l-4.2-4.2M11 8.5v5M8.5 11h5"/>'],[/صغّر/,'<circle cx="11" cy="11" r="6"/><path d="M20 20l-4.2-4.2M8.5 11h5"/>'],[/لون|خامة|خامات/,'<path d="M12 3.5c4.5 4.5 6.5 7.2 6.5 10a6.5 6.5 0 0 1-13 0c0-2.8 2-5.5 6.5-10z"/>'],[/حذف/,'<path d="M5 7h14M9.5 7V4.5h5V7M7 7l.8 12.5h8.4L17 7"/>'],[/مودلينج|فيس|الفيسات/,'<path d="M12 3.5 19.5 8v8L12 20.5 4.5 16V8zM12 12 4.5 8M12 12l7.5-4M12 12v8.5"/>'],[/صور|وجوه/,'<rect x="4" y="5.5" width="16" height="13" rx="3.5"/><circle cx="9" cy="10.5" r="1.5"/><path d="M5 17l5-4.5 3 3 2-2 4 3.5"/>'],[/منظور|غرفة|الغرفة/,'<path d="M3.5 9.5 12 4l8.5 5.5V20h-17z"/><path d="M9.5 20v-6h5v6"/>'],[/بيئة|نجوم|سماء/,'<path d="M12 4.5l1.6 4.4 4.4 1.6-4.4 1.6L12 16.5l-1.6-4.4L6 10.5l4.4-1.6z"/>'],[/جودة|أداء/,'<path d="M5 17a7 7 0 1 1 14 0M12 17l3.5-5"/>'],[/حركة|سرعة|مسار|تايم|كسر/,'<path d="M4 12h3l2.5-6 4 12 2.5-6h4"/>'],[/كاميرا/,'<rect x="3.5" y="7" width="12" height="10" rx="3"/><path d="M15.5 11l5-3v8l-5-3"/>'],[/صورة/,'<rect x="4" y="6" width="16" height="12" rx="3.5"/><circle cx="12" cy="12" r="2.8"/>'],[/فيديو/,'<rect x="3.5" y="6.5" width="17" height="11" rx="3.5"/><path d="M10.5 9.8v4.4l3.6-2.2z"/>'],[/حفظ|ملف|فتح/,'<path d="M6 3.5h8l4 4V20.5H6zM14 3.5v4h4"/>'],[/الإعدادات/,'<circle cx="12" cy="12" r="3"/><path d="M12 3.5v2.5M12 18v2.5M3.5 12H6M18 12h2.5M6 6l1.8 1.8M16.2 16.2 18 18M18 6l-1.8 1.8M7.8 16.2 6 18"/>']];
+const IL=[[/قياس/,'<rect x="3" y="8.5" width="18" height="7" rx="2"/><path d="M7 8.5v3M11 8.5v2M15 8.5v3M19 8.5v2"/>'],[/شخصية|ركّب/,'<circle cx="12" cy="8" r="3.2"/><path d="M5.5 20c.6-3.8 3.2-6 6.5-6s5.9 2.2 6.5 6"/>'],[/إضافة|مجسم|\+/,'<path d="M12 5v14M5 12h14"/>'],[/واقعي/,'<path d="M7 4h10l-1 5a4 4 0 0 1-8 0zM12 13v7M9 20h6"/>'],[/عربي/,'<path d="M4 15v-3l2-4h12l2 4v3zM7 18v-3M17 18v-3"/><circle cx="8" cy="13" r=".6"/><circle cx="16" cy="13" r=".6"/>'],[/استيراد/,'<path d="M12 4v11M7.5 10.5 12 15l4.5-4.5M5 19h14"/>'],[/مصابيح|إضاءة|توهج/,'<path d="M9.5 17.5h5M10.5 20.5h3M12 3.5a5.5 5.5 0 0 0-3.3 9.9c.5.4.8 1 .9 1.6h4.8c.1-.6.4-1.2.9-1.6A5.5 5.5 0 0 0 12 3.5z"/>'],[/قماش/,'<path d="M4 7c3-2 5 2 8 0s5 2 8 0v10c-3 2-5-2-8 0s-5-2-8 0z"/>'],[/غطّي/,'<rect x="5" y="5" width="14" height="14" rx="4"/><path d="M9 12l2 2 4-4"/>'],[/طبقات/,'<path d="M12 4 4 8.5 12 13l8-4.5zM4 12.5l8 4.5 8-4.5M4 16.5l8 4.5 8-4.5"/>'],[/أدوات/,'<circle cx="12" cy="12" r="3"/><path d="M12 3.5v3M12 17.5v3M3.5 12h3M17.5 12h3"/>'],[/لف/,'<path d="M19 8a7.5 7.5 0 1 0 1.5 5M19 3.5V8h-4.5"/>'],[/كبّر/,'<circle cx="11" cy="11" r="6"/><path d="M20 20l-4.2-4.2M11 8.5v5M8.5 11h5"/>'],[/صغّر/,'<circle cx="11" cy="11" r="6"/><path d="M20 20l-4.2-4.2M8.5 11h5"/>'],[/لون|خامة|خامات/,'<path d="M12 3.5c4.5 4.5 6.5 7.2 6.5 10a6.5 6.5 0 0 1-13 0c0-2.8 2-5.5 6.5-10z"/>'],[/حذف/,'<path d="M5 7h14M9.5 7V4.5h5V7M7 7l.8 12.5h8.4L17 7"/>'],[/مودلينج|فيس|الفيسات/,'<path d="M12 3.5 19.5 8v8L12 20.5 4.5 16V8zM12 12 4.5 8M12 12l7.5-4M12 12v8.5"/>'],[/صور|وجوه/,'<rect x="4" y="5.5" width="16" height="13" rx="3.5"/><circle cx="9" cy="10.5" r="1.5"/><path d="M5 17l5-4.5 3 3 2-2 4 3.5"/>'],[/منظور|غرفة|الغرفة/,'<path d="M3.5 9.5 12 4l8.5 5.5V20h-17z"/><path d="M9.5 20v-6h5v6"/>'],[/بيئة|نجوم|سماء/,'<path d="M12 4.5l1.6 4.4 4.4 1.6-4.4 1.6L12 16.5l-1.6-4.4L6 10.5l4.4-1.6z"/>'],[/جودة|أداء/,'<path d="M5 17a7 7 0 1 1 14 0M12 17l3.5-5"/>'],[/^حركة$/,'<rect x="4" y="5" width="16" height="14" rx="3.5"/><path d="M10.5 9.5v5l4-2.5z"/>'],[/مسار/,'<circle cx="6" cy="17.5" r="2"/><circle cx="18" cy="6.5" r="2"/><path d="M8 17.5c6 0 2-11 8-11"/>'],[/سرعة/,'<path d="M5 17a7 7 0 1 1 14 0"/><path d="M12 17l3-4.5"/>'],[/كسر/,'<path d="M12 3.5v5M12 15.5v5M3.5 12h5M15.5 12h5M6 6l3 3M15 15l3 3M18 6l-3 3M9 15l-3 3"/>'],[/تايم|الزمن/,'<path d="M4 7h9M4 12h14M4 17h7"/><circle cx="16" cy="7" r="1.6"/><circle cx="9" cy="17" r="1.6"/>'],[/GLB$/,'<path d="M12 3.5 19 7.5v9l-7 4-7-4v-9z"/><path d="M5 7.5l7 4 7-4M12 11.5v9"/>'],[/حركة|سرعة|مسار|تايم|كسر/,'<path d="M4 12h3l2.5-6 4 12 2.5-6h4"/>'],[/كاميرا/,'<rect x="3.5" y="7" width="12" height="10" rx="3"/><path d="M15.5 11l5-3v8l-5-3"/>'],[/صورة/,'<rect x="4" y="6" width="16" height="12" rx="3.5"/><circle cx="12" cy="12" r="2.8"/>'],[/فيديو/,'<rect x="3.5" y="6.5" width="17" height="11" rx="3.5"/><path d="M10.5 9.8v4.4l3.6-2.2z"/>'],[/حفظ|ملف|فتح/,'<path d="M6 3.5h8l4 4V20.5H6zM14 3.5v4h4"/>'],[/الإعدادات/,'<circle cx="12" cy="12" r="3"/><path d="M12 3.5v2.5M12 18v2.5M3.5 12H6M18 12h2.5M6 6l1.8 1.8M16.2 16.2 18 18M18 6l-1.8 1.8M7.8 16.2 6 18"/>']];
 const iconOf=l=>{const m=IL.find(x=>x[0].test(l));return S(m?m[1]:'<rect x="5" y="5" width="14" height="14" rx="5"/>')};
-function itemBtn(p,l,tg,mk){const b=$('button',null,p,iconOf(l)+'<span>'+l+'</span>');b.onclick=()=>{runT(tg);if(state<1)setState(1);if(mk&&curMode&&mk!==curMode.k)suggest(mk)};return b}
+const REQSEL=new Set(['كسر','قماش','غطّي المحدد','محرر الفيسات','لف شمال','لف يمين','كبّر','صغّر','لون','حذف']);
+let toastT=0;function toast(m){let t=document.getElementById('rs-toast');if(!t){t=$('div','rs-toast',R)}t.textContent=m;t.classList.add('show');clearTimeout(toastT);toastT=setTimeout(()=>t.classList.remove('show'),2600)}
+window.alert=m=>toast(String(m));
+function itemBtn(p,l,tg,mk){const b=$('button',null,p,iconOf(l)+'<span>'+l+'</span>');b.onclick=()=>{if(REQSEL.has(l)&&!selected()){toast('اختار مجسم من المشهد الأول');return}runT(tg);if(state<1)setState(1);if(mk&&curMode&&mk!==curMode.k)suggest(mk)};return b}
 function renderTab(t){cur=t;title.textContent=t.n;grid.innerHTML='';body.classList.remove('sw');void body.offsetWidth;body.classList.add('sw');
  if(t.all){const q=$('input','rs-srch',grid);q.placeholder='ابحث عن أداة';q.type='search';const box=$('div',null,grid);box.style.cssText='display:contents';
   const draw=f=>{[...grid.children].forEach(c=>{if(c!==q)c.remove()});
@@ -240,7 +251,7 @@ function setFab(p){if(p)phase=p;const f=fabInfo(),k=phase+f.l;if(k===fabKey)retu
 let fabAct=()=>{};
 fab.onclick=e=>{e.stopPropagation();fabAct()};
 // adoption of floating panels into the sheet
-const SKIP=new Set(['rs','ku','top','bot','faces','kksvtoast','kksvbar','vwbar','kk-tlg','ku-set','scanov']);
+const SKIP=new Set(['rs','ku','top','bot','kksvtoast','kksvbar','vwbar','kk-tlg','ku-set','scanov']);
 const seen=new WeakSet();
 function adopt(){
  const v=document.getElementById('vwbar');if(v&&v.parentElement!==vw)vw.appendChild(v);
