@@ -97,19 +97,6 @@ async function rigItem(G){
  CHARS.push(G);curCH=G;const pref=clips.findIndex(c=>/^Idle_Loop$/.test(c.name));charPlay(G,pref>=0?pref:0);charUI();select(G);
  return {theta:rigInfo.theta,warn,verts:nv,meshes:meshes.length,maxX:maxX/f,ay:ay/f,H:Hm}}
 window.rigApi={rigItem,isStatic};
-// ---- زرار
-const dl=document.getElementById('del'),bt=document.createElement('button');bt.textContent='🦴 عضم';
-bt.id='brig';bt.style.cssText='min-width:36px;padding:8px;font-size:15px';
-(function(){ // الشريط الجديد (#ku-sel) بيظهر لما تحدد عنصر — نحط الزرار فيه، وإلا نرجع للشريط القديم
-  const sb=document.getElementById('ku-sel');
-  if(sb){sb.appendChild(bt);bt.title='ركّب عضم'}else if(dl&&dl.parentNode){dl.parentNode.insertBefore(bt,dl)}
-})();
-bt.onclick=async()=>{const G=(typeof sel!=='undefined'&&sel)||null;if(!G){alert('اختار شخصية ثابتة الأول (دوس عليها)');return}
- if(G.userData.ch){alert('الشخصية دي فيها عضم أصلاً');return}
- let ph=false;G.traverse(m=>{if(m.userData&&m.userData.ph)ph=true});if(ph){alert('الشخصية لسه بتتحمّل، استنى ثانية');return}
- bt.disabled=true;const t0=bt.textContent;bt.textContent='⏳ بيركّب...';
- try{const r=await rigItem(G);if(r.warn)alert(r.warn)}catch(e){alert('التركيب فشل: '+(e.message||e))}
- bt.disabled=false;bt.textContent=t0};
 // ---- حفظ وفتح
 const _js=JSON.stringify;JSON.stringify=function(v,...a){if(v&&typeof v==='object'&&Array.isArray(v.items)&&v.W!==undefined&&!v.RIG&&!window.__opsCap){try{const F=items.filter(o=>!o.userData.glb),R=[];F.forEach((o,i)=>{if(o.userData.rigged&&v.items[i]){const e=v.items[i];e.ck=e.cc=e.pq=e.pk=undefined;R.push(i)}});if(R.length)v.RIG=R}catch(e){}}return _js.call(this,v,...a)};
 const _lr=window.loadRoom;window.loadRoom=function(d){const r=_lr(d);if(!d||window.__opsClone||!d.RIG)return r;

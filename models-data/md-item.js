@@ -162,7 +162,6 @@ function paint(){
  if(k==='char'){
   bd.appendChild(sec('الكراكتر'));
   bd.appendChild(grid(
-   btn('🦴 العضم',()=>{const b=$('brig');if(b)b.click()}),
    btn('🙂 محرر الفيسات',()=>{const b=$('qdopen');if(b)b.click()})
   ));
  }
