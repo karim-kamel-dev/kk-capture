@@ -1552,7 +1552,7 @@ function faceBuild(G,buf){const c=G.userData.ch,o=c.o;return new Promise((ok,no)
  const holder=new THREE.Group();o.add(holder);holder.position.copy(pos);holder.scale.setScalar(sAuto);holder.updateMatrixWorld(true);
  head.attach(holder);const base=holder.matrix.clone();
  const tex=fm.material.map||null;if(tex)tex.colorSpace=THREE.SRGBColorSpace;
- const mat=new THREE.MeshStandardMaterial({map:tex,color:0xffffff,roughness:.8,metalness:0,transparent:true,vertexColors:true,polygonOffset:true,polygonOffsetFactor:-2,polygonOffsetUnits:-2,side:THREE.DoubleSide});
+ const mat=new THREE.MeshBasicMaterial({map:tex,color:0xffffff,transparent:true,vertexColors:true,polygonOffset:true,polygonOffsetFactor:-2,polygonOffsetUnits:-2,side:THREE.DoubleSide});
  fm.material=mat;fm.position.set(0,0,0);fm.rotation.set(0,0,0);fm.scale.set(1,1,1);fm.castShadow=false;holder.add(fm);
  try{faceConform(o,holder,fm,hm)}catch(e){console.warn('conform',e)}
  if(!geo.attributes.normal)geo.computeVertexNormals();
