@@ -21,26 +21,26 @@ function alignTo(mesh,axis){mesh.quaternion.setFromUnitVectors(new THREE.Vector3
 // ---- move: arrows + free centre
 const GM=new THREE.Group(),GR=new THREE.Group(),GS=new THREE.Group();
 [GM,GR,GS].forEach(g=>{g.renderOrder=999;G.add(g)});
-const SHAFT=new THREE.CylinderGeometry(.028,.028,.6,12),CONE=new THREE.CylinderGeometry(0,.085,.22,18);
+const SHAFT=new THREE.CylinderGeometry(.03,.03,.38,12),CONE=new THREE.CylinderGeometry(0,.085,.19,18);
 AX.forEach(a=>{
- const s=add(new THREE.Mesh(SHAFT,MATS[a.k]),'move',a.k,GM);alignTo(s,a.v);s.position.copy(a.v).multiplyScalar(.34);
- const c=add(new THREE.Mesh(CONE,MATS[a.k]),'move',a.k,GM);alignTo(c,a.v);c.position.copy(a.v).multiplyScalar(.72);
- proxy(new THREE.CylinderGeometry(.085,.085,.98,8),'move',a.k,a.v.clone().multiplyScalar(.49),GM).quaternion.copy(s.quaternion);
+ const s=add(new THREE.Mesh(SHAFT,MATS[a.k]),'move',a.k,GM);alignTo(s,a.v);s.position.copy(a.v).multiplyScalar(.24);
+ const c=add(new THREE.Mesh(CONE,MATS[a.k]),'move',a.k,GM);alignTo(c,a.v);c.position.copy(a.v).multiplyScalar(.5);
+ proxy(new THREE.CylinderGeometry(.09,.09,.7,8),'move',a.k,a.v.clone().multiplyScalar(.35),GM).quaternion.copy(s.quaternion);
 });
 const FREE=add(new THREE.Mesh(new THREE.SphereGeometry(.1,18,14),MAT_FREE),'move','all',GM);
 proxy(new THREE.SphereGeometry(.19,10,8),'move','all',null,GM);
 // ---- rotate: rings
 AX.forEach(a=>{
- const r=add(new THREE.Mesh(new THREE.TorusGeometry(.72,.019,10,72),MATS[a.k]),'rot',a.k,GR);
+ const r=add(new THREE.Mesh(new THREE.TorusGeometry(.52,.019,10,72),MATS[a.k]),'rot',a.k,GR);
  if(a.k==='x')r.rotation.y=Math.PI/2;else if(a.k==='y')r.rotation.x=Math.PI/2;
- const p=proxy(new THREE.TorusGeometry(.72,.06,6,40),'rot',a.k,null,GR);p.rotation.copy(r.rotation);
+ const p=proxy(new THREE.TorusGeometry(.52,.06,6,40),'rot',a.k,null,GR);p.rotation.copy(r.rotation);
 });
 // ---- scale: axis handles + uniform corner
-const CUBE=new THREE.BoxGeometry(.105,.105,.105),DIAG=new THREE.Vector3(1,1,1).normalize().multiplyScalar(.62);
+const CUBE=new THREE.BoxGeometry(.105,.105,.105),DIAG=new THREE.Vector3(1,1,1).normalize().multiplyScalar(.44);
 AX.forEach(a=>{
- const s=add(new THREE.Mesh(SHAFT,MATS[a.k]),'scl',a.k,GS);alignTo(s,a.v);s.position.copy(a.v).multiplyScalar(.34);
- const h=add(new THREE.Mesh(CUBE,MATS[a.k]),'scl',a.k,GS);h.position.copy(a.v).multiplyScalar(.7);
- proxy(new THREE.CylinderGeometry(.085,.085,.98,8),'scl',a.k,a.v.clone().multiplyScalar(.49),GS).quaternion.copy(s.quaternion);
+ const s=add(new THREE.Mesh(SHAFT,MATS[a.k]),'scl',a.k,GS);alignTo(s,a.v);s.position.copy(a.v).multiplyScalar(.24);
+ const h=add(new THREE.Mesh(CUBE,MATS[a.k]),'scl',a.k,GS);h.position.copy(a.v).multiplyScalar(.48);
+ proxy(new THREE.CylinderGeometry(.09,.09,.7,8),'scl',a.k,a.v.clone().multiplyScalar(.35),GS).quaternion.copy(s.quaternion);
 });
 add(new THREE.Mesh(new THREE.BoxGeometry(.12,.12,.12),MAT_UNI),'scl','all',GS).position.copy(DIAG);
 proxy(new THREE.BoxGeometry(.2,.2,.2),'scl','all',DIAG,GS);
@@ -58,7 +58,7 @@ function place(){
  G.position.copy(p);
  if(axes==='local')G.quaternion.copy(q);else G.quaternion.identity();
  const d=cam.position.distanceTo(p);
- G.scale.setScalar(Math.max(.05,d*.2));
+ G.scale.setScalar(Math.max(.05,d*.14));
  GM.visible=mode==='move';GR.visible=mode==='rot';GS.visible=mode==='scl';
 }
 // ---- interaction
@@ -134,7 +134,7 @@ function paint(){
 const SV=d=>'<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+d+'</svg>';
 const GI={
  move:SV('<path d="M12 3v18M3 12h18"/><path d="m9 6 3-3 3 3M9 18l3 3 3-3M6 9l-3 3 3 3M18 9l3 3-3 3"/>'),
- rot:SV('<path d="M20.4 12a8.4 8.4 0 1 1-2.6-6.1"/><path d="M20.4 4.2v5h-5"/>'),
+ rot:SV('<path d="M12 4.6v14.2"/><ellipse cx="12" cy="12" rx="7" ry="4.1"/><path d="m17.4 10.1 2.7 1.9-2.7 1.9"/><circle cx="12" cy="20.6" r="1.05" fill="currentColor" stroke="none"/>'),
  scl:SV('<path d="M4 20.4v-8.6M4 20.4h8.6"/><path d="m4 20.4 5.8-5.8"/><rect x="12.6" y="3.4" width="8" height="8" rx="1.6"/>'),
  global:SV('<circle cx="12" cy="12" r="8.2"/><ellipse cx="12" cy="12" rx="4" ry="8.2"/><path d="M4 12h16"/>'),
  local:SV('<path d="M12 3.6 20 8v8l-8 4.4L4 16V8z"/><path d="M12 3.6v8.6M20 8l-8 4.2M4 8l8 4.2"/>')
