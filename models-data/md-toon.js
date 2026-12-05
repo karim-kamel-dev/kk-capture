@@ -87,4 +87,3 @@ const D={};['en','es','it','de','fr','zh','ja','ko'].forEach((l,i)=>D[l]={[NAME]
 function go(){if(window.kuT&&kuT.add)kuT.add(D);else setTimeout(go,300)}go();
 })();
 
-;(function(){var s=document.createElement("script");s.src="models-data/md-extras.js";document.body.appendChild(s)})();

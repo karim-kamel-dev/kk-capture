@@ -4,7 +4,7 @@ if(typeof PCHARS==='undefined'||typeof THREE==='undefined'||window.__thumbs)retu
 const KEY='kk_char_thumbs_v1',W=132,Hh=176;let cache={};try{cache=JSON.parse(localStorage.getItem(KEY)||'{}')}catch(e){}
 const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(cache))}catch(e){}};
 const entries=()=>{const L=[];PCHARS.forEach((p,i)=>L.push({id:'p:'+p[0],name:(p[0][0]=='m'?'🧔 ':'👩 ')+p[1],grp:'شخصيات التطبيق (متحركة)',kind:'p',i}));
- if(window.extrasApi)extrasApi.names.forEach(n=>L.push({id:'x:'+n,name:n.replace('👥 ',''),grp:'شخصيات إضافية (ثابتة، تقدر تركّب لها عضم)',kind:'x',n}));return L};
+ return L};
 let R=null,SC=null,CM=null;
 function rig(){if(R)return;R=new THREE.WebGLRenderer({antialias:true,alpha:true,preserveDrawingBuffer:true});R.setSize(W,Hh);R.setPixelRatio(1);R.outputColorSpace=THREE.SRGBColorSpace||"srgb";
  SC=new THREE.Scene();SC.add(new THREE.HemisphereLight(0xffffff,0x667788,1.1));const d=new THREE.DirectionalLight(0xffffff,1.3);d.position.set(1,2,3);SC.add(d);CM=new THREE.PerspectiveCamera(24,W/Hh,.1,50)}
@@ -14,9 +14,7 @@ function shoot(obj){SC.add(obj);obj.updateMatrixWorld(true);const b=new THREE.Bo
 function dressedBuf(i){return new Promise((ok,no)=>{try{loadDressed(i,ok)}catch(e){no(e)}})}
 async function make(e){
  if(e.kind==='p'){const ab=await dressedBuf(e.i);return await new Promise((ok,no)=>new GLTFLoader().parse(ab,'',gl=>{const o=gl.scene;o.traverse(m=>{if(m.isSkinnedMesh)m.frustumCulled=false});const u=shoot(o);o.traverse(m=>{if(m.isMesh){m.geometry.dispose();const mt=m.material;(Array.isArray(mt)?mt:[mt]).forEach(x=>{for(const k in x)if(x[k]&&x[k].isTexture)x[k].dispose();x.dispose()})}});ok(u)},no))}
- await extrasApi.load();const G=CAT[e.n]();for(let t=0;t<60&&!G.userData.ready;t++)await new Promise(r=>setTimeout(r,50));
- // أول طفل هو الكبسولة المؤقتة، لو لسه موجودة نتجاهل
- return shoot(G)}
+ return null}
 // ---- واجهة
 const pd=document.createElement('div');pd.style.cssText='display:none;position:fixed;left:8px;right:8px;top:60px;bottom:90px;z-index:7;background:#161b24f2;border:1px solid #2a3550;border-radius:12px;padding:8px;flex-direction:column;gap:6px;color:#dde;font-size:13px';
 const hd=document.createElement('div');hd.style.cssText='display:flex;justify-content:space-between;align-items:center';hd.innerHTML='<b>🖼️ قايمة الشخصيات</b>';const st=document.createElement('span');st.style.cssText='font-size:11px;color:#9ab';hd.appendChild(st);pd.appendChild(hd);
