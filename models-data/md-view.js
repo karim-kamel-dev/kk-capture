@@ -63,7 +63,7 @@ function paint(){
 function ui(){
   if(bar)return;
   bar=document.createElement('section');bar.id='vwbar';
-  bar.style.cssText='position:fixed;left:8px;bottom:86px;z-index:2147482000;display:block;background:#0e131b;border:1px solid #2a3648;border-radius:10px;padding:4px;direction:rtl';
+  bar.style.cssText='position:fixed;right:8px;top:54px;left:auto;bottom:auto;z-index:2147482000;display:flex;align-items:center;gap:2px;background:#0e131b;border:1px solid #2a3648;border-radius:10px;padding:4px;direction:rtl';
   bar.innerHTML='<span style="display:inline-block;color:#8fa3bd;font-size:11px;margin-left:4px">الرؤية:</span>'+
    '<button id="vw_wire" style="border:1px solid #2a3648;background:#141a24;color:#c7d6ea;border-radius:7px;padding:3px 8px;margin:0 2px;font-size:11px">شبكي</button>'+
    '<button id="vw_solid" style="border:1px solid #2a3648;background:#141a24;color:#c7d6ea;border-radius:7px;padding:3px 8px;margin:0 2px;font-size:11px">عادي</button>'+
