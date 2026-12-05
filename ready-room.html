@@ -1487,7 +1487,7 @@ function poseLoad(G,q){const c=G.userData.ch;c.frozen=true;c.o.traverse(b=>{if(b
 window.poseStart=poseStart;window.poseDump=poseDump;window.poseSelect=poseSelect;window.poseEnd=poseEnd;
 
 const FACEPRI=['jawOpen','mouthSmile_L','mouthSmile_R','eyeBlink_L','eyeBlink_R','browInnerUp','mouthPucker','cheekPuff'];
-function headBone(o){let h=null;o.traverse(b=>{if(b.isBone&&/^head$/i.test(b.name))h=b});return h}
+function headBone(o){let h=null;o.traverse(b=>{if(b.isBone&&/^(?:.*[_:.\s])?head$/i.test(b.name))h=b});return h}
 function headMetrics(o,head){ // bind pose, in o space
  const box=new THREE.Box3();let n=0;const inv=new THREE.Matrix4().copy(o.matrixWorld).invert(),v=new THREE.Vector3();
  o.traverse(m=>{if(!m.isSkinnedMesh)return;const bi=m.skeleton.bones.indexOf(head);if(bi<0)return;const g=m.geometry,P=g.attributes.position,SI=g.attributes.skinIndex,SW=g.attributes.skinWeight,M=new THREE.Matrix4().multiplyMatrices(inv,m.matrixWorld);
@@ -1543,7 +1543,7 @@ $('scanface').onclick=()=>{const G=chSel();if(!G){$('finfo').textContent='ضيف
  const close=()=>{removeEventListener('message',on);try{fr.src='about:blank'}catch(e){}ov.remove()};
  const on=e=>{if(e.origin!==location.origin||e.source!==fr.contentWindow||!e.data||!e.data.kkFace)return;
   if(!(e.data.glb instanceof ArrayBuffer)||!e.data.glb.byteLength){alert('الوش مش اتركّب: الملف وصل فاضي أو بصيغة غلط');return}
-  const g=FCUR.cur;close();faceBuild(g,e.data.glb).catch(err=>{alert('الوش مش اتركّب: '+(err.message||err))})};
+  const g=FCUR.cur;close();faceBuild(g,e.data.glb).catch(err=>{const m='الوش مش اتركّب: '+(err&&err.message||err);$('finfo').textContent=m;$('finfo').style.color='#ff9a9a';alert(m)})};
  x.onclick=close;addEventListener('message',on);ov.append(fr,x);document.body.appendChild(ov)};
 $('fimpf').onchange=e=>{const f=e.target.files[0];if(!f)return;const G=chSel();FCUR.cur=G;f.arrayBuffer().then(b=>faceBuild(G,b)).catch(err=>{alert('الوش مش اتركّب: '+(err.message||err))});e.target.value=''};
 function hueDeg(r,g,b){const mx=Math.max(r,g,b),mn=Math.min(r,g,b),d=mx-mn;if(!d)return 0;let h=mx===r?((g-b)/d)%6:mx===g?(b-r)/d+2:(r-g)/d+4;return (h*60+360)%360}
