@@ -13,15 +13,44 @@ function detect(list){
    if(r.includes('hant')||r.includes('tw')||r.includes('hk')||r.includes('mo'))continue;
    return 'zh'}
   if(CODES.includes(b))return b}
- return 'en'}
+ return 'ar'}
 let cur=null;try{cur=localStorage.getItem(LS)}catch(e){}
-let chosen=CODES.includes(cur);if(!chosen)cur=detect();
+let chosen=CODES.includes(cur);if(!chosen)cur='ar'; // Arabic is the default; the menu still switches
 const AR=/[\u0600-\u06FF]/;
 const esc=s=>s.replace(/[.*+?^${}()|[\]\\\/]/g,'\\$&');
 const rx={};
 function rxFor(l){if(rx[l])return rx[l];const d=D[l];const ks=Object.keys(d).sort((a,b)=>b.length-a.length);
  rx[l]=new RegExp('(?<![\\u0600-\\u06FF])(?:'+ks.map(esc).join('|')+')(?![\\u0600-\\u06FF])','g');return rx[l]}
-function tr(s,l){l=l||cur;if(l==='ar'||!D[l]||!AR.test(s))return s;const d=D[l];return s.replace(rxFor(l),m=>d[m]!=null?d[m]:m)}
+// supplementary entries: XR = english -> target (for text that is english in the source)
+// XA = arabic -> target (for arabic source strings the main dictionaries miss)
+const XR={
+ ar:{"exposure":"تعريض","Device":"الجهاز","60 fps (لو Device يقدر)":"60 إطار/ث (لو الجهاز يقدر)","min ":"أقل ","worst frame":"أسوأ فريم","CPU":"معالج"},
+ en:{"60 fps (لو Device يقدر)":"60 fps (if the device can)","Turn شمال":"Turn left","👥 Woman 56 أ":"👥 Woman 56 A","👥 Woman 56 ب":"👥 Woman 56 B"},
+ es:{"exposure":"exposición"},it:{"exposure":"esposizione"},de:{"exposure":"Belichtung"},fr:{"exposure":"exposition"},zh:{"exposure":"曝光"},ja:{"exposure":"露出"},ko:{"exposure":"노출"}
+};
+const XA={en:{"شيل القماش":"Remove cloth","المكونات":"Components","حقوق وتراخيص":"Credits & licences","Turn شمال":"Turn left","👥 Woman 56 أ":"👥 Woman 56 A","👥 Woman 56 ب":"👥 Woman 56 B"},
+ es:{"شيل القماش":"Quitar tela","المكونات":"Componentes","حقوق وتراخيص":"Créditos y licencias"},
+ it:{"شيل القماش":"Rimuovi stoffa","المكونات":"Componenti","حقوق وتراخيص":"Crediti e licenze"},
+ de:{"شيل القماش":"Stoff entfernen","المكونات":"Komponenten","حقوق وتراخيص":"Danksagungen und Lizenzen"},
+ fr:{"شيل القماش":"Retirer le tissu","المكونات":"Composants","حقوق وتراخيص":"Crédits et licences"},
+ zh:{"شيل القماش":"移除布料","المكونات":"组件","حقوق وتراخيص":"致谢与许可"},
+ ja:{"شيل القماش":"布を外す","المكونات":"コンポーネント","حقوق وتراخيص":"クレジットとライセンス"},
+ ko:{"شيل القماش":"천 제거","المكونات":"구성 요소","حقوق وتراخيص":"크레딧 및 라이선스"}};
+for(const l in XA){D[l]=Object.assign({},D[l]||{},XA[l]);if(rx[l])delete rx[l]}
+const RV={},RX={};
+function revFor(l){
+ if(RV[l])return RV[l];
+ const r={},en=D['en']||{},tgt=D[l]||{};
+ for(const ar in en){const e=en[ar];if(!e||!e.trim())continue;const t=(l==='ar')?ar:tgt[ar];
+  if(t&&t!==e&&!AR.test(e))r[e.trim()]=t}
+ const X=XR[l]||{};for(const k in X)r[k]=X[k];
+ RV[l]=r;return r}
+function rxRev(l){if(RX[l])return RX[l];const r=revFor(l),ks=Object.keys(r).sort((a,b)=>b.length-a.length);
+ RX[l]=new RegExp('(?<![A-Za-z0-9])(?:'+ks.map(esc).join('|')+')(?![A-Za-z0-9])','g');return RX[l]}
+function tr(s,l){l=l||cur;if(!s)return s;let o=s;
+ if(l!=='ar'&&D[l]&&AR.test(o))o=o.replace(rxFor(l),m=>D[l][m]!=null?D[l][m]:m);
+ const r=revFor(l);if(/[A-Za-z]{2,}/.test(o)&&Object.keys(r).length)o=o.replace(rxRev(l),m=>r[m]!=null?r[m]:m);
+ return o}
 const TO=new WeakMap(),LAST=new WeakMap(),AO=new WeakMap();
 const ATT=['placeholder','title','aria-label'];
 function doText(n){
