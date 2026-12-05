@@ -33,3 +33,14 @@ Wigs in md-w0..w5.js (hair meshes extracted and normalized): Quaternius Ultimate
 
 Dressed characters in md-p0..p20.js (21 pre-assembled characters, 11 male + 10 female): Quaternius Ultimate Modular Men/Women Packs, CC0 1.0, https://quaternius.com/packs/ultimatemodularcharacters.html and https://quaternius.com/packs/ultimatemodularwomen.html . GLB conversions from github.com/LuanDucate/Ducz.CharacterCreator (public/models), animations stripped and wrist bones renamed for UAL compatibility; original assets CC0 per Quaternius.
 - Characters_Extras_01 (24 static characters): Elbolillo, CC-BY 4.0, https://sketchfab.com/3d-models/characters-extras-01-1811cbd6cdb744a2beecf9f3ce7a0ded . Credit required. models-data/x01-00.js ... x01-45.js (the GLB stored as base64 text chunks)
+
+Kenney Car Kit 3.1 (15 cars): CC0 1.0, https://kenney.nl/assets/car-kit
+
+Depth Anything V2 Small (depth estimation model, ONNX quantized): Apache-2.0, https://github.com/DepthAnything/Depth-Anything-V2 . Runs fully on-device; the model file is downloaded once and cached.
+onnxruntime-web 1.20.1: MIT, https://github.com/microsoft/onnxruntime
+MediaPipe Tasks Vision 0.10.14 (face landmarker): Apache-2.0, https://github.com/google-ai-edge/mediapipe
+
+Credit required when publishing video made with these assets:
+- Characters_Extras_01 (Elbolillo, CC-BY 4.0): "Characters_Extras_01 by Elbolillo - CC-BY 4.0 - https://sketchfab.com/3d-models/characters-extras-01-1811cbd6cdb744a2beecf9f3ce7a0ded"
+- Rocketbox (MIT): keep the MIT notice with the copyright line from Microsoft-Rocketbox.
+All other assets are CC0 (no attribution required, crediting is polite).
