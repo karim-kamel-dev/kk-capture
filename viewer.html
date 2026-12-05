@@ -197,7 +197,15 @@ function exportPLY(m){const nv=m.vertices.length/3,nt=m.indices.length/3;
     for(let k=0;k<4;k++){dv.setUint8(o++,m.colorsRgba?m.colorsRgba[i*4+k]:255)}}
   for(let t=0;t<nt;t++){dv.setUint8(o++,3);for(let k=0;k<3;k++){dv.setInt32(o,m.indices[t*3+k],true);o+=4}}
   return new Blob([buf],{type:'application/octet-stream'})}
-function exportOBJ(m){const nv=m.vertices.length/3,nt=m.indices.length/3,L=['# kk-capture, units meters, Y up','# '+estNote(m)];
+function exportMTL(m){return new Blob(['# kk-capture\nnewmtl room\nKa 1 1 1\nKd 1 1 1\nKs 0 0 0\nd 1\nillum 1\nmap_Kd room_texture.png\n'],{type:'text/plain'})}
+function exportOBJ(m){const nv=m.vertices.length/3,nt=m.indices.length/3,TX=!!(m.uvs&&m.texturePng),L=['# kk-capture, units meters, Y up','# '+estNote(m)];
+  if(TX){L.push('# textured: keep room.obj, room.mtl and room_texture.png in the same folder','mtllib room.mtl','usemtl room');
+    for(let i=0;i<nv;i++)L.push(`v ${m.vertices[i*3].toFixed(5)} ${m.vertices[i*3+1].toFixed(5)} ${m.vertices[i*3+2].toFixed(5)}`);
+    for(let i=0;i<nv;i++)L.push(`vt ${m.uvs[i*2].toFixed(6)} ${(1-m.uvs[i*2+1]).toFixed(6)}`);
+    for(let i=0;i<nv;i++)L.push(`vn ${m.normals[i*3].toFixed(4)} ${m.normals[i*3+1].toFixed(4)} ${m.normals[i*3+2].toFixed(4)}`);
+    for(let t=0;t<nt;t++){const a=m.indices[t*3]+1,b=m.indices[t*3+1]+1,c=m.indices[t*3+2]+1;L.push(`f ${a}/${a}/${a} ${b}/${b}/${b} ${c}/${c}/${c}`)}
+    return new Blob([L.join('\n')+'\n'],{type:'text/plain'})}
+
   for(let i=0;i<nv;i++){const c=m.colorsRgba;L.push(`v ${m.vertices[i*3].toFixed(5)} ${m.vertices[i*3+1].toFixed(5)} ${m.vertices[i*3+2].toFixed(5)}`+(c?` ${(c[i*4]/255).toFixed(3)} ${(c[i*4+1]/255).toFixed(3)} ${(c[i*4+2]/255).toFixed(3)}`:''))}
   for(let i=0;i<nv;i++)L.push(`vn ${m.normals[i*3].toFixed(4)} ${m.normals[i*3+1].toFixed(4)} ${m.normals[i*3+2].toFixed(4)}`);
   for(let t=0;t<nt;t++){const a=m.indices[t*3]+1,b=m.indices[t*3+1]+1,c=m.indices[t*3+2]+1;L.push(`f ${a}//${a} ${b}//${b} ${c}//${c}`)}
@@ -225,7 +233,7 @@ function exportGLB(m){const nv=m.vertices.length/3,nt=m.indices.length/3;
   dv.setUint32(0,0x46546C67,true);dv.setUint32(4,2,true);dv.setUint32(8,total,true);dv.setUint32(12,js.length,true);dv.setUint32(16,0x4E4F534A,true);u8.set(js,20);
   let p=20+js.length;dv.setUint32(p,off,true);dv.setUint32(p+4,0x004E4942,true);p+=8;for(const c of chunks){u8.set(c,p);p+=c.length}
   return new Blob([buf],{type:'model/gltf-binary'})}
-const exporters={GLB:exportGLB,OBJ:exportOBJ,PLY:exportPLY,STL:exportSTL};
+const exporters={GLB:exportGLB,OBJ:exportOBJ,PLY:exportPLY,STL:exportSTL,MTL:exportMTL};
 
 // ---------- session store (IndexedDB). Local only. Stores capture zips so a backgrounded/killed tab can resume.
 const sessionStore={
@@ -992,34 +1000,166 @@ $('build').onclick=async()=>{
         bm.textContent='بيلزق الصور على السطح…';await new Promise(r=>setTimeout(r));pipe.check();
         const tT=performance.now();
         const tx=await texBake(kdmaps,tris,{W,H,ST,GW,GH,frameBitmap,sharp:poses.map(p=>p.sharpness||0)});
-        if(tx){roomTex=tx;texInfo={ms:Math.round(performance.now()-tT),atlas:tx.size,block:tx.block,pad:tx.pad,capacity:tx.capacity,tris:tris.length,avgViews:tx.avgViews,texels:tx.filled,noView:tx.noView,pngBytes:tx.png?tx.png.length:0,rgbaBytes:tx.size*tx.size*4};window.__atlas=tx.atlas}else texInfo={err:'no atlas size fits '+tris.length+' triangles'}
+        if(tx){roomTex=tx;texInfo={ms:Math.round(performance.now()-tT),atlas:tx.size,block:tx.block,pad:tx.pad,capacity:tx.capacity,tris:tris.length,avgViews:tx.avgViews,texels:tx.filled,noView:tx.noView,patches:tx.patches,borderTris:tx.borderTris,seams:tx.seams,seamJumpBefore:tx.seamJumpBefore,seamJumpAfter:tx.seamJumpAfter,pngBytes:tx.png?tx.png.length:0,rgbaBytes:tx.size*tx.size*4};window.__atlas=tx.atlas}else texInfo={err:'no atlas size fits '+tris.length+' triangles'}
       }catch(e){texInfo={err:String(e&&e.message||e)}}
     }
-// ==TEX-BEGIN== real texturing: bake the capture's photos onto the merged surface.
-// Every triangle gets its own BxB block in a UV atlas, with P texels of padding all round. The padding is not
-// copied from the edge: it is sampled from the same photos, extrapolated past the triangle, so linear filtering
-// never mixes in a neighbour's colour. Per triangle: best 3 views (facing angle x sharpness, same-view bonus
-// so neighbours agree), views rejected where measured depth says something is in front, then a soft blend.
+// ==CLS-BEGIN== surface classification (floor / ceiling / walls / other) from normal + height, room dimensions, floor plan
+function classifyRoom(tris,up,floor,poses,planes){
+  const dot3=(a,b)=>a[0]*b[0]+a[1]*b[1]+a[2]*b[2],n3=a=>{const l=Math.hypot(a[0],a[1],a[2])||1;return[a[0]/l,a[1]/l,a[2]/l]};
+  const cr=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]];
+  up=n3(up);
+  const e1=n3(cr(up,Math.abs(up[0])<0.9?[1,0,0]:[0,0,1])),e2=cr(up,e1);
+  const n=tris.length,A=new Float32Array(n),N=new Float32Array(n*3),H=new Float32Array(n),X=new Float32Array(n),Z=new Float32Array(n);
+  let fh=null;if(floor&&floor.nn&&floor.off!=null){fh=dot3(up,floor.nn.map(v=>v*floor.off))}
+  const hs=[];
+  for(let t=0;t<n;t++){const P=tris[t].p;
+    const a=[P[1][0]-P[0][0],P[1][1]-P[0][1],P[1][2]-P[0][2]],b=[P[2][0]-P[0][0],P[2][1]-P[0][1],P[2][2]-P[0][2]],c=cr(a,b),l=Math.hypot(c[0],c[1],c[2]);
+    A[t]=l/2;const u=l?[c[0]/l,c[1]/l,c[2]/l]:[0,0,0];N.set(u,t*3);
+    const m=[(P[0][0]+P[1][0]+P[2][0])/3,(P[0][1]+P[1][1]+P[2][1])/3,(P[0][2]+P[1][2]+P[2][2])/3];
+    H[t]=dot3(up,m);X[t]=dot3(e1,m);Z[t]=dot3(e2,m);hs.push(H[t])}
+  { // smooth the per-triangle normals over ~2 rings of the welded mesh: TSDF triangles are noisy at 5 cm voxels
+    const q=0.001,vm=new Map(),tv=new Int32Array(n*3);
+    for(let t=0;t<n;t++)for(let k=0;k<3;k++){const p=tris[t].p[k],key=Math.round(p[0]/q)+','+Math.round(p[1]/q)+','+Math.round(p[2]/q);let i=vm.get(key);if(i==null){i=vm.size;vm.set(key,i)}tv[t*3+k]=i}
+    const nvv=vm.size,VN=new Float64Array(nvv*3);
+    for(let it=0;it<2;it++){VN.fill(0);
+      for(let t=0;t<n;t++){const w=A[t];for(let k=0;k<3;k++){const v=tv[t*3+k];VN[v*3]+=N[t*3]*w;VN[v*3+1]+=N[t*3+1]*w;VN[v*3+2]+=N[t*3+2]*w}}
+      for(let t=0;t<n;t++){let a=0,b=0,c=0;for(let k=0;k<3;k++){const v=tv[t*3+k];a+=VN[v*3];b+=VN[v*3+1];c+=VN[v*3+2]}const l=Math.hypot(a,b,c)||1;
+        const sg=(a*N[t*3]+b*N[t*3+1]+c*N[t*3+2])<0?-1:1;N[t*3]=sg*a/l;N[t*3+1]=sg*b/l;N[t*3+2]=sg*c/l}}
+  }
+  if(fh==null){const s=hs.slice().sort((x,y)=>x-y);fh=s[Math.floor(s.length*0.03)]||0}
+  for(let t=0;t<n;t++)H[t]-=fh;
+  const camH=poses.map(p=>dot3(up,[p.camera_to_world[12],p.camera_to_world[13],p.camera_to_world[14]])-fh).sort((x,y)=>x-y);
+  const camMax=camH[camH.length-1]||1.4;
+  const ny=t=>Math.abs(dot3(up,[N[t*3],N[t*3+1],N[t*3+2]]));
+  // classes: 0 floor 1 ceiling 2 wall 3 other-vertical 4 other-horizontal 5 slanted
+  const cls=new Uint8Array(n);
+  // ceiling height from horizontal tris above the cameras
+  let ceil=null;{const bins=new Map();for(let t=0;t<n;t++)if(ny(t)>0.7&&H[t]>camMax+0.25){const k=Math.round(H[t]/0.05);bins.set(k,(bins.get(k)||0)+A[t])}
+    let bk=null,ba=0;for(const [k,a] of bins){const s=a+(bins.get(k-1)||0)+(bins.get(k+1)||0);if(s>ba){ba=s;bk=k}}
+    if(bk!=null&&ba>=0.8){let sw=0,sa=0;for(let t=0;t<n;t++)if(ny(t)>0.7&&Math.abs(H[t]-bk*0.05)<=0.08){sw+=H[t]*A[t];sa+=A[t]}ceil={h:sw/sa,area:sa}}}
+  for(let t=0;t<n;t++){const y=ny(t);
+    if(y>0.7){cls[t]=(H[t]<0.30)?0:(ceil&&Math.abs(H[t]-ceil.h)<=0.08)?1:4}
+    else if(y<0.45)cls[t]=3;else cls[t]=5}
+  // wall axes: dominant yaw of vertical normals (mod 180 deg), plus its perpendicular
+  const hist=new Float64Array(90);
+  const ang=t=>{let a=Math.atan2(dot3(e2,[N[t*3],N[t*3+1],N[t*3+2]]),dot3(e1,[N[t*3],N[t*3+1],N[t*3+2]]));a=((a%Math.PI)+Math.PI)%Math.PI;return a};
+  for(let t=0;t<n;t++)if(cls[t]===3)hist[Math.min(89,Math.floor(ang(t)/Math.PI*90))]+=A[t];
+  let bi=0,bv=-1;for(let i=0;i<90;i++){const v=hist[i]+0.5*(hist[(i+1)%90]+hist[(i+89)%90])+hist[(i+2)%90]*0.25+hist[(i+88)%90]*0.25;
+    // pair with perpendicular so a corner scores both walls
+    const w=v+0.6*(hist[(i+45)%90]+0.5*(hist[(i+46)%90]+hist[(i+44)%90]));if(w>bv){bv=w;bi=i}}
+  // refine the axis angle as the area-weighted circular mean (period 90 deg) of vertical normals near an axis
+  let sx=0,sy=0;for(let t=0;t<n;t++)if(cls[t]===3){let a=ang(t);const r=((a-(bi+0.5)/90*Math.PI)%(Math.PI/2)+Math.PI/2)%(Math.PI/2);const d=r>Math.PI/4?r-Math.PI/2:r;if(Math.abs(d)<0.26){sx+=A[t]*Math.cos(4*(a));sy+=A[t]*Math.sin(4*(a))}}
+  const th0=Math.atan2(sy,sx)/4;
+  const axes=[[Math.cos(th0),Math.sin(th0)],[-Math.sin(th0),Math.cos(th0)]]; // in (e1,e2) coordinates
+  const axisOf=t=>{const a=ang(t);let best=-1,bd=0.2618;for(let k=0;k<2;k++){let d=Math.abs(((a-(k?th0+Math.PI/2:th0))%Math.PI+Math.PI*1.5)%Math.PI-Math.PI/2);if(d<bd){bd=d;best=k}}return best};
+  const walls=[];
+  const seeds=(planes||[]).map(pl=>{const nh=[dot3(e1,pl.nn),dot3(e2,pl.nn)],l=Math.hypot(nh[0],nh[1]);return {nn:pl.nn,off:pl.off,dUp:Math.abs(dot3(up,pl.nn)),ax:l>1e-6?[nh[0]/l,nh[1]/l]:null}}).filter(q=>q.ax&&q.dUp<0.35);
+  if(seeds.length){
+    // walls seeded from the viewer's RANSAC planes (robust to the wobbly TSDF normals): every near-vertical triangle goes to the nearest seed plane
+    const mem=seeds.map(()=>[]);
+    for(let t=0;t<n;t++){if(cls[t]!==3&&cls[t]!==5)continue;let bj=-1,bd=0.12;const nx=[N[t*3],N[t*3+1],N[t*3+2]];
+      for(let j=0;j<seeds.length;j++){const sd=seeds[j];if(Math.abs(dot3(nx,sd.nn))<0.75)continue;
+        const m=tris[t].p,c=[(m[0][0]+m[1][0]+m[2][0])/3,(m[0][1]+m[1][1]+m[2][1])/3,(m[0][2]+m[1][2]+m[2][2])/3],d=Math.abs(dot3(c,sd.nn)-sd.off);if(d<bd){bd=d;bj=j}}
+      if(bj>=0)mem[bj].push(t)}
+    const pc=(arr,p)=>{const s=arr.slice().sort((x,y)=>x-y);return s[Math.min(s.length-1,Math.floor(s.length*p))]};
+    seeds.forEach((sd,j)=>{const ms=mem[j];let sa=0,sw=0;for(const t of ms){sa+=A[t];sw+=(X[t]*sd.ax[0]+Z[t]*sd.ax[1])*A[t]}
+      if(sa<0.8)return;const perp=[-sd.ax[1],sd.ax[0]],al=ms.map(t=>X[t]*perp[0]+Z[t]*perp[1]),hh=ms.map(t=>H[t]);
+      const h0=pc(hh,0.03),h1=pc(hh,0.97);if(h1-h0<0.8)return;
+      walls.push({axis:j,d:sw/sa,area:sa,tris:ms.length,h0,h1,a0:pc(al,0.02),a1:pc(al,0.98),normal:sd.ax,seed:j});for(const t of ms)cls[t]=2})
+  }else
+  for(let k=0;k<2;k++){
+    const ax=axes[k],bins=new Map(),ids=[];
+    for(let t=0;t<n;t++)if(cls[t]===3&&axisOf(t)===k){ids.push(t);const d=X[t]*ax[0]+Z[t]*ax[1],b=Math.round(d/0.04);bins.set(b,(bins.get(b)||0)+A[t])}
+    const used=new Set();
+    for(let rep=0;rep<5;rep++){
+      let bk=null,ba=0;for(const [b,a] of bins){if(used.has(b))continue;const s=a+(bins.get(b-1)||0)+(bins.get(b+1)||0);if(s>ba){ba=s;bk=b}}
+      if(bk==null||ba<0.8)break;
+      for(let q=-3;q<=3;q++)used.add(bk+q);
+      const mem=ids.filter(t=>Math.abs((X[t]*ax[0]+Z[t]*ax[1])-bk*0.04)<=0.08);
+      let sw=0,sa=0;for(const t of mem){sw+=(X[t]*ax[0]+Z[t]*ax[1])*A[t];sa+=A[t]}
+      const d0=sw/sa,perp=[-ax[1],ax[0]];
+      const al=[],hh=[];for(const t of mem){al.push(X[t]*perp[0]+Z[t]*perp[1]);hh.push(H[t])}
+      const pc=(arr,p)=>{const s=arr.slice().sort((x,y)=>x-y);return s[Math.min(s.length-1,Math.floor(s.length*p))]};
+      const h0=pc(hh,0.03),h1=pc(hh,0.97),a0=pc(al,0.02),a1=pc(al,0.98);
+      if(h1-h0<0.8)continue;
+      walls.push({axis:k,d:d0,area:sa,tris:mem.length,h0,h1,a0,a1,normal:ax});
+      for(const t of mem)cls[t]=2;
+    }
+  }
+  // dims
+  {const used=new Array(walls.length).fill(false),merged=[];
+    for(let i=0;i<walls.length;i++){if(used[i])continue;const g=walls[i];used[i]=true;
+      for(let j=i+1;j<walls.length;j++){if(used[j])continue;const b=walls[j],sg=(g.normal[0]*b.normal[0]+g.normal[1]*b.normal[1]);
+        if(Math.abs(sg)>0.94&&Math.abs(g.d-(sg>0?1:-1)*b.d)<0.3){used[j]=true;const A1=g.area,A2=b.area;g.d=(g.d*A1+(sg>0?1:-1)*b.d*A2)/(A1+A2);g.area=A1+A2;g.tris+=b.tris;g.h0=Math.min(g.h0,b.h0);g.h1=Math.max(g.h1,b.h1);g.a0=Math.min(g.a0,b.a0);g.a1=Math.max(g.a1,b.a1)}}
+      merged.push(g)}
+    walls.length=0;for(const g of merged)walls.push(g)}
+  const dims={};
+  {const pairs=[];for(let i=0;i<walls.length;i++)for(let j=i+1;j<walls.length;j++){const a=walls[i],b=walls[j],par=Math.abs(a.normal[0]*b.normal[0]+a.normal[1]*b.normal[1]);if(par<0.94)continue;
+      // signed offset of b measured along a's normal
+      const sg=(a.normal[0]*b.normal[0]+a.normal[1]*b.normal[1])>0?1:-1,span=Math.abs(a.d-sg*b.d);if(span>=0.6)pairs.push({a:i,b:j,span})}
+    dims.pairs=pairs;dims.axis0=pairs[0]?{span:pairs[0].span,measured:true}:null;dims.axis1=pairs[1]?{span:pairs[1].span,measured:true}:null}
+  const fl=[];for(let t=0;t<n;t++)if(cls[t]===0)fl.push(t);
+  const ext=k=>{if(!fl.length)return null;const ax=axes[k],v=fl.map(t=>X[t]*ax[0]+Z[t]*ax[1]).sort((a,b)=>a-b);return v[Math.floor(v.length*0.98)]-v[Math.floor(v.length*0.02)]};
+  const heightM=ceil?ceil.h:null;
+  const area=[0,0,0,0,0,0];for(let t=0;t<n;t++)area[cls[t]]+=A[t];
+  return {up,e1,e2,axes,th0,fh,camMax,ceil,walls,dims,floorExtent:[ext(0),ext(1)],heightM,cls,area:{floor:area[0],ceiling:area[1],wall:area[2],otherVertical:area[3],otherHorizontal:area[4],slanted:area[5]},n,X,Z,H,A};
+}
+function drawPlan(cv,C,poses){
+  const W=cv.width=640,Hh=cv.height=440,x=cv.getContext('2d');x.direction='ltr';x.textAlign='left';x.fillStyle='#0a0a0c';x.fillRect(0,0,W,Hh);
+  let mnx=1e9,mxx=-1e9,mnz=1e9,mxz=-1e9;
+  const pts=[];for(let t=0;t<C.n;t++)if(C.cls[t]===0||C.cls[t]===2){pts.push([C.X[t],C.Z[t],C.cls[t]])}
+  for(const p of poses){const m=p.camera_to_world,o=[m[12],m[13],m[14]];pts.push([o[0]*C.e1[0]+o[1]*C.e1[1]+o[2]*C.e1[2],o[0]*C.e2[0]+o[1]*C.e2[1]+o[2]*C.e2[2],9])}
+  for(const q of pts){mnx=Math.min(mnx,q[0]);mxx=Math.max(mxx,q[0]);mnz=Math.min(mnz,q[1]);mxz=Math.max(mxz,q[1])}
+  if(!pts.length){x.fillStyle='#9b9ca4';x.font='16px sans-serif';x.fillText('no floor/walls detected',20,40);return null}
+  const pad=40,sc=Math.min((W-2*pad)/Math.max(0.5,mxx-mnx),(Hh-2*pad)/Math.max(0.5,mxz-mnz)),ox=pad-mnx*sc,oz=pad-mnz*sc;
+  const S=(a,b)=>[a*sc+ox,b*sc+oz];
+  x.fillStyle='rgba(120,200,170,.35)';
+  for(const q of pts)if(q[2]===0){const s=S(q[0],q[1]);x.fillRect(s[0]-2,s[1]-2,4,4)}
+  x.lineWidth=5;x.strokeStyle='#ffd60a';x.lineCap='round';
+  const dimTxt=[];
+  for(const w of C.walls){const ax=w.normal,perp=[-ax[1],ax[0]];
+    const p0=[ax[0]*w.d+perp[0]*w.a0,ax[1]*w.d+perp[1]*w.a0],p1=[ax[0]*w.d+perp[0]*w.a1,ax[1]*w.d+perp[1]*w.a1];
+    const a=S(p0[0],p0[1]),b=S(p1[0],p1[1]);x.beginPath();x.moveTo(a[0],a[1]);x.lineTo(b[0],b[1]);x.stroke()}
+  x.lineWidth=2;x.strokeStyle='#4be08a';x.beginPath();
+  poses.forEach((p,i)=>{const m=p.camera_to_world,o=[m[12],m[13],m[14]],s=S(o[0]*C.e1[0]+o[1]*C.e1[1]+o[2]*C.e1[2],o[0]*C.e2[0]+o[1]*C.e2[1]+o[2]*C.e2[2]);i?x.lineTo(s[0],s[1]):x.moveTo(s[0],s[1])});x.stroke();
+  x.fillStyle='#f1f1f4';x.font='15px system-ui,sans-serif';x.direction='rtl';x.textAlign='right';
+  const lines=[],ar=n=>String(n).replace(/[0-9]/g,d=>'٠١٢٣٤٥٦٧٨٩'[d]);
+  for(let k=0;k<2;k++){const d=C.dims['axis'+k];lines.push('المحور '+ar(k+1)+': '+(d?ar(d.span.toFixed(2))+' م من حيطة لحيطة':'حيطة واحدة بس، الأرضية المرئية '+(C.floorExtent[k]?ar(C.floorExtent[k].toFixed(2))+' م':'؟')))}
+  lines.push('الارتفاع: '+(C.heightM!=null?ar(C.heightM.toFixed(2))+' م':'السقف مش ظاهر'));
+  lines.forEach((l,i)=>x.fillText(l,W-12,Hh-12-(lines.length-1-i)*20));
+  x.textAlign='right';
+  const lg=(y,t)=>x.fillText(t,W-40,y);
+  x.fillStyle='#ffd60a';x.fillRect(W-30,14,18,5);x.fillStyle='#f1f1f4';lg(20,'حيطة');
+  x.fillStyle='rgba(120,200,170,.8)';x.fillRect(W-26,34,10,10);x.fillStyle='#f1f1f4';lg(44,'أرضية');
+  x.fillStyle='#4be08a';x.fillRect(W-30,56,18,3);x.fillStyle='#f1f1f4';lg(62,'مسار الكاميرا');
+  return lines;
+}
+window.drawPlan=drawPlan;window.classifyRoom=classifyRoom;
+// ==CLS-END==
+// ==TEX-BEGIN== real texturing v2: per-patch view labels + seam leveling + feathered patch borders.
+// 1) every triangle lists its best views (facing angle x sharpness, occlusion-checked against measured depth)
+// 2) labels are smoothed over the mesh graph (Potts ICM) so triangles form patches that each use ONE photo
+// 3) seam leveling: per-patch RGB offsets solved from the colour jump across every patch border (low-frequency
+//    gradient-domain fix, a least-squares system solved by Gauss-Seidel)
+// 4) the bake uses only the patch's own photo inside a patch, and cross-fades with the neighbour's photo across
+//    each border edge inside the border triangles. Each triangle has its own BxB block plus P texels of padding.
 async function texBake(kdmaps,tris,o){
   o=o||{};
   const B=o.block||8,P=o.pad==null?1:o.pad,C=B+2*P,W=o.W,H=o.H,ST=o.ST,GW=o.GW,GH=o.GH;
   const nTri=tris.length;
   let AT=0;for(const s of(o.sizes||[2048,4096])){if(Math.floor(s/C)**2>=nTri){AT=s;break}}
   if(!nTri||!AT)return null;
-  const per=Math.floor(AT/C);
+  const per=Math.floor(AT/C),NV=kdmaps.length,KEEP=4;
   const CW=Math.max(160,Math.round(W/2)),CH=Math.max(120,Math.round(H/2));
   const cols=[];
-  for(let i=0;i<kdmaps.length;i++){
+  for(let i=0;i<NV;i++){
     const bmp=await o.frameBitmap(kdmaps[i].key);
     const c=document.createElement('canvas');c.width=CW;c.height=CH;
     const x=c.getContext('2d',{willReadFrequently:true});x.drawImage(bmp,0,0,CW,CH);
     cols.push(x.getImageData(0,0,CW,CH).data);
   }
-  const img=new ImageData(AT,AT);
-  const px=img.data;
   const sharp=o.sharp||[];
-  let mxS=1e-6;for(let i=0;i<kdmaps.length;i++){const s=sharp[kdmaps[i].key]||0;if(s>mxS)mxS=s}
-  const NV=kdmaps.length;
+  let mxS=1e-6;for(let i=0;i<NV;i++){const s=sharp[kdmaps[i].key]||0;if(s>mxS)mxS=s}
   const proj=(km,p)=>{
     const m=km.m0,dx=p[0]-m[12],dy=p[1]-m[13],dz=p[2]-m[14];
     const xc=m[0]*dx+m[1]*dy+m[2]*dz,yc=m[4]*dx+m[5]*dy+m[6]*dz,zc=m[8]*dx+m[9]*dy+m[10]*dz;
@@ -1034,55 +1174,98 @@ async function texBake(kdmaps,tris,o){
             (cd[i+1]*(1-fx)+cd[i+5]*fx)*(1-fy)+(cd[j+1]*(1-fx)+cd[j+5]*fx)*fy,
             (cd[i+2]*(1-fx)+cd[i+6]*fx)*(1-fy)+(cd[j+2]*(1-fx)+cd[j+6]*fx)*fy];
   };
-  let nViews=0,nFill=0,nNoView=0,lastKi=-1;
-  const cand=[];const cs=[];
+  // is the point visible from view ki (inside image, not occluded by measured depth)? returns [u,v] or null
+  const seen=(ki,p)=>{
+    const km=kdmaps[ki],pr=proj(km,p);if(!pr)return null;
+    const u=pr[0],v=pr[1];if(u<2||v<2||u>W-2||v>H-2)return null;
+    const gx=Math.round(u/ST),gy=Math.round(v/ST);if(gx<0||gy<0||gx>=GW||gy>=GH)return null;
+    const m=km.m0,vl=Math.hypot(m[12]-p[0],m[13]-p[1],m[14]-p[2]);
+    const dd=km.d3[gy*GW+gx];if(dd&&Math.abs(dd-vl)>Math.max(0.15,0.10*vl))return null;
+    return [u,v];
+  };
+  const colAt=(ki,p)=>{const uv=seen(ki,p);if(!uv)return null;const g=kdmaps[ki].gain||[1,1,1],c=samp(cols[ki],uv[0],uv[1]);return [c[0]*g[0],c[1]*g[1],c[2]*g[2]]};
+  // ---- pass 1: candidates per triangle
+  const candK=new Array(nTri),candS=new Array(nTri),cen=new Array(nTri);
   for(let ti=0;ti<nTri;ti++){
-    const T=tris[ti],Pt=T.p;
+    const Pt=tris[ti].p;
     const e1=[Pt[1][0]-Pt[0][0],Pt[1][1]-Pt[0][1],Pt[1][2]-Pt[0][2]],e2=[Pt[2][0]-Pt[0][0],Pt[2][1]-Pt[0][1],Pt[2][2]-Pt[0][2]];
     let nx=e1[1]*e2[2]-e1[2]*e2[1],ny=e1[2]*e2[0]-e1[0]*e2[2],nz=e1[0]*e2[1]-e1[1]*e2[0];
     const nl=Math.hypot(nx,ny,nz)||1e-9;nx/=nl;ny/=nl;nz/=nl;
-    const cen=[(Pt[0][0]+Pt[1][0]+Pt[2][0])/3,(Pt[0][1]+Pt[1][1]+Pt[2][1])/3,(Pt[0][2]+Pt[1][2]+Pt[2][2])/3];
-    cand.length=0;cs.length=0;
+    const c=[(Pt[0][0]+Pt[1][0]+Pt[2][0])/3,(Pt[0][1]+Pt[1][1]+Pt[2][1])/3,(Pt[0][2]+Pt[1][2]+Pt[2][2])/3];cen[ti]=c;
+    const L=[];
     for(let ki=0;ki<NV;ki++){
-      const km=kdmaps[ki],m=km.m0;
-      let vx=m[12]-cen[0],vy=m[13]-cen[1],vz=m[14]-cen[2];
+      const m=kdmaps[ki].m0;let vx=m[12]-c[0],vy=m[13]-c[1],vz=m[14]-c[2];
       const vl=Math.hypot(vx,vy,vz)||1e-9;vx/=vl;vy/=vl;vz/=vl;
-      const ca=Math.abs(nx*vx+ny*vy+nz*vz);   // double sided: surface-nets winding is not reliable
-      if(ca<0.25)continue;
-      const pr=proj(km,cen);if(!pr)continue;
-      const u=pr[0],v=pr[1];if(u<2||v<2||u>W-2||v>H-2)continue;
-      const gx=Math.round(u/ST),gy=Math.round(v/ST);
-      if(gx<0||gy<0||gx>=GW||gy>=GH)continue;
-      const dd=km.d3[gy*GW+gx];
-      if(dd&&Math.abs(dd-vl)>Math.max(0.15,0.10*vl))continue;
-      const sh=0.35+0.65*((sharp[km.key]||0)/mxS);
-      cand.push(ki);cs.push(ca*ca*ca*sh);
+      const ca=Math.abs(nx*vx+ny*vy+nz*vz);if(ca<0.25)continue;
+      if(!seen(ki,c))continue;
+      L.push([ki,ca*ca*ca*(0.35+0.65*((sharp[kdmaps[ki].key]||0)/mxS))]);
     }
-    const bx=ti%per,by=(ti/per)|0,bpx=bx*C,bpy=by*C;
+    L.sort((a,b)=>b[1]-a[1]);L.length=Math.min(L.length,KEEP);
+    candK[ti]=L.map(x=>x[0]);candS[ti]=L.map(x=>x[1]);
+  }
+  // ---- adjacency (edge opposite vertex k -> neighbour triangle)
+  const q=0.001,vid=new Map(),tv=new Array(nTri);
+  const vkey=p=>Math.round(p[0]/q)+','+Math.round(p[1]/q)+','+Math.round(p[2]/q);
+  for(let t=0;t<nTri;t++){tv[t]=tris[t].p.map(p=>{const k=vkey(p);let i=vid.get(k);if(i==null){i=vid.size;vid.set(k,i)}return i})}
+  const emap=new Map();
+  for(let t=0;t<nTri;t++)for(let k=0;k<3;k++){const a=tv[t][(k+1)%3],b=tv[t][(k+2)%3],key=a<b?a*4294967296+b:b*4294967296+a;let L=emap.get(key);if(!L){L=[];emap.set(key,L)}L.push(t*3+k)}
+  const nb=new Int32Array(nTri*3).fill(-1);
+  for(const L of emap.values())if(L.length===2){nb[L[0]]=(L[1]/3)|0;nb[L[1]]=(L[0]/3)|0}
+  // ---- pass 2: smooth labels
+  const label=new Int32Array(nTri).fill(-1);
+  for(let t=0;t<nTri;t++)if(candK[t].length)label[t]=candK[t][0];
+  const LAM=0.35;let flips=0;
+  for(let it=0;it<6;it++){flips=0;
+    for(let t=0;t<nTri;t++){const ck=candK[t];if(!ck.length)continue;const s0=candS[t][0]||1;let best=label[t],be=1e9;
+      for(let c=0;c<ck.length;c++){let e=1-candS[t][c]/s0;for(let k=0;k<3;k++){const u=nb[t*3+k];if(u>=0&&label[u]>=0&&label[u]!==ck[c])e+=LAM}
+        if(e<be){be=e;best=ck[c]}}
+      if(best!==label[t]){label[t]=best;flips++}}
+  }
+  const patches=new Set();for(let t=0;t<nTri;t++)if(label[t]>=0)patches.add(label[t]);
+  // ---- pass 3: seam leveling
+  const seam=[];let sumBefore=0;
+  for(let t=0;t<nTri;t++)for(let k=0;k<3;k++){const u=nb[t*3+k];if(u<=t||label[t]<0||label[u]<0||label[t]===label[u])continue;
+    const a=tv[t][(k+1)%3],b=tv[t][(k+2)%3];const Pa=tris[t].p[(k+1)%3],Pb=tris[t].p[(k+2)%3];
+    const mid=[(Pa[0]+Pb[0])/2,(Pa[1]+Pb[1])/2,(Pa[2]+Pb[2])/2];
+    const c1=colAt(label[t],mid),c2=colAt(label[u],mid);if(!c1||!c2)continue;
+    const d=[c2[0]-c1[0],c2[1]-c1[1],c2[2]-c1[2]];seam.push([label[t],label[u],d]);sumBefore+=(Math.abs(d[0])+Math.abs(d[1])+Math.abs(d[2]))/3}
+  const off=new Float32Array(NV*3),byL=new Map();
+  for(const e of seam){for(const [x,y,sg] of[[e[0],e[1],1],[e[1],e[0],-1]]){let L=byL.get(x);if(!L){L=[];byL.set(x,L)}L.push([y,sg,e[2]])}}
+  const MU=2;
+  for(let it=0;it<80;it++){
+    for(const [a,L] of byL){for(let ch=0;ch<3;ch++){let s=0;for(const [b,sg,d] of L)s+=off[b*3+ch]+sg*d[ch];off[a*3+ch]=Math.max(-30,Math.min(30,s/(L.length+MU)))}}
+  }
+  let sumAfter=0;for(const e of seam){let s=0;for(let ch=0;ch<3;ch++)s+=Math.abs(off[e[0]*3+ch]-off[e[1]*3+ch]-e[2][ch]);sumAfter+=s/3}
+  // ---- pass 4: bake
+  const img=new ImageData(AT,AT),px=img.data;
+  let nFill=0,nNoView=0,nBorder=0;
+  for(let ti=0;ti<nTri;ti++){
+    const T=tris[ti],Pt=T.p,bx=ti%per,by=(ti/per)|0,bpx=bx*C,bpy=by*C;
     const cvv=T.cv||[T.c,T.c,T.c];
     const avg=[0,1,2].map(k=>((cvv[0]||[128,128,128])[k]+(cvv[1]||[128,128,128])[k]+(cvv[2]||[128,128,128])[k])/3);
-    if(lastKi>=0){for(let q=0;q<cand.length;q++)if(cand[q]===lastKi){cs[q]*=2.2;break}}
-    let use=[];
-    if(cand.length){
-      const ord=cand.map((_,i)=>i).sort((a,b)=>cs[b]-cs[a]).slice(0,3);
-      const tot=ord.reduce((s,i)=>s+cs[i],0)||1;
-      use=ord.map(i=>({ki:cand[i],w:cs[i]/tot}));
-      nViews+=use.length;lastKi=use[0].ki;
-      for(const u of use){const km=kdmaps[u.ki];
-        u.p=[proj(km,Pt[0]),proj(km,Pt[1]),proj(km,Pt[2])];u.cd=cols[u.ki];u.g=km.gain||[1,1,1];}
-    }else nNoView++;
+    const views=[];  // {ki, px:[3 projections], k:edge index or -1}
+    const mkV=(ki,edge)=>{const pr=[proj(kdmaps[ki],Pt[0]),proj(kdmaps[ki],Pt[1]),proj(kdmaps[ki],Pt[2])];if(!pr[0]||!pr[1]||!pr[2])return null;
+      return {ki,pr,edge,cd:cols[ki],g:kdmaps[ki].gain||[1,1,1],o:[off[ki*3],off[ki*3+1],off[ki*3+2]]}};
+    if(label[ti]>=0){const v=mkV(label[ti],-1);if(v)views.push(v)}
+    let border=false;
+    if(views.length)for(let k=0;k<3;k++){const u=nb[ti*3+k];if(u<0||label[u]<0||label[u]===label[ti])continue;
+      if(!seen(label[u],cen[ti]))continue;const v=mkV(label[u],k);if(v){views.push(v);border=true}}
+    if(border)nBorder++;
+    if(!views.length)nNoView++;
     for(let a=-P;a<B+P;a++)for(let b=-P;b<B+P;b++){
-      const ta=(a+0.5)/B,tb=(b+0.5)/B;
-      let r=0,g=0,bl=0,wsum=0;
-      for(const u of use){
-        if(!u.p[0]||!u.p[1]||!u.p[2])continue;
-        const uu=u.p[0][0]+ta*(u.p[1][0]-u.p[0][0])+tb*(u.p[2][0]-u.p[0][0]);
-        const vv=u.p[0][1]+ta*(u.p[1][1]-u.p[0][1])+tb*(u.p[2][1]-u.p[0][1]);
+      const ta=(a+0.5)/B,tb=(b+0.5)/B,bar=[1-ta-tb,ta,tb];
+      let r=0,g=0,bl=0,ws=0,wo=1;
+      for(let i=views.length-1;i>=0;i--){const v=views[i];if(i===0)break;
+        // neighbour across edge opposite vertex v.edge: fades in towards that edge
+        const w=0.5*Math.max(0,1-Math.max(0,bar[v.edge])*3);v.w=w;wo-=w}
+      if(views.length)views[0].w=Math.max(0.0,wo);
+      for(const v of views){if(!(v.w>0))continue;
+        const uu=v.pr[0][0]+ta*(v.pr[1][0]-v.pr[0][0])+tb*(v.pr[2][0]-v.pr[0][0]);
+        const vv=v.pr[0][1]+ta*(v.pr[1][1]-v.pr[0][1])+tb*(v.pr[2][1]-v.pr[0][1]);
         if(uu<0||vv<0||uu>=W||vv>=H)continue;
-        const c=samp(u.cd,uu,vv);r+=c[0]*u.g[0]*u.w;g+=c[1]*u.g[1]*u.w;bl+=c[2]*u.g[2]*u.w;wsum+=u.w;
-      }
+        const c=samp(v.cd,uu,vv);r+=(c[0]*v.g[0]+v.o[0])*v.w;g+=(c[1]*v.g[1]+v.o[1])*v.w;bl+=(c[2]*v.g[2]+v.o[2])*v.w;ws+=v.w}
       const di=((bpy+P+b)*AT+(bpx+P+a))*4;
-      if(wsum>0){px[di]=Math.min(255,r/wsum);px[di+1]=Math.min(255,g/wsum);px[di+2]=Math.min(255,bl/wsum);nFill++}
+      if(ws>0){px[di]=Math.max(0,Math.min(255,r/ws));px[di+1]=Math.max(0,Math.min(255,g/ws));px[di+2]=Math.max(0,Math.min(255,bl/ws));nFill++}
       else{px[di]=avg[0];px[di+1]=avg[1];px[di+2]=avg[2]}
       px[di+3]=255;
     }
@@ -1093,7 +1276,8 @@ async function texBake(kdmaps,tris,o){
   cv.getContext('2d').putImageData(img,0,0);
   const blob=await new Promise(r=>cv.toBlob(r,'image/png'));
   const png=blob?new Uint8Array(await blob.arrayBuffer()):null;
-  return {atlas:cv,png,block:B,pad:P,cell:C,size:AT,capacity:per*per,avgViews:+(nViews/Math.max(1,nTri)).toFixed(2),filled:nFill,noView:nNoView};
+  return {atlas:cv,png,block:B,pad:P,cell:C,size:AT,capacity:per*per,avgViews:+(1+nBorder/Math.max(1,nTri)).toFixed(2),filled:nFill,noView:nNoView,
+    patches:patches.size,borderTris:nBorder,seams:seam.length,seamJumpBefore:+(sumBefore/Math.max(1,seam.length)).toFixed(2),seamJumpAfter:+(sumAfter/Math.max(1,seam.length)).toFixed(2),icmFlipsLast:flips};
 }
 // ==TEX-END==
     const up=upv.slice();
@@ -1113,6 +1297,7 @@ async function texBake(kdmaps,tris,o){
       const spread=Math.max(mx[0]-mn[0],mx[1]-mn[1],mx[2]-mn[2]);dist=Math.max(0.8,spread*1.1);glDirty=glOverlayDirty=true}
     else fit();
     room.floor=floor;room.up=up;
+    try{room.cls=classifyRoom(tris,up,floor,poses,planes);window.__cls=room.cls}catch(e){room.cls=null;console.error('classify',e)}
     if(floor){floorY=floor.off/(floor.nn[1]||1e-9);
       if(!isFinite(floorY)||Math.abs(floorY-center[1])>3)floorY=[Math.min(...poses.map(p=>p.camera_to_world[13]))][0]-1.3;
       if(cube.floor==null)cube.floor=floorY;seat()}
@@ -1127,6 +1312,9 @@ async function texBake(kdmaps,tris,o){
       (planes.length?`اتلاقى ${planes.length} مستوى (${planes.filter(p=>p.vert).length} أفقي و${planes.length-planes.filter(p=>p.vert).length} رأسي)، اتظبّطت عليها ${nSnap} نقطة، واتملت ${nFill} فجوة عليها <b>كتقدير</b> (المسطحات الماليانة دي متخمّنة من المستوى مش متصوّرة)<br>`:'مفيش مستويات واضحة كفاية للتنظيم.<br>')+
       (floor?`مستوى أفقي: ${floor.inl} نقطة، خطأ RMS ${(floor.rms*100).toFixed(1)} سم (اتحط كأرضية تقريبية)<br>`:`الأرضية مش واضحة في التصوير ده.<br>`)+
       `دقة العمق المتوقعة عند ${dmed.toFixed(1)} م: حوالي ${sig} سم${B<0.05?' (المسافة المقطوعة أثناء التصوير صغيرة - العمق تقريبي. امشِ خطوتين وأنت بتصوّر)':''}`;
+    try{const C=room.cls;if(C){let pc=$('planbox');if(!pc){pc=document.createElement('div');pc.id='planbox';pc.style.marginTop='10px';pc.innerHTML="<canvas id='cvplan' style='width:100%;border-radius:12px'></canvas>";bs.parentNode.insertBefore(pc,bs.nextSibling)}
+      const ls=drawPlan($('cvplan'),C,poses),wl=C.walls.length;
+      bs.insertAdjacentHTML('beforeend','<br>تصنيف الأسطح: أرضية '+C.area.floor.toFixed(1)+' م²، '+wl+' حيطة ('+C.area.wall.toFixed(1)+' م²)، '+(C.ceil?'سقف على ارتفاع '+C.ceil.h.toFixed(2)+' م':'السقف مش ظاهر')+'، أسطح تانية '+(C.area.otherVertical+C.area.otherHorizontal+C.area.slanted).toFixed(1)+' م²'+(ls?'<br>'+ls.join(' · '):''))}}catch(e){console.error('plan',e)}
     bm.hidden=true;$('exports').hidden=false;glMeshDirty=true;glDirty=glOverlayDirty=true;
     if(Q.get('cam')!=null){const m=poses[Math.min(NF-1,parseInt(Q.get('cam'))||0)].camera_to_world;const f3=[-m[8],-m[9],-m[10]];
       const dd=0.15;center=[m[12]+f3[0]*dd,m[13]+f3[1]*dd,m[14]+f3[2]*dd];dist=dd+(parseFloat(Q.get('back'))||0);
@@ -1200,7 +1388,7 @@ function canonRoom(){const cams=poses.map(p=>[p.camera_to_world[12],p.camera_to_
   m.estimated=room.estFrac||0;m.wbLocked=room.wbLocked||0;if(m.uvs&&room.tex&&room.tex.png)m.texturePng=room.tex.png;else delete m.uvs;return m}
 document.querySelectorAll('[data-exp]').forEach(b=>b.onclick=()=>{
   if(!room.tris.length)return;
-  const ext=b.dataset.exp;{const m=canonRoom();dl('room.'+ext,KK.exporters[ext.toUpperCase()](m));return}
+  const ext=b.dataset.exp;{const m=canonRoom();dl('room.'+ext,KK.exporters[ext.toUpperCase()](m));if(ext==='obj'&&m.uvs&&m.texturePng){setTimeout(()=>dl('room.mtl',KK.exporters.MTL(m)),400);setTimeout(()=>dl('room_texture.png',new Blob([m.texturePng],{type:'image/png'})),800)}return}
   const cams=poses.map(p=>[p.camera_to_world[12],p.camera_to_world[13],p.camera_to_world[14]]);
   const m=KK.canonicalFromTriSoup(room.tris,{facing:cams});
   if(room.up)KK.alignToFloor(m,room.up,room.floor?{normal:room.floor.nn,offset:room.floor.off}:null);
