@@ -18,7 +18,8 @@ html[dir=ltr] #ku-sel{right:6px!important;left:auto!important}
 #ku-sel .kk-sh button:hover{background:var(--raised)!important;color:var(--tx)}
 #ku-sel .kk-sb{display:grid;grid-template-columns:1fr 1fr;gap:4px}
 #ku-sel .kk-sb button{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;min-width:0;min-height:46px;padding:5px 2px;font-size:10px;line-height:1.15;color:var(--tx)}
-#ku-sel .kk-sb button .kk-lb{display:block;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--tx2);font-size:10px}
+#ku-sel .kk-sb button{min-width:0;overflow:hidden}
+#ku-sel .kk-sb button .kk-lb{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:normal;word-break:break-word;color:var(--tx2);font-size:9.5px;line-height:1.12}
 #ku-sel .kk-sb button svg,#ku-sel .kk-sb button .ki svg{width:18px;height:18px}
 body.kk-smin #ku-sel{width:46px;padding:5px!important}
 body.kk-smin #ku-sel .kk-sb{grid-template-columns:1fr}
@@ -30,7 +31,7 @@ body.kk-smin #ku-sel .kk-lb,body.kk-smin #ku-sel .kk-sh b{display:none}
  #ku-sel{width:216px}
  #ku-sel .kk-sb{grid-template-columns:1fr}
  #ku-sel .kk-sb button{flex-direction:row;justify-content:flex-start;gap:8px;min-height:34px;font-size:11px;padding:5px 8px}
- #ku-sel .kk-sb button .kk-lb{font-size:11px;flex:1;text-align:start}
+ #ku-sel .kk-sb button .kk-lb{display:block;font-size:11px;flex:1;min-width:0;text-align:start;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 }
 /* ---------- التايم لاين ---------- */
 #tlbar.kk-tl{bottom:var(--kb)!important;border-top:1px solid var(--line)!important;background:var(--glass)!important;-webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px)}
@@ -56,13 +57,13 @@ function labFor(b){
  const arUI=!!(window.kuT&&kuT.cur()==='ar');
  let lab=(b.title||'').trim();
  if(arUI){for(const k in AR2){if((b.textContent||'').indexOf(k)>=0){lab=AR2[k];break}}}
- return (lab||'').slice(0,12);
+ return (lab||'').trim();
 }
 function setLabels(){
  [...document.querySelectorAll('#ku-sel .kk-sb button')].forEach(b=>{
   let l=b.querySelector('.kk-lb');
   if(!l){l=document.createElement('span');l.className='kk-lb';b.appendChild(l)}
-  const v=labFor(b);if(l.textContent!==v)l.textContent=v;
+  const v=labFor(b);if(l.textContent!==v)l.textContent=v;if(v&&b.title!==v)b.title=v;
  });
 }
 function buildSide(){
@@ -176,3 +177,6 @@ addEventListener('resize',()=>tick());
 window.sideApi={buildSide,tlInject,gridSearch,thumbsSearch,cfg};
 })();
 ;(function(){var s=document.createElement("script");s.src="models-data/md-glass.js";document.body.appendChild(s)})();
+
+/* i18n batch: labels that stayed Arabic in English mode (video panel, item panel, tiles, sweep) */
+(function(){var d={"سطح فيديو": "Video surface", "التوهج": "Glow", "الفيديو": "Video", "خلّيه متوهج": "Make it glow", "التوهج شغال — اقفله": "Glow on — turn off", "لون التوهج": "Glow color", "خلّيه ينور اللي حواليه": "Light up around it", "بينور اللي حواليه — اقفله": "Lighting on — turn off", "شاشة مسطحة": "Flat screen", "شاشة منحنية": "Curved screen", "تشغيل": "Play", "إيقاف": "Pause", "فيديو من جهازك": "Video from device", "بانل الفيديو الكامل": "Full video panel", "تكرار شغال": "Loop on", "خلّيه يكرر": "Loop it", "الصوت": "Sound", "صوت شغال": "Sound on", "صوت مقفول": "Muted", "شغّل": "Play", "وقّف": "Pause", "الشدة": "Intensity", "اللون": "Color", "رعشة": "Flicker", "الفيديو صامت (شرط التشغيل التلقائي). مقاس الشاشة على مقاس الفيديو نفسه.": "Video is muted (browser autoplay rule). The screen matches the video's own aspect ratio.", "المتصفح مش قادر يشغّل الفيديو ده — جرّب MP4 (H.264).": "This browser can't play that video — try an MP4 (H.264).", "الفيديو الجديد مشتغلش — رجّعت الفيديو القديم. جرّب MP4 (H.264).": "The new video didn't play — restored the previous one. Try an MP4 (H.264).", "باقي الإعدادات (الخامات، الفيزيا، الحركة) في المراحل الجاية.": "More settings (materials, physics, motion) come in later stages.", "يعلّم المجسم المستورد إنه Car عشان الخبطة وتكسير الإزاز يشتغلوا عليه": "Marks the imported model as a Car so crashing and glass breaking work on it", "Animate Camera ودوس لقطة، وبعدين Play.": "Animate the camera, tap a shot, then Play.", "تخفيف الجودة Auto لو الأداء وقع: Off": "Auto quality drop if performance drops: Off", "60 fps (لو Device يقدر)": "60 fps (if the device can)", "قايمة الشخصيات بالصور": "Character list with pictures", "مفيش Save Auto لسه": "No auto-save yet", "Mode Edit الميش On": "Mesh edit mode: On", "ابحث عن Character": "Search for a character", "Length السطح (m)": "Surface length (m)", "1080p Heavy جدا": "1080p — very heavy", "نزّل على Ground": "Drop onto the ground", "عداد FPS: مخفي": "FPS counter: hidden", "إعدادات اللمبة": "Lamp settings", "إعدادات العنصر": "Item settings", "قايمة الشخصيات": "Character list", "Tools القياس": "Measuring tools", "التايم لاين": "Timeline", "تسجيل Video": "Record video", "علّمها Car": "Mark as Car", "اسم العنصر": "Item name", "طي / Open": "Collapse / Open", "الكاميرا": "Camera", "ركّب عضم": "Attach bones", "نص/لوجو": "Text/logo", "إضافات": "Extras", "العنصر": "Item", "تحجيم": "Scale", "اقفل": "Close", "ميش": "Mesh", "عضم": "Bones", "رجل": "Man", "ست": "Woman", "امسح": "Delete", "ظاهر": "Visible", "مخفي": "Hidden", "لف": "Rotate", "الحجم": "Size", "الطول": "Length", "شغالة": "On", "مقفولة": "Off", "شخصية": "Character", "الكراكتر": "Character", "العضم": "Bones", "محرر الفيسات": "Face editor"};var t=0;var iv=setInterval(function(){if(window.kuT&&window.kuT.add){clearInterval(iv);try{kuT.add({en:d})}catch(e){}}else if(++t>40)clearInterval(iv)},200)})();

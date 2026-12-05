@@ -20,7 +20,9 @@ function tick(t){try{items.forEach(o=>{const em=o.userData.em;
   const f=1+(vl.f||0)*(Math.sin(t*.037)*.5+Math.sin(t*.0131)*.5-.2)*(Math.random()*.6+.7);pl.intensity=Math.max(0,vl.i*f);pl.position.copy(boxC(o)).add(new THREE.Vector3(0,0,.4))}catch(e){}}
  })}catch(e){}}
 setInterval(()=>tick(performance.now()),90);
-function setEm(o,p){if(!o||o.userData.light||o.userData.ch||o.userData.bb)return false;const em=o.userData.em=Object.assign(o.userData.em||{c:'#ffd9a0',i:1.5,f:0,lt:0},p);
+function setEm(o,p){if(!o||o.userData.light||o.userData.ch)return false;
+ if(meshes(o).length===0){p=Object.assign({lt:1},p||{})}   // سطح مادته basic (فيديو/صورة): التوهج بيبان كضوء حواليه
+ const em=o.userData.em=Object.assign(o.userData.em||{c:'#ffd9a0',i:1.5,f:0,lt:0},p);
  if(p.lt!==undefined||em.lt){if(em.lt){if(!o.userData.emL&&nLights()-1>=MAXL){em.lt=0;return 'cap'}const pl=ensureLight(o,'emL');pl.position.copy(boxC(o))}else killLight(o,'emL')}
  return true}
 function offEm(o){const em=o.userData.em;if(!em)return;meshes(o).forEach(m=>{m.material.emissive.setHex(0);m.material.emissiveIntensity=1});killLight(o,'emL');o.userData.em=null}

@@ -8,6 +8,7 @@ const SRC_SD=['models-data/vid-demo-360.webm'];
 let objs=[],panel=null,ready=false,frames=0,swaps=0,manualPause=false,userURL=null,note='';
 const pool={};                 // {hd:{v,tex}, sd:{v,tex}}
 const recs=[];                 // سجلات الحفظ
+let shape='flat';               // شكل الشاشة الحالي: flat | curved
 const TMP=new THREE.Vector3();
 
 // نسيج فيديو، بيتحدّث لما يوصل إطار جديد بس (مش كل رندر)
@@ -46,7 +47,8 @@ function getSlot(q){
   v.loop=true;v.muted=true;v.playsInline=true;v.setAttribute('playsinline','');v.crossOrigin='anonymous';
   v.style.cssText='position:absolute;width:1px;height:1px;opacity:0;pointer-events:none;left:-10px;top:-10px';
   document.documentElement.appendChild(v);
-  v.addEventListener('loadeddata',()=>{if(q==='hd'||q==='user')ready=true;refresh();
+  v.addEventListener('error',()=>{setNote('المتصفح مش قادر يشغّل الفيديو ده — جرّب MP4 (H.264).')});
+  v.addEventListener('loadeddata',()=>{if(q==='hd'||q==='user')ready=true;refresh();try{const a=(v.videoWidth&&v.videoHeight)?v.videoWidth/v.videoHeight:0;if(a)objs.forEach(o=>{if(o.userData.q===q)fitScreen(o,o.userData.kind||'flat',a)})}catch(e){}
     if(!manualPause){const p=v.play();if(p&&p.catch)p.catch(()=>{})}});
   const tex=makeTex(v);
   pool[q]={v,tex};
@@ -91,19 +93,56 @@ function setQ(mesh,q){
   mesh.userData.q=q;
   const p=s.v.play();if(p&&p.catch)p.catch(()=>{});
 }
-function addCurved(q){
+function vidAspect(){
+  try{const k=userURL?'user':'hd';const s=pool[k]||pool.hd||pool.sd;const v=s&&s.v;
+    if(v&&v.videoWidth&&v.videoHeight)return v.videoWidth/v.videoHeight}catch(e){}
+  return 16/9;
+}
+// مقاس السطح على مقاس الفيديو نفسه (عشان الصورة متتقصّش ولا تتمطّ)
+function fitScreen(mesh,kind,aspect){
+  if(!mesh||!mesh.geometry)return mesh;
+  kind=(kind==='curved')?'curved':'flat';
+  const a=(isFinite(aspect)&&aspect>0)?aspect:16/9;
+  if(mesh.userData.kind===kind&&Math.abs((mesh.userData.asp||0)-a)<0.005)return mesh;
+  const H=1.30,W=H*a;
+  mesh.geometry.dispose();
+  if(kind==='curved'){
+    const R=Math.max(0.85,W/1.7);
+    const th=Math.min(Math.PI*1.15,W/R);
+    mesh.geometry=new THREE.CylinderGeometry(R,R,H,64,1,true,-th/2,th);
+  }else{
+    mesh.geometry=new THREE.PlaneGeometry(W,H);
+  }
+  mesh.userData.kind=kind;mesh.userData.asp=a;mesh.userData.w=W;mesh.userData.h=H;
+  return mesh;
+}
+function addScreen(kind,q){
+  kind=(kind==='curved')?'curved':'flat';
   const s=getSlot(q||'hd');
-  const g=new THREE.CylinderGeometry(1.15,1.15,1.30,64,1,true,Math.PI*0.55,Math.PI*0.9);
   const m=new THREE.MeshBasicMaterial({map:s.tex,side:THREE.DoubleSide,toneMapped:false});
-  const mesh=new THREE.Mesh(g,m);
-  mesh.rotation.y=Math.PI;      // يبص ناحية الكاميرا
-  mesh.name='فيديو منحني';
+  const mesh=new THREE.Mesh(new THREE.PlaneGeometry(1,1),m);
+  fitScreen(mesh,kind,vidAspect());
+  mesh.name=(kind==='curved')?'شاشة منحنية':'شاشة مسطحة';
   mesh.userData.q=q||'hd';
   const holder=new THREE.Group();holder.add(mesh);
   place(holder,3.0);
   S.add(holder);objs.push(mesh);
-  recs.push({k:'curved',obj:holder});
+  recs.push({k:kind,obj:holder});
+  shape=kind;
   return holder;
+}
+function addCurved(q){return addScreen('curved',q)}
+function addFlat(q){return addScreen('flat',q)}
+function setShape(kind){
+  if(kind==='cube'){addCube('hd');play();paintShape();return 'cube'}
+  const screens=objs.filter(o=>o&&o.userData&&o.userData.kind);
+  if(screens.length===1&&objs.length===1){
+    fitScreen(screens[0],kind,vidAspect());
+    screens[0].name=(kind==='curved')?'شاشة منحنية':'شاشة مسطحة';
+    const r=recs.find(x=>x.k==='flat'||x.k==='curved');if(r)r.k=kind;
+    shape=kind;paintShape();play();return 'switch';
+  }
+  addScreen(kind,'hd');play();paintShape();return 'add';
 }
 function addCube(q){
   const s=getSlot(q||'hd');
@@ -171,14 +210,23 @@ function setNote(t){note=t;const n=document.getElementById('vnote');if(n)n.textC
 function useUserFile(file){
   try{
     if(!file)return 'nofile';
-    if(userURL)URL.revokeObjectURL(userURL);
+    const prevURL=userURL;
+    const prevTex=(pool.user&&pool.user.tex)||null;
     userURL=URL.createObjectURL(file);
-    if(pool.user){try{pool.user.v.pause();pool.user.v.remove()}catch(e){};delete pool.user}
+    if(pool.user){try{pool.user.v.pause();pool.user.v.removeAttribute('src');pool.user.v.load();pool.user.v.remove()}catch(e){};delete pool.user}
     const s=getSlot('user');
     s.v.muted=true;manualPause=false;
-    if(!objs.length){addCurved('user');addCube('user')}
-    objs.forEach(o=>{o.material.map=s.tex;o.material.needsUpdate=true;o.userData.q='user'});
+    if(!objs.length)addScreen(shape,'user');
+    objs.forEach(o=>{o.material.map=s.tex;o.material.needsUpdate=true;o.userData.q='user';fitScreen(o,o.userData.kind||'flat',vidAspect())});
     const p=s.v.play();if(p&&p.catch)p.catch(()=>{});
+    // لو الفيديو الجديد مااشتغلش: نرجّع القديم بدل شاشة سودة ونقول السبب
+    setTimeout(()=>{
+      try{
+        if(s.v.videoWidth>0&&s.v.readyState>=2){setNote('');if(prevURL&&prevURL!==userURL)URL.revokeObjectURL(prevURL);return}
+        if(prevTex){objs.forEach(o=>{o.material.map=prevTex;o.material.needsUpdate=true});setNote('الفيديو الجديد مشتغلش — رجّعت الفيديو القديم. جرّب MP4 (H.264).')}
+        else setNote('المتصفح مش قادر يشغّل الفيديو ده — جرّب MP4 (H.264).');
+      }catch(e){}
+    },2600);
     note='';
     return 'ok';
   }catch(e){return 'ERR '+e.message}
@@ -193,24 +241,37 @@ function fileInput(){
   document.documentElement.appendChild(finp);
   return finp;
 }
+function paintShape(){
+  ['flat','curved','cube'].forEach(k=>{
+    const b=$('vsh-'+k);if(!b)return;
+    const on=(k===shape);
+    b.style.background=on?'#1f5c33':'#222c3a';
+    b.style.borderColor=on?'#2f8a4e':'#33445c';
+    b.style.color=on?'#dff':'#cfe';
+  });
+}
 function buildPanel(){
   if(panel)return panel;
   panel=document.createElement('section');panel.id='vidp';
   panel.style.cssText='position:fixed;left:8px;right:8px;top:52px;background:#12161d;color:#dfe8f5;border:1px solid #2a3648;border-radius:12px;padding:8px;z-index:2147483000;font-size:12px;direction:rtl;box-sizing:border-box;font-family:inherit';
-  panel.innerHTML='<div style="display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-start">'
-    +'<button id="vcur" style="background:#1f5c33;color:#dff;border:1px solid #2f8a4e;border-radius:8px;padding:6px 10px">شاشة منحنية</button>'
-    +'<button id="vcub" style="background:#222c3a;color:#cfe;border:1px solid #33445c;border-radius:8px;padding:6px 10px">مكعب</button>'
-    +'<button id="vply" style="background:#222c3a;color:#cfe;border:1px solid #33445c;border-radius:8px;padding:6px 10px">تشغيل</button>'
-    +'<button id="vpau" style="background:#222c3a;color:#cfe;border:1px solid #33445c;border-radius:8px;padding:6px 10px">إيقاف</button>'
-    +'<button id="vfilebtn" style="background:#1c3d5c;color:#dff;border:1px solid #2f6ea8;border-radius:8px;padding:6px 10px">فيديو من جهازك</button>'
-    +'</div><div id="vnote" style="margin-top:6px;color:#7b8ba3;font-size:11px">الفيديو صامت تلقائياً (شرط التشغيل التلقائي في المتصفح). اختار أي فيديو من جهازك.</div>';
+  const bs='border-radius:8px;padding:7px 10px;font-size:12px';
+  panel.innerHTML='<div style="display:flex;gap:6px;flex-wrap:wrap">'
+    +'<button id="vsh-flat" style="'+bs+'">شاشة مسطحة</button>'
+    +'<button id="vsh-curved" style="'+bs+'">شاشة منحنية</button>'
+    +'<button id="vsh-cube" style="'+bs+'">مكعب</button>'
+    +'</div>'
+    +'<div style="display:flex;gap:6px;margin-top:6px">'
+    +'<button id="vfilebtn" style="flex:1;'+bs+';background:#1c3d5c;color:#dff;border:1px solid #2f6ea8">📁 فيديو من جهازك</button>'
+    +'<button id="vply" style="'+bs+';background:#222c3a;color:#cfe;border:1px solid #33445c">إيقاف</button>'
+    +'</div><div id="vnote" style="margin-top:6px;color:#7b8ba3;font-size:11px">الفيديو صامت (شرط التشغيل التلقائي). مقاس الشاشة على مقاس الفيديو نفسه.</div>';
   document.documentElement.appendChild(panel);
   if(note)setNote(note);
-  $('vcur').onclick=()=>{addCurved('hd');play()};
-  $('vcub').onclick=()=>{addCube('hd');play()};
-  $('vply').onclick=play;
-  $('vpau').onclick=pause;
+  $('vsh-flat').onclick=()=>setShape('flat');
+  $('vsh-curved').onclick=()=>setShape('curved');
+  $('vsh-cube').onclick=()=>setShape('cube');
+  $('vply').onclick=()=>{if(manualPause){play();$('vply').textContent='إيقاف'}else{pause();$('vply').textContent='تشغيل'}};
   $('vfilebtn').onclick=()=>fileInput().click();
+  paintShape();
   return panel;
 }
 function snap(r){
@@ -226,7 +287,7 @@ function clearAll(){
 function rebuild(rec){
   const qq=(rec.q==='user')?'hd':rec.q;
   if(rec.q==='user')setNote('الفيديو اللي كان على السطح من جهازك مش محفوظ في ملف الغرفة — اختار نفس الفيديو تاني.');
-  const o=(rec.k==='cube'?addCube(qq):addCurved(qq));
+  const o=(rec.k==='cube'?addCube:(rec.k==='flat'?addFlat:addCurved))(qq);
   o.position.set(rec.x||0,rec.y||1,rec.z||0);
   o.rotation.y=rec.ry||0;
   play();
@@ -298,7 +359,7 @@ function diag(){
       dot:+d.dot(to.normalize()).toFixed(2),px};
   }));
 }
-window.vidApi={addCurved,addCube,play,pause,stats,diag,rebuild,useUserFile,fileInput,get recs(){return recs},get pool(){return pool}};
+window.vidApi={addCurved,addFlat,addScreen,setShape,addCube,play,pause,stats,diag,rebuild,useUserFile,fileInput,paintShape,get shape(){return shape},get recs(){return recs},get objs(){return objs},get pool(){return pool}};
 // زرار البانل جوه الشريط المخفي (#bot): نضيفه لكارت «حركة» عشان يبقى واصل
 (function addTile(){try{const g=window.kuApi&&kuApi.G&&kuApi.G.find(x=>x[0]==='move');
  if(g){if(!g[3].some(t=>t[2]==='#vidopen'))g[3].push(['🎬','سطح فيديو','#vidopen']);return}
