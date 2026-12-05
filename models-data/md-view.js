@@ -31,13 +31,15 @@ function apply(m){
   mode=m;
   const R=getR();
   if(m==='wire'){
-    setWire(true);
+    setWire(true);watch();
     if(R){R.shadowMap.enabled=false;R.toneMapping=THREE.NoToneMapping}
     try{document.body.style.background='#0b0f14'}catch(e){}
   }else if(m==='solid'){
+    if(guard){clearInterval(guard);guard=null}
     setWire(false);
     if(R){R.shadowMap.enabled=false;R.toneMapping=THREE.NoToneMapping;R.shadowMap.needsUpdate=true}
   }else{
+    if(guard){clearInterval(guard);guard=null}
     setWire(false);
     if(R){
       R.shadowMap.enabled=true;
@@ -48,6 +50,16 @@ function apply(m){
     }
   }
   paint();
+}
+// أي مجسم بيتضاف بعد التبديل لازم ياخد نفس وضع الرؤية الحالي
+let guard=null;
+function watch(){
+  if(guard){clearInterval(guard);guard=null}
+  if(mode!=='wire')return;
+  guard=setInterval(()=>{
+    if(mode!=='wire'){clearInterval(guard);guard=null;return}
+    collect().forEach(m=>{const mt=m.material;if(!mt)return;if(!saved.has(mt))saved.set(mt,{wire:mt.wireframe});if(mt.wireframe!==true){mt.wireframe=true;mt.needsUpdate=true}});
+  },700);
 }
 let bar=null;
 function paint(){

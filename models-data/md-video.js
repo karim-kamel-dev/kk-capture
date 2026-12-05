@@ -359,7 +359,21 @@ function diag(){
       dot:+d.dot(to.normalize()).toFixed(2),px};
   }));
 }
-window.vidApi={addCurved,addFlat,addScreen,setShape,addCube,play,pause,stats,diag,rebuild,useUserFile,fileInput,paintShape,get shape(){return shape},get recs(){return recs},get objs(){return objs},get pool(){return pool}};
+function vidIn(a,b){try{if(a===b)return true;let f=false;if(b&&b.traverse)b.traverse(m=>{if(m===a)f=true});return f}catch(e){return false}}
+function clearSurface(mesh){
+ if(!mesh)return false;
+ let target=mesh;
+ try{const r=recs.find(x=>x&&x.obj&&(vidIn(mesh,x.obj)||vidIn(x.obj,mesh)));if(r)target=r.obj}catch(e){}
+ try{for(let i=recs.length-1;i>=0;i--){const x=recs[i];if(x&&x.obj&&(x.obj===target||vidIn(target,x.obj)||vidIn(x.obj,target)))recs.splice(i,1)}}catch(e){}
+ try{for(let i=objs.length-1;i>=0;i--){const x=objs[i];if(x&&(x===target||vidIn(target,x)||vidIn(x,target)))objs.splice(i,1)}}catch(e){}
+ try{target.traverse(m=>{if(!m.isMesh||!m.material)return;const old=m.material;
+   m.material=new THREE.MeshStandardMaterial({color:0x0b1116,roughness:.95,metalness:.02,side:THREE.DoubleSide});
+   if(old){try{old.dispose()}catch(e){}}})}catch(e){}
+ try{target.userData.q=null;target.userData.bb=null;target.userData.kind='blank';target.userData.name='سطح فاضي'}catch(e){}
+ try{render()}catch(e){}
+ return true;
+}
+window.vidApi={addCurved,addFlat,addScreen,setShape,addCube,play,pause,stats,diag,rebuild,useUserFile,fileInput,paintShape,get shape(){return shape},get recs(){return recs},get objs(){return objs},get pool(){return pool},clearSurface};
 // زرار البانل جوه الشريط المخفي (#bot): نضيفه لكارت «حركة» عشان يبقى واصل
 (function addTile(){try{const g=window.kuApi&&kuApi.G&&kuApi.G.find(x=>x[0]==='move');
  if(g){if(!g[3].some(t=>t[2]==='#vidopen'))g[3].push(['🎬','سطح فيديو','#vidopen']);return}

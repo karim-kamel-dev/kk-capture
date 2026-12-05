@@ -11,6 +11,28 @@ let vsel=null;
 function L(ar,en){try{const c=window.kuT&&kuT.cur();return (c&&c!=='ar')?en:ar}catch(e){return ar}}
 function vidList(){try{return (window.vidApi&&vidApi.recs)?vidApi.recs.map(r=>r.obj).filter(Boolean):[]}catch(e){return []}}
 function isVid(o){return !!o&&vidList().indexOf(o)>=0}
+function kkIn(a,b){try{if(a===b)return true;let f=false;if(b&&b.traverse)b.traverse(m=>{if(m===a)f=true});if(f)return true;f=false;if(a&&a.traverse)a.traverse(m=>{if(m===b)f=true});return f}catch(e){return false}}
+function kkRoot(o){let t=o;try{for(let i=0;i<10;i++){const p=t.parent;if(!p)break;if(p.isScene||p===window.furn||p===window.S)break;t=p}}catch(e){}return t||o}
+function kkDel(o){
+ if(!o)return false;
+ const root=kkRoot(o);
+ try{const rs=window.vidApi&&vidApi.recs;if(rs)for(let i=rs.length-1;i>=0;i--){const r=rs[i];if(r&&r.obj&&kkIn(root,r.obj))rs.splice(i,1)}}catch(e){}
+ try{const ob=window.vidApi&&vidApi.objs;if(ob)for(let i=ob.length-1;i>=0;i--){const x=ob[i];if(x&&kkIn(root,x))ob.splice(i,1)}}catch(e){}
+ try{if(root.parent)root.parent.remove(root)}catch(e){}
+ try{if(typeof items!=='undefined'&&items)items=items.filter(i=>!(i===root||i===o))}catch(e){}
+ try{if(typeof CHARS!=='undefined'&&CHARS)for(let i=CHARS.length-1;i>=0;i--)if(CHARS[i]===root||CHARS[i]===o)CHARS.splice(i,1)}catch(e){}
+ try{if(typeof BBS!=='undefined'&&BBS)for(let i=BBS.length-1;i>=0;i--)if(BBS[i]===root||BBS[i]===o)BBS.splice(i,1)}catch(e){}
+ try{if(typeof curCH!=='undefined'&&(curCH===root||curCH===o))curCH=null}catch(e){}
+ try{if(typeof curBB!=='undefined'&&(curBB===root||curBB===o))curBB=null}catch(e){}
+ try{root.traverse(m=>{try{if(m.geometry&&m.geometry.dispose)m.geometry.dispose()}catch(e){};try{const mm=m.material;if(mm)(Array.isArray(mm)?mm:[mm]).forEach(x=>{if(!x)return;try{if(x.map&&x.map.dispose&&!(x.map.userData&&x.map.userData.cv))x.map.dispose()}catch(e){};try{x.dispose()}catch(e){}}) }catch(e){}})}catch(e){}
+ try{select(null)}catch(e){}
+ try{window.lyApi&&lyApi.apply&&lyApi.apply()}catch(e){}
+ try{window.syncVP&&syncVP()}catch(e){}
+ try{render()}catch(e){}
+ close();
+ return true;
+}
+window.kkDel=kkDel;
 function vidSlot(o){
  try{const mesh=(o.isMesh?o:(o.children||[]).find(c=>c.isMesh&&c.material&&c.material.map));
   if(!mesh||!mesh.material||!mesh.material.map)return null;
@@ -71,7 +93,7 @@ function slider(label,get,set,mn,mx,stp,fmt){
  const i=document.createElement('input');i.type='range';i.min=mn;i.max=mx;i.step=stp;i.value=get();
  i.style.cssText='flex:1;max-width:165px;min-width:70px;accent-color:'+A+';background:transparent;border:0';
  const v=document.createElement('b');v.style.cssText='min-width:40px;text-align:end;font-size:11px;color:#8fa3b8;font-weight:600';
- const show=n=>v.textContent=fmt?fmt(n):n.toFixed(2);
+ const show=n=>{const x=(n==null||isNaN(+n))?0:+n;try{v.textContent=fmt?fmt(x):x.toFixed(2)}catch(e){v.textContent=String(x)}};
  show(+i.value);
  i.oninput=()=>{const n=+i.value;set(n);show(n)};
  w.append(i,v);return row(label,w)}
@@ -99,7 +121,7 @@ function paint(){
  const vis=o.userData.vis!==0;
  bd.appendChild(grid(
   btn(vis?'👁 ظاهر':'🚫 مخفي',()=>{o.userData.vis=vis?0:1;try{window.lyApply&&lyApply()}catch(e){};try{render()}catch(e){}paint()}),
-  btn('🗑 امسح',()=>{try{select(o);const d=$('del');if(d)d.click()}catch(e){}close()})
+  btn('🗑 امسح',()=>{try{kkDel(o)}catch(e){try{console.warn('del',e)}catch(_){}}})
  ));
  const sc=()=>+(o.userData.sc||o.scale.x||1);
  bd.appendChild(slider(k==='char'?'الطول':'الحجم',sc,v=>{o.userData.sc=v;o.scale.setScalar(v);try{render()}catch(e){}},0.3,3,0.05,v=>v.toFixed(2)+'×'));
@@ -162,6 +184,10 @@ function paint(){
   if(k==='vid'){
    const slot=vidSlot(o);if(slot&&!o.userData.bb)o.userData.bb={v:slot.v,tex:slot.tex};
    const v=(o.userData.bb||{}).v;
+   bd.appendChild(grid(
+    btn('🗑 امسح السطح',()=>{try{kkDel(o)}catch(e){}}),
+    btn('🎞 شيل الفيديو (السطح يفضل)',()=>{try{window.vidApi&&vidApi.clearSurface&&vidApi.clearSurface(o)}catch(e){};try{render()}catch(e){};paint()})
+   ));
    if(v){
     bd.appendChild(sec('الفيديو'));
     bd.appendChild(grid(
@@ -267,3 +293,8 @@ setInterval(hideOld,700);
 window.itApi={open,close,paint,kind,el:sh};
 ;(function(){if(document.getElementById('kk-item3-ld'))return;const s2=document.createElement('script');s2.id='kk-item3-ld';s2.src='models-data/md-item3.js';document.body.appendChild(s2)})();
 })();
+
+/* ---- i18n batch: delete buttons ---- */
+(function(){const M={'🗑 امسح':'🗑 Delete','🗑 امسح السطح':'🗑 Delete surface','🎞 شيل الفيديو (السطح يفضل)':'🎞 Remove video (keep surface)','سطح فاضي':'Empty surface','مفيش عنصر محدد':'Nothing selected'};
+ let t=0;const go=()=>{try{if(window.kuT&&kuT.add){kuT.add({en:M});return true}}catch(e){};return false};
+ if(!go()){const iv=setInterval(()=>{if(go()||++t>40)clearInterval(iv)},400)}})();
