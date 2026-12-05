@@ -7,7 +7,7 @@ const AX=[{k:'x',v:new THREE.Vector3(1,0,0),c:0xe05656},{k:'y',v:new THREE.Vecto
 const D=Math.PI/180;
 const LS='rs_giz';
 let mode='move',axes='global';
-try{const o=JSON.parse(localStorage.getItem(LS)||'{}');if(o.mode==='move'||o.mode==='rot'||o.mode==='scl')mode=o.mode;if(o.axes==='local')axes='local'}catch(e){}
+try{const o=JSON.parse(localStorage.getItem(LS)||'{}');if(o.mode==='move'||o.mode==='rot'||o.mode==='scl'||o.mode==='none')mode=o.mode;if(o.axes==='local')axes='local'}catch(e){}
 const save=()=>{try{localStorage.setItem(LS,JSON.stringify({mode,axes}))}catch(e){}};
 const mkMat=c=>new THREE.MeshBasicMaterial({color:c,depthTest:false,depthWrite:false,transparent:true,opacity:.95,toneMapped:false});
 const MATS={};AX.forEach(a=>MATS[a.k]=mkMat(a.c));const MAT_FREE=mkMat(0xf2f3f5),MAT_UNI=mkMat(0xf2f3f5);
@@ -53,7 +53,7 @@ const worldPos=o=>{const p=new THREE.Vector3();o.getWorldPosition(p);return p};
 const worldQuat=o=>{const q=new THREE.Quaternion();o.getWorldQuaternion(q);return q};
 function place(){
  const o=curSel();if(!o){G.visible=false;return}
- G.visible=!(window.__vmExport)&&!(typeof xBusy!=='undefined'&&xBusy);
+ G.visible=mode!=='none'&&!(window.__vmExport)&&!(typeof xBusy!=='undefined'&&xBusy);
  const p=worldPos(o),q=worldQuat(o);
  G.position.copy(p);
  if(axes==='local')G.quaternion.copy(q);else G.quaternion.identity();
@@ -142,7 +142,7 @@ const GI={
 function seg(label,attr,val,icon){
  const b=document.createElement('button');b.innerHTML=icon||label;b.dataset[attr]=val;
  if(label&&window.viewApi&&viewApi.attachTip)viewApi.attachTip(b,label);
- b.onclick=()=>{if(attr==='g')mode=val;else axes=val;save();paint()};return b;
+ b.onclick=()=>{if(attr==='g')mode=(mode===val?'none':val);else axes=val;save();paint()};return b;
 }
 function mountStrip(strip){
  const sep=()=>{const d=document.createElement('div');d.className='rs-sep';return d};
