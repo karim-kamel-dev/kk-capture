@@ -81,3 +81,16 @@ window.fcSet=o=>{Object.assign(FC,o);build()};
   if(instr&&instr.parentNode)instr.parentNode.insertBefore(hint,instr.nextSibling);else if(add&&add.parentNode)add.parentNode.insertBefore(hint,add)}
  [...kp.querySelectorAll('label')].forEach(l=>{const t=l.firstChild;if(t&&t.nodeType===3&&/زاوية العدسة/.test(t.textContent))t.textContent='العدسة '});
 })();
+
+// v2: the room never goes black when the camera ends up inside it (the old walls() hid every face whose normal faced away)
+(function(){
+ if(!window.kkV2||typeof window.walls!=='function')return;
+ const _w=window.walls;
+ window.walls=function(){
+  _w.apply(this,arguments);
+  try{
+   const W=+$('W').value/2+.6,L=+$('L').value/2+.6,H=+$('H').value;
+   if(Math.abs(cam.position.x)<W&&Math.abs(cam.position.z)<L&&cam.position.y>-1.2&&cam.position.y<H+1.2)faceMesh.forEach(m=>m.visible=true);
+  }catch(e){}
+ };
+})();

@@ -47,6 +47,7 @@ const ALLT={k:'all',n:'كل الأدوات',i:IC.all,all:true,items:[]};
 const EXPORT=[['صورة','#shot'],['فيديو','#bvid'],['GLB','📦 GLB'],['حفظ ملف','#bs']];
 const css=$('style','rs-css',document.head);
 css.textContent=`
+#lkp,#kp,#lp,#cp{top:calc(184px + env(safe-area-inset-top))!important;left:8px!important;right:8px!important;width:auto!important;max-width:340px!important;max-height:56vh!important;z-index:75!important;opacity:1!important;pointer-events:auto!important}
 html,body{background:#050506!important}
 #top,#bot,#ku-top,#ku-sel,#ku-dock,#ku-tabs,#ku-rail,#ku-grid,#ku-sheet,#kk-tlg,#ver{display:none!important}
 body>.panel:not(#rs),body>.ku-card{opacity:0!important;pointer-events:none!important}
@@ -253,7 +254,7 @@ function setFab(p){if(p)phase=p;const f=fabInfo(),k=phase+f.l;if(k===fabKey)retu
 let fabAct=()=>{};
 fab.onclick=e=>{e.stopPropagation();fabAct()};
 // adoption of floating panels into the sheet
-const SKIP=new Set(['rs','ku','top','bot','kksvtoast','kksvbar','vwbar','kk-tlg','ku-set','scanov','rs-vm','rs-prog']);
+const SKIP=new Set(['rs','ku','top','bot','kksvtoast','kksvbar','vwbar','kk-tlg','ku-set','scanov','rs-vm','rs-prog','lkp','kp','lp','cp']);
 const seen=new WeakSet();
 function adopt(){
  const v=document.getElementById('vwbar');if(v&&v.parentElement!==vw)vw.appendChild(v);
@@ -298,5 +299,6 @@ window.rsShell={setState,renderTab,MODES,setMode,live,suggest};
 {const m=document.createElement('script');m.src='models-data/md-cache.js?v='+Date.now();document.body.appendChild(m)}
 {const m=document.createElement('script');m.src='models-data/md-vmode.js?v='+Date.now();document.body.appendChild(m)}
 {const m=document.createElement('script');m.src='models-data/md-nav.js?v='+Date.now();document.body.appendChild(m)}
+{const m=document.createElement('script');m.src='models-data/md-pie.js?v='+Date.now();document.body.appendChild(m)}
 {const m=document.createElement('script');m.src='models-data/md-gizmo.js?v='+Date.now();document.body.appendChild(m)}
 })();
