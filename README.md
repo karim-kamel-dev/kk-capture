@@ -2,7 +2,7 @@
 
 Room capture and 3D viewer, all on-device. Nothing is uploaded. No scans, keys or captures are stored in this repo.
 
-Pages: `index.html` (capture), `viewer.html` (build, view, export), `face.html`.
+Pages: `index.html` (redirect), `ready-room.html` (app), `face.html`.
 
 ## Porting note (web now, native Android later)
 
