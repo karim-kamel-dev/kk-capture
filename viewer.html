@@ -452,9 +452,12 @@ function draw3gl(){
     gl.enableVertexAttribArray(lC);gl.vertexAttribPointer(lC,3,gl.FLOAT,false,24,12);
     gl.drawArrays(gl.LINES,0,glOv.nseg*2);
     if(glOv.ndot)gl.drawArrays(gl.POINTS,glOv.nseg*2,glOv.ndot)}}
+// ---- deterministic RNG: the same capture always builds the same room (RANSAC used to be unseeded)
+let __s=0x5EED;const setSeed=v=>{__s=(v>>>0)||0x5EED};const srand=()=>{__s^=__s<<13;__s>>>=0;__s^=__s>>>17;__s^=__s<<5;__s>>>=0;return __s/4294967296};
 // ---- plane-sweep room builder (on-device, metric depth from ARCore poses)
 async function grayOf(i,W,H,ST,GW,GH){const bmp=await frameBitmap(i);const c=document.createElement('canvas');c.width=W;c.height=H;const x=c.getContext('2d',{willReadFrequently:true});x.drawImage(bmp,0,0,W,H);const d=x.getImageData(0,0,W,H).data;const g=new Float32Array(W*H);for(let p=0,j=0;p<W*H;p++,j+=4)g[p]=.299*d[j]+.587*d[j+1]+.114*d[j+2];const cs=new Uint8Array(GW*GH*3);for(let gy=0;gy<GH;gy++)for(let gx=0;gx<GW;gx++){const di=(gy*GW+gx)*3;let r=0,gg=0,bb=0,cn=0;for(let yy=gy*ST;yy<Math.min(H,gy*ST+ST);yy++)for(let xx=gx*ST;xx<Math.min(W,gx*ST+ST);xx++){const q=(yy*W+xx)*4;r+=d[q];gg+=d[q+1];bb+=d[q+2];cn++}cs[di]=r/cn;cs[di+1]=gg/cn;cs[di+2]=bb/cn}return {g,cs}}
 $('build').onclick=async()=>{
+  setSeed(0x5EED);
   const bm=$('bmsg'),bs=$('bstats');bm.hidden=false;bm.textContent='بيحضّر الصور…';bs.textContent='';$('build').disabled=true;const hb=setInterval(()=>{},50);
   try{
     const NF=poses.length,W=poses[0].width,H=poses[0].height;
@@ -589,7 +592,7 @@ $('build').onclick=async()=>{
     for(let pl=0;pl<6&&avail.length>Math.max(400,allPts.length*0.04);pl++){
       let bestP=null;
       for(let it=0;it<4000;it++){
-        const a=allPts[avail[(Math.random()*avail.length)|0]],b=allPts[avail[(Math.random()*avail.length)|0]],c=allPts[avail[(Math.random()*avail.length)|0]];
+        const a=allPts[avail[(srand()*avail.length)|0]],b=allPts[avail[(srand()*avail.length)|0]],c=allPts[avail[(srand()*avail.length)|0]];
         const n=cross(sub(b,a),sub(c,a)),nl=Math.hypot(...n);if(nl<1e-6)continue;const nn=mul(n,1/nl);
         const vert=Math.abs(dot(nn,upv));
         if(vert>0.25&&vert<0.9)continue; // horizontals (floor/ceiling/bed) and verticals (walls) only
@@ -650,7 +653,7 @@ $('build').onclick=async()=>{
     let floor=null;
     if(pts.length>500){const yv=pts.map(p=>dot(p,up)).sort((a,b)=>a-b),yLo=yv[(yv.length*.3)|0];
       const low=pts.filter(p=>dot(p,up)<yLo);
-      for(let it=0;it<3000;it++){const a=low[(Math.random()*low.length)|0],b=low[(Math.random()*low.length)|0],c=low[(Math.random()*low.length)|0];
+      for(let it=0;it<3000;it++){const a=low[(srand()*low.length)|0],b=low[(srand()*low.length)|0],c=low[(srand()*low.length)|0];
         const n=cross(sub(b,a),sub(c,a)),nl=Math.hypot(...n);if(nl<1e-6)continue;const nn=mul(n,1/nl);
         if(Math.abs(dot(nn,up))<0.94)continue;const off=dot(nn,a);let inl=0,sse=0;
         for(const p of low){const r=Math.abs(dot(nn,p)-off);if(r<0.03){inl++;sse+=r*r}}
@@ -786,6 +789,6 @@ async function load(buf){
 }
 $('file').onchange=async e=>{const f=e.target.files[0];if(f)load(await f.arrayBuffer())};
 if(DEV&&Q.get('zip'))fetch(Q.get('zip')).then(r=>r.arrayBuffer()).then(load).then(()=>{if(Q.get('build')==='1')$('build').click()}).catch(e=>{$('msg').hidden=false;$('msg').textContent='فشل التحميل: '+e.message});
-</script><nav id="kknav" aria-label="التبويبات"><a href="index.html" data-t="room"><svg viewBox="0 0 24 24"><path d="M3 10.5L12 3l9 7.5V20H3z"/><path d="M9.5 20v-6h5v6"/></svg>غرفة</a><a href="index.html?mode=object" data-t="object"><svg viewBox="0 0 24 24"><path d="M12 3l8 4.5v9L12 21l-8-4.5v-9z"/><path d="M12 12l8-4.5M12 12v9M12 12L4 7.5"/></svg>جسم</a><a href="face.html" data-t="face"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><circle cx="9" cy="10.5" r=".6"/><circle cx="15" cy="10.5" r=".6"/><path d="M8.7 15c1.9 1.7 4.7 1.7 6.6 0"/></svg>وش</a><a href="viewer.html" data-t="viewer"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="3"/><path d="M10 9.5l5 2.5-5 2.5z"/></svg>عارض</a></nav>
+</script><nav id="kknav" aria-label="التبويبات"><a href="index.html" data-t="room"><svg viewBox="0 0 24 24"><path d="M3 10.5L12 3l9 7.5V20H3z"/><path d="M9.5 20v-6h5v6"/></svg>غرفة</a><a href="index.html?mode=object" data-t="object"><svg viewBox="0 0 24 24"><path d="M12 3l8 4.5v9L12 21l-8-4.5v-9z"/><path d="M12 12l8-4.5M12 12v9M12 12L4 7.5"/></svg>جسم</a><a href="face.html" data-t="face"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><circle cx="9" cy="10.5" r=".6"/><circle cx="15" cy="10.5" r=".6"/><path d="M8.7 15c1.9 1.7 4.7 1.7 6.6 0"/></svg>وش</a><a href="viewer.html" data-t="viewer"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="3"/><path d="M10 9.5l5 2.5-5 2.5z"/></svg>عارض</a><a href="credits.html" data-t="credits"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="12" cy="12" r="9"/><path d="M12 10.6v5.6M12 7.7v.2"/></svg>حقوق</a></nav>
 <script>(function(){var p=location.pathname.split('/').pop()||'index.html',m=new URLSearchParams(location.search).get('mode'),t=p==='face.html'?'face':p==='viewer.html'?'viewer':(m==='object'?'object':'room');document.querySelectorAll('#kknav a').forEach(function(a){a.classList.toggle('on',a.dataset.t===t)})})()</script>
 </body></html>
