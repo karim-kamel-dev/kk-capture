@@ -40,12 +40,8 @@ if(typeof od==='function')window.draw=function(){
 const shot=document.getElementById('shot');
 if(shot)shot.addEventListener('click',()=>{window.__vmExport=1;setTimeout(()=>{window.__vmExport=0;poke()},0)},true);
 function setPR(pr){if(Math.abs(R.getPixelRatio()-pr)>.01){R.setPixelRatio(pr);size()}}
-let qSaved=null;
 function apply(m,persist){mode=m;const d=MODES[m];
- try{
-  if(d.q){if(!qSaved)qSaved={env:Q.env,ao:Q.ao,bloom:Q.bloom,aa:Q.aa,soft:Q.soft,hq:Q.hq};Object.assign(Q,{env:true,ao:true,bloom:true,aa:true,soft:true,hq:true})}
-  else if(qSaved){Object.assign(Q,qSaved);qSaved=null}
- }catch(e){}
+ try{if(d.q){Object.assign(Q,{env:true,ao:true,bloom:true,aa:true,soft:true,hq:true})}else{Object.assign(Q,{env:false,ao:false,bloom:false,aa:false,soft:false,hq:false})}}catch(e){}
  setPR(d.pr);try{compKey='x';applyQ()}catch(e){}
  if(typeof comp!=='undefined'&&comp){try{comp.setPixelRatio(d.pr);comp.setSize(innerWidth,innerHeight)}catch(e){}}
  [...strip.children].forEach(b=>{if(b.dataset.k)b.classList.toggle('on',b.dataset.k===m)});ref.style.display=m==='render'?'':'none';poke();
