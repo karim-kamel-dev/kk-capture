@@ -1540,7 +1540,8 @@ $('scanface').onclick=()=>{const G=chSel();if(!G){$('finfo').textContent='ضيف
  const fr=document.createElement('iframe');fr.src='face.html?embed=1';fr.allow='camera';fr.style.cssText='position:absolute;inset:0;width:100%;height:100%;border:0';
  const x=document.createElement('button');x.textContent='×';x.style.cssText='position:absolute;top:10px;left:10px;z-index:2;font-size:20px;padding:4px 14px;border-radius:99px';
  const close=()=>{removeEventListener('message',on);try{fr.src='about:blank'}catch(e){}ov.remove()};
- const on=e=>{if(e.origin!==location.origin||e.source!==fr.contentWindow||!e.data||!e.data.kkFace||!(e.data.glb instanceof ArrayBuffer))return;
+ const on=e=>{if(e.origin!==location.origin||e.source!==fr.contentWindow||!e.data||!e.data.kkFace)return;
+  if(!(e.data.glb instanceof ArrayBuffer)||!e.data.glb.byteLength){alert('الوش مش اتركّب: الملف وصل فاضي أو بصيغة غلط');return}
   const g=FCUR.cur;close();faceBuild(g,e.data.glb).catch(err=>{alert('الوش مش اتركّب: '+(err.message||err))})};
  x.onclick=close;addEventListener('message',on);ov.append(fr,x);document.body.appendChild(ov)};
 $('fimpf').onchange=e=>{const f=e.target.files[0];if(!f)return;const G=chSel();FCUR.cur=G;f.arrayBuffer().then(b=>faceBuild(G,b)).catch(err=>{alert('الوش مش اتركّب: '+(err.message||err))});e.target.value=''};

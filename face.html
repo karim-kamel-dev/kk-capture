@@ -518,7 +518,13 @@ $('dl').onclick=()=>dl(new Blob([st.glb],{type:'model/gltf-binary'}),'face.glb')
 if(Q.get('embed')==='1'&&window.parent!==window){
   const kn=$('kknav');if(kn)kn.remove();
   $('dl').insertAdjacentHTML('beforebegin','<button class="btn" id="use" type="button">ركّب على الشخصية</button>');
-  $('use').onclick=()=>{if(!st.glb)return;const buf=st.glb.slice?st.glb.slice(0):st.glb;stopCam();window.parent.postMessage({kkFace:1,glb:buf},location.origin,[buf])};
+  $('use').onclick=()=>{
+    try{
+      if(!st.glb)throw new Error('مفيش ماسك جاهز');
+      const g=st.glb,buf=g instanceof ArrayBuffer?g.slice(0):g.buffer.slice(g.byteOffset,g.byteOffset+g.byteLength); // st.glb is a Uint8Array: copy its bytes into a transferable ArrayBuffer
+      window.parent.postMessage({kkFace:1,glb:buf},location.origin,[buf]);stopCam();
+    }catch(e){$('rnote').textContent='التركيب فشل: '+(e&&e.message||e);alert('التركيب فشل: '+(e&&e.message||e))}
+  };
   $('dl').className='btn sec';$('dl').style.width='40%';
 }
 $('dlt').onclick=()=>dl(st.texBlob,'face_texture.png');
