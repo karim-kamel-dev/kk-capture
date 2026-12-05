@@ -162,9 +162,8 @@ html,body{background:#0B0C0E!important}
 
 `;
 
-/* fonts: self-hosted, ?font=plex|readex|alex */
-(()=>{const F={plex:['IBM Plex Sans Arabic',['400','600','700'],true],readex:['Readex Pro',['400 700'],false],alex:['Alexandria',['400 700'],false]};
- let k=new URLSearchParams(location.search).get('font')||'plex';if(!F[k])k='plex';const [fam,ws,per]=F[k];
+/* font: IBM Plex Sans Arabic, self-hosted */
+(()=>{const k='plex',fam='IBM Plex Sans Arabic',ws=['400','600','700'],per=true;
  const UR={arabic:'U+0600-06FF,U+0750-077F,U+0870-088E,U+0890-0891,U+0897-08E1,U+08E3-08FF,U+200C-200E,U+2010-2011,U+204F,U+2E41,U+FB50-FDFF,U+FE70-FE74,U+FE76-FEFC',latin:'U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD'};
  let c='';(per?ws:['400']).forEach(w=>['arabic','latin'].forEach(sc=>{c+=`@font-face{font-family:'${fam}';font-style:normal;font-weight:${per?w:ws[0]};font-display:swap;src:url(fonts/${k}-${sc}-${per?w:'400'}.woff2) format('woff2');unicode-range:${UR[sc]}}\n`}));
  c+=`#rs,#rs *,#rs-live *{font-family:'${fam}',system-ui,sans-serif!important;letter-spacing:0!important}#rs{line-height:1.6;font-weight:400}#rs button{font-size:12px;line-height:1.5}#rs-grid button{font-size:11px}#rs-tabs button{font-size:10px}#rs-modes button{font-size:11px}#rs-fab,#rs-top button.ex{font-weight:600}#rs-name{font-weight:600;font-size:13.5px}#rs-grid h4{letter-spacing:0!important;text-transform:none;font-size:10.5px}#rs-live{font-size:12.5px}\n`;
