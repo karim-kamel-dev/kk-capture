@@ -70,7 +70,7 @@ input[type=number]{width:62px}button.on{background:#3d7bff}
 <label>Y <input id="py" type="range" min="-180" max="180" step="1" value="0" style="width:100%;padding:0"></label>
 <label>Z <input id="pz" type="range" min="-180" max="180" step="1" value="0" style="width:100%;padding:0"></label>
 <div style="display:flex;gap:4px;flex-wrap:wrap"><button id="pmir">🪞 انسخ للجنب التاني</button><button id="prst">إرجاع</button><button id="pkeep">✔ ثبّت الوضعية</button><button id="pend">رجوع للحركة</button></div></div></div>
-<div style="border-top:1px solid #444;padding-top:6px;display:flex;flex-direction:column;gap:4px"><button id="fimp">🙂 ركّب وش من face.glb</button><input id="fimpf" type="file" accept=".glb" hidden>
+<div style="border-top:1px solid #444;padding-top:6px;display:flex;flex-direction:column;gap:4px"><button id="scanface">📷 امسح وشك بالكاميرا</button><button id="fimp">🙂 ركّب وش من face.glb</button><input id="fimpf" type="file" accept=".glb" hidden>
 <div id="ftools" style="display:none;flex-direction:column;gap:3px">
 <label>حجم الوش <span id="fsv"></span><input id="fs" type="range" min=".5" max="2.5" step=".01" value="1" style="width:100%;padding:0"></label>
 <label>عرض الوش<input id="fsx" type="range" min=".6" max="1.8" step=".01" value="1" style="width:100%;padding:0"></label>
@@ -1535,6 +1535,14 @@ function faceRemove(G){const c=G&&G.userData.ch;if(!c||!c.face)return;c.face.hol
 $('frm').onclick=()=>faceRemove(FCUR.cur||chSel());
 function faceTick(t){for(const G of CHARS){const f=G.userData.ch.face;if(f&&f.demo){const m=f.mesh,d=m.morphTargetDictionary||{};const s=(Math.sin(t/350)+1)/2;if('jawOpen' in d)m.morphTargetInfluences[d.jawOpen]=s*.8;if('mouthSmile_L' in d)m.morphTargetInfluences[d.mouthSmile_L]=1-s;if('mouthSmile_R' in d)m.morphTargetInfluences[d.mouthSmile_R]=1-s}}}
 $('fimp').onclick=()=>{if(!chSel()){$('finfo').textContent='ضيف شخصية الأول';return}$('fimpf').click()};
+$('scanface').onclick=()=>{const G=chSel();if(!G){$('finfo').textContent='ضيف شخصية الأول';return}
+ FCUR.cur=G;const ov=document.createElement('div');ov.id='scanov';ov.style.cssText='position:fixed;inset:0;z-index:99999;background:#07080a';
+ const fr=document.createElement('iframe');fr.src='face.html?embed=1';fr.allow='camera';fr.style.cssText='position:absolute;inset:0;width:100%;height:100%;border:0';
+ const x=document.createElement('button');x.textContent='×';x.style.cssText='position:absolute;top:10px;left:10px;z-index:2;font-size:20px;padding:4px 14px;border-radius:99px';
+ const close=()=>{removeEventListener('message',on);try{fr.src='about:blank'}catch(e){}ov.remove()};
+ const on=e=>{if(e.origin!==location.origin||e.source!==fr.contentWindow||!e.data||!e.data.kkFace||!(e.data.glb instanceof ArrayBuffer))return;
+  const g=FCUR.cur;close();faceBuild(g,e.data.glb).catch(err=>{alert('الوش مش اتركّب: '+(err.message||err))})};
+ x.onclick=close;addEventListener('message',on);ov.append(fr,x);document.body.appendChild(ov)};
 $('fimpf').onchange=e=>{const f=e.target.files[0];if(!f)return;const G=chSel();FCUR.cur=G;f.arrayBuffer().then(b=>faceBuild(G,b)).catch(err=>{alert('الوش مش اتركّب: '+(err.message||err))});e.target.value=''};
 function hueDeg(r,g,b){const mx=Math.max(r,g,b),mn=Math.min(r,g,b),d=mx-mn;if(!d)return 0;let h=mx===r?((g-b)/d)%6:mx===g?(b-r)/d+2:(r-g)/d+4;return (h*60+360)%360}
 function isSkinPx(r,g,b){const mx=Math.max(r,g,b),mn=Math.min(r,g,b);if(mx-mn<18)return false;const h=hueDeg(r,g,b);return h>=8&&h<=52&&r>=g&&g>=b}

@@ -514,6 +514,13 @@ $('go').onclick=startCam;
 $('manual').onclick=()=>{if(!landmarker||st.step>=STEPS.length)return;const v=$('vid');const r=landmarker.detectForVideo(v,performance.now()+1);const lm=r.faceLandmarks&&r.faceLandmarks[0];if(lm)takeShot(lm)};
 $('fin').onclick=()=>{if(st.views.length>=3)finishCapture()};
 $('dl').onclick=()=>dl(new Blob([st.glb],{type:'model/gltf-binary'}),'face.glb');
+// embedded in ready-room: hand the finished glb to the parent page instead of downloading it
+if(Q.get('embed')==='1'&&window.parent!==window){
+  const kn=$('kknav');if(kn)kn.remove();
+  $('dl').insertAdjacentHTML('beforebegin','<button class="btn" id="use" type="button">ركّب على الشخصية</button>');
+  $('use').onclick=()=>{if(!st.glb)return;const buf=st.glb.slice?st.glb.slice(0):st.glb;stopCam();window.parent.postMessage({kkFace:1,glb:buf},location.origin,[buf])};
+  $('dl').className='btn sec';$('dl').style.width='40%';
+}
 $('dlt').onclick=()=>dl(st.texBlob,'face_texture.png');
 $('again').onclick=wipe;$('wipe').onclick=wipe;
 
