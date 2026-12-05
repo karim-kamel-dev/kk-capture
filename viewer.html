@@ -50,6 +50,13 @@ canvas{width:100%;display:block;background:#0a0a0c;border:1px solid var(--line);
 body{padding-bottom:96px!important}
 </style></head><body>
 <header class="bar"><span class="logo"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l8 4.5v9L12 21l-8-4.5v-9z"/><path d="M12 12l8-4.5M12 12v9M12 12L4 7.5"/></svg></span><div><h1>عارض الالتقاط <span style="font-size:11px;font-weight:700;color:#7ee787;border:1px solid #2ea04355;border-radius:8px;padding:2px 7px;vertical-align:middle">v7</span></h1><p>المرحلة ب · كله جوه المتصفح ومفيش حاجة بتترفع · v5 (٢ ديسمبر): WebGL سريع + تنظيم بالمستويات + حفظ GLB/OBJ/PLY/STL</p></div></header>
+<div id="ses" class="card" hidden style="padding:10px 12px;margin:0 auto 10px;max-width:520px;text-align:center">
+<div id="sestxt" style="font-size:13px;margin-bottom:9px"></div>
+<div style="display:flex;gap:8px;justify-content:center">
+<button id="sesopen" class="btn" type="button" style="padding:6px 14px">افتحه</button>
+<button id="sesdel" class="btn" type="button" style="padding:6px 14px">امسحه</button>
+</div>
+</div>
 <label class="btn drop card" style="display:flex"><svg class="ic" width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 16V4M7 9l5-5 5 5"/><path d="M5 15v4h14v-4"/></svg><span>اختار ملف الالتقاط (zip)</span><small>اللي نزل من صفحة الالتقاط</small><input id="file" type="file" accept=".zip,application/zip,application/octet-stream" hidden></label>
 <div id="msg" class="box" hidden></div>
 <div id="app" hidden>
@@ -66,7 +73,7 @@ body{padding-bottom:96px!important}
 </section>
  <section class="card" id="roomcard"><h2><svg class="ic" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10.5L12 3l9 7.5V20H3z"/><path d="M9.5 20v-6h5v6"/></svg>بناء الغرفة 3D</h2>
   <p class="mut" style="margin:0 0 10px">بيحسب عمق كل نقطة من حركة الكاميرا (مطابقة بين الفريمات + فحص اتساق، كل حاجة على الموبايل، مفيش حاجة بتترفع). العمق بيبقى أدق على الأسطح اللي فيها تفاصيل، وأضعف على الحيطان السادة والزجاج. لو التصوير لفّة من مكان واحد بس، العمق تقريبي: امشِ خطوتين وأنت بتصوّر عشان يبقى أدق.</p>
-  <div class="seg"><button id="build" class="s">ابني الغرفة</button></div>
+  <div class="seg"><button id="build" class="s">ابني الغرفة</button><button id="bcancel" class="s" hidden>إلغاء البناء</button></div>
   <div id="bmsg" class="box" hidden></div>
   <div id="bstats" class="mut" style="margin-top:8px"></div>
   <div id="exports" hidden style="margin-top:10px;display:flex;gap:8px;flex-wrap:wrap"><button class="mini" data-exp="glb">حفظ GLB</button><button class="mini" data-exp="obj">حفظ OBJ</button><button class="mini" data-exp="ply">حفظ PLY</button><button class="mini" data-exp="stl">حفظ STL</button></div></section>
@@ -128,7 +135,8 @@ function validate(m){ // integrity report
 // ---------- floor detector: RANSAC horizontal plane among the lowest points; returns {normal,offset,inliers,rms} or null
 function detectFloor(points,up,opt={}){
   const tol=opt.tol||0.03,iters=opt.iters||3000;if(points.length<500)return null;
-  const yv=points.map(p=>dot(p,up)).sort((a,b)=>a-b),yLo=yv[(yv.length*.3)|0],low=points.filter(p=>dot(p,up)<yLo);
+  const yv=points.map(p=>dot(p,up)).sort((a,b)=>a-b),yLo=yv[Math.min(yv.length-1,Math.floor(yv.length*.3))],low=points.filter(p=>dot(p,up)<=yLo+1e-9);
+  if(low.length<3)return null;
   let best=null;const rnd=opt.rand||Math.random;
   for(let it=0;it<iters;it++){const a=low[(rnd()*low.length)|0],b=low[(rnd()*low.length)|0],c=low[(rnd()*low.length)|0];
     const n=cross(sub(b,a),sub(c,a)),nl=Math.hypot(...n);if(nl<1e-9)continue;const nn=n.map(x=>x/nl);
@@ -181,20 +189,21 @@ function selectKeyframes(frames,opt={}){
 
 // ---------- exporters. All take a CanonicalMesh, meters, Y up.
 const enc=s=>new TextEncoder().encode(s);
+function estNote(m){return m&&m.estimated?('estimated-geometry '+Math.round(m.estimated*100)+'% of triangles came from guessed (plane-filled) depth'):'estimated-geometry 0%'}
 function exportPLY(m){const nv=m.vertices.length/3,nt=m.indices.length/3;
-  const head=enc(`ply\nformat binary_little_endian 1.0\ncomment units meters, Y up\nelement vertex ${nv}\nproperty float x\nproperty float y\nproperty float z\nproperty float nx\nproperty float ny\nproperty float nz\nproperty uchar red\nproperty uchar green\nproperty uchar blue\nproperty uchar alpha\nelement face ${nt}\nproperty list uchar int vertex_indices\nend_header\n`);
+  const head=enc(`ply\nformat binary_little_endian 1.0\ncomment units meters, Y up\ncomment ${estNote(m)}\nelement vertex ${nv}\nproperty float x\nproperty float y\nproperty float z\nproperty float nx\nproperty float ny\nproperty float nz\nproperty uchar red\nproperty uchar green\nproperty uchar blue\nproperty uchar alpha\nelement face ${nt}\nproperty list uchar int vertex_indices\nend_header\n`);
   const vb=nv*(24+4),fb=nt*13,buf=new ArrayBuffer(head.length+vb+fb),dv=new DataView(buf);new Uint8Array(buf).set(head,0);let o=head.length;
   for(let i=0;i<nv;i++){for(let k=0;k<3;k++){dv.setFloat32(o,m.vertices[i*3+k],true);o+=4}for(let k=0;k<3;k++){dv.setFloat32(o,m.normals[i*3+k],true);o+=4}
     for(let k=0;k<4;k++){dv.setUint8(o++,m.colorsRgba?m.colorsRgba[i*4+k]:255)}}
   for(let t=0;t<nt;t++){dv.setUint8(o++,3);for(let k=0;k<3;k++){dv.setInt32(o,m.indices[t*3+k],true);o+=4}}
   return new Blob([buf],{type:'application/octet-stream'})}
-function exportOBJ(m){const nv=m.vertices.length/3,nt=m.indices.length/3,L=['# kk-capture, units meters, Y up'];
+function exportOBJ(m){const nv=m.vertices.length/3,nt=m.indices.length/3,L=['# kk-capture, units meters, Y up','# '+estNote(m)];
   for(let i=0;i<nv;i++){const c=m.colorsRgba;L.push(`v ${m.vertices[i*3].toFixed(5)} ${m.vertices[i*3+1].toFixed(5)} ${m.vertices[i*3+2].toFixed(5)}`+(c?` ${(c[i*4]/255).toFixed(3)} ${(c[i*4+1]/255).toFixed(3)} ${(c[i*4+2]/255).toFixed(3)}`:''))}
   for(let i=0;i<nv;i++)L.push(`vn ${m.normals[i*3].toFixed(4)} ${m.normals[i*3+1].toFixed(4)} ${m.normals[i*3+2].toFixed(4)}`);
   for(let t=0;t<nt;t++){const a=m.indices[t*3]+1,b=m.indices[t*3+1]+1,c=m.indices[t*3+2]+1;L.push(`f ${a}//${a} ${b}//${b} ${c}//${c}`)}
   return new Blob([L.join('\n')+'\n'],{type:'text/plain'})}
 function exportSTL(m){const nt=m.indices.length/3,buf=new ArrayBuffer(84+nt*50),dv=new DataView(buf);
-  const h=enc('kk-capture STL units=meters (many slicers assume mm: scale x1000)');new Uint8Array(buf).set(h.slice(0,80),0);dv.setUint32(80,nt,true);let o=84;
+  const h=enc(('kk-capture STL units=meters '+estNote(m)+' (many slicers assume mm: scale x1000)').slice(0,80));new Uint8Array(buf).set(h.slice(0,80),0);dv.setUint32(80,nt,true);let o=84;
   for(let t=0;t<nt;t++){const n=triNormal(m,t),l=Math.hypot(...n)||1;for(let k=0;k<3;k++){dv.setFloat32(o,n[k]/l,true);o+=4}
     for(let k=0;k<3;k++){const i=m.indices[t*3+k]*3;for(let a=0;a<3;a++){dv.setFloat32(o,m.vertices[i+a],true);o+=4}}o+=2}
   return new Blob([buf],{type:'application/octet-stream'})}
@@ -204,7 +213,7 @@ function exportGLB(m){const nv=m.vertices.length/3,nt=m.indices.length/3;
   const parts=[[new Uint8Array(m.vertices.buffer,m.vertices.byteOffset,pos),34962],[new Uint8Array(m.normals.buffer,m.normals.byteOffset,nor),34962],[m.colorsRgba,34962],[new Uint8Array(m.indices.buffer,m.indices.byteOffset,idx),34963]];
   const views=[],acc=[];let off=0;const chunks=[];
   for(const[d,t]of parts){views.push({buffer:0,byteOffset:off,byteLength:d.length,target:t});chunks.push(d);off+=d.length;const p=pad(d.length);if(p){chunks.push(new Uint8Array(p));off+=p}}
-  const json={asset:{version:'2.0',generator:'kk-capture'},scene:0,scenes:[{nodes:[0]}],nodes:[{mesh:0,name:'room (meters, Y up)'}],
+  const json={asset:{version:'2.0',generator:'kk-capture',extras:{estimatedGeometryFraction:+(m.estimated||0).toFixed(4)}},scene:0,scenes:[{nodes:[0]}],nodes:[{mesh:0,name:'room (meters, Y up)',extras:{estimatedGeometryFraction:+(m.estimated||0).toFixed(4)}}],
     meshes:[{primitives:[{attributes:{POSITION:0,NORMAL:1,COLOR_0:2},indices:3,mode:4,material:0}]}],materials:[{pbrMetallicRoughness:{baseColorFactor:[1,1,1,1],metallicFactor:0,roughnessFactor:1},doubleSided:true}],
     accessors:[{bufferView:0,componentType:5126,count:nv,type:'VEC3',min:mn,max:mx},{bufferView:1,componentType:5126,count:nv,type:'VEC3'},{bufferView:2,componentType:5121,normalized:true,count:nv,type:'VEC4'},{bufferView:3,componentType:5125,count:nt*3,type:'SCALAR'}],
     bufferViews:views,buffers:[{byteLength:off}]};
@@ -454,11 +463,125 @@ function draw3gl(){
     if(glOv.ndot)gl.drawArrays(gl.POINTS,glOv.nseg*2,glOv.ndot)}}
 // ---- deterministic RNG: the same capture always builds the same room (RANSAC used to be unseeded)
 let __s=0x5EED;const setSeed=v=>{__s=(v>>>0)||0x5EED};const srand=()=>{__s^=__s<<13;__s>>>=0;__s^=__s>>>17;__s^=__s<<5;__s>>>=0;return __s/4294967296};
+// ---- RANSAC kernels live in one source string so the Web Worker and the main-thread fallback run the SAME code.
+const RANSAC_SRC=`
+let __s=0x5EED;const setSeed=v=>{__s=(v>>>0)||0x5EED};const srand=()=>{__s^=__s<<13;__s>>>=0;__s^=__s>>>17;__s^=__s<<5;__s>>>=0;return __s/4294967296};
+const sub=(a,b)=>[a[0]-b[0],a[1]-b[1],a[2]-b[2]],dot=(a,b)=>a[0]*b[0]+a[1]*b[1]+a[2]*b[2],mul=(a,s)=>[a[0]*s,a[1]*s,a[2]*s];
+const cross=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]];
+function planeRansac(pts,up,o,onProgress){
+  o=o||{};const maxPlanes=o.maxPlanes||6,iters=o.iters||4000,thr=o.thresh||0.045,minInl=o.minInl||250,minAvail=o.minAvail||400;
+  const planes=[];const avail=pts.map((_,i)=>i);
+  for(let pl=0;pl<maxPlanes&&avail.length>minAvail;pl++){
+    let bestP=null;
+    for(let it=0;it<iters;it++){
+      const a=pts[avail[(srand()*avail.length)|0]],b=pts[avail[(srand()*avail.length)|0]],c=pts[avail[(srand()*avail.length)|0]];
+      const n=cross(sub(b,a),sub(c,a)),nl=Math.hypot(n[0],n[1],n[2]);if(nl<1e-6)continue;const nn=mul(n,1/nl);
+      const vert=Math.abs(dot(nn,up));
+      if(vert>0.25&&vert<0.9)continue;
+      const off=dot(nn,a);let inl=0;
+      for(let k=0;k<avail.length;k++){if(Math.abs(dot(nn,pts[avail[k]])-off)<thr)inl++}
+      if(!bestP||inl>bestP.inl)bestP={nn,off,inl,vert:vert>0.9};
+      if(onProgress&&(it&255)===0)onProgress(it/iters*0.85+pl/maxPlanes*0.1275);
+    }
+    if(!bestP||bestP.inl<minInl)break;
+    planes.push(bestP);
+    for(let i=avail.length-1;i>=0;i--)if(Math.abs(dot(bestP.nn,pts[avail[i]])-bestP.off)<thr)avail.splice(i,1);
+    if(onProgress)onProgress((pl+1)/maxPlanes*0.85);
+  }
+  return {planes,left:avail.length};
+}
+function floorRansac(low,up,o){
+  o=o||{};const iters=o.iters||3000,thr=o.thresh||0.03,minInl=o.minInl||300,vert=o.vert||0.94;
+  let floor=null;
+  for(let it=0;it<iters;it++){
+    const a=low[(srand()*low.length)|0],b=low[(srand()*low.length)|0],c=low[(srand()*low.length)|0];
+    const n=cross(sub(b,a),sub(c,a)),nl=Math.hypot(n[0],n[1],n[2]);if(nl<1e-6)continue;const nn=mul(n,1/nl);
+    if(Math.abs(dot(nn,up))<vert)continue;const off=dot(nn,a);let inl=0,sse=0;
+    for(let k=0;k<low.length;k++){const r=Math.abs(dot(nn,low[k])-off);if(r<thr){inl++;sse+=r*r}}
+    if(!floor||inl>floor.inl)floor={nn,off,inl,rms:Math.sqrt(sse/inl)};
+  }
+  if(floor&&floor.inl<minInl)floor=null;
+  return floor;
+}
+`;
+const RANSAC=new Function(RANSAC_SRC+';return {setSeed,srand,planeRansac,floorRansac}')();
+
+// ==MANH-BEGIN== Manhattan regularization: fit two orthogonal wall axes from the plane set, snap near-axis planes onto them, refit offsets
+function manhSnap(planes,pts,o){
+  o=o||{};const TOL=(o.tolDeg==null?12:o.tolDeg)*Math.PI/180,thr=o.thr==null?0.045:o.thr,maxShift=o.maxShift==null?0.15:o.maxShift;
+  const out={planes:0,maxAngleDeg:0,maxShiftM:0,axes:null,groups:0};
+  if(!planes||planes.length<2||!pts||pts.length<50)return out;
+  const dotv=(a,b)=>a[0]*b[0]+a[1]*b[1]+a[2]*b[2];
+  const groups=[];
+  for(const p of planes){
+    let g=null;
+    for(const q of groups){if(Math.abs(dotv(q.nn,p.nn))>0.94){g=q;break}}
+    if(!g){g={nn:p.nn.slice(),w:0};groups.push(g)}
+    if(dotv(g.nn,p.nn)<0){p.nn=[-p.nn[0],-p.nn[1],-p.nn[2]];p.off=-p.off}
+    g.w+=p.inl||0;
+  }
+  groups.sort((a,b)=>b.w-a.w);out.groups=groups.length;
+  const a1=groups[0].nn.slice();
+  let g2=null,bs=-1;
+  for(const g of groups.slice(1)){const c=Math.abs(dotv(g.nn,a1));if(c<0.4&&g.w>bs){bs=g.w;g2=g}}
+  if(!g2)return out;
+  const k=dotv(g2.nn,a1);let a2=[g2.nn[0]-a1[0]*k,g2.nn[1]-a1[1]*k,g2.nn[2]-a1[2]*k];
+  const l2=Math.hypot(a2[0],a2[1],a2[2]);if(l2<1e-6)return out;a2=a2.map(v=>v/l2);
+  const a3=[a1[1]*a2[2]-a1[2]*a2[1],a1[2]*a2[0]-a1[0]*a2[2],a1[0]*a2[1]-a1[1]*a2[0]];
+  const ax=[a1,a2,a3];
+  out.axes={a1:a1.map(v=>+v.toFixed(4)),a2:a2.map(v=>+v.toFixed(4)),a3:a3.map(v=>+v.toFixed(4))};
+  for(const p of planes){
+    let bi=0,bv=Math.abs(dotv(p.nn,ax[0]));
+    for(let i=1;i<3;i++){const v=Math.abs(dotv(p.nn,ax[i]));if(v>bv){bv=v;bi=i}}
+    const ang=Math.acos(Math.min(1,bv));if(ang>TOL)continue;
+    const sgn=dotv(p.nn,ax[bi])<0?-1:1,nn=ax[bi].map(v=>v*sgn);
+    const oldN=p.nn,oldOff=p.off,vals=[];
+    for(const q of pts){if(Math.abs(dotv(oldN,q)-oldOff)<thr)vals.push(dotv(nn,q))}
+    if(vals.length<20)continue;
+    vals.sort((x,y)=>x-y);
+    const newOff=vals[vals.length>>1],sh=Math.abs(newOff-p.off);
+    if(sh>maxShift)continue;
+    p.nn=nn;p.off=newOff;
+    out.planes++;out.maxAngleDeg=Math.max(out.maxAngleDeg,ang*180/Math.PI);out.maxShiftM=Math.max(out.maxShiftM,sh);
+  }
+  return out;
+}
+// ==MANH-END==
+let __rw=null,__rj=null;
+function ransacWorker(){
+  if(__rw)return __rw;
+  try{
+    const src=RANSAC_SRC+`
+self.onmessage=function(e){var d=e.data;try{setSeed(d.seed);var r;
+ if(d.cmd==='planes')r=planeRansac(d.pts,d.up,d.opts,function(p){self.postMessage({progress:p})});
+ else r=floorRansac(d.pts,d.up,d.opts);
+ self.postMessage({done:r})}catch(err){self.postMessage({error:String(err&&err.message||err)})}};`;
+    __rw=new Worker(URL.createObjectURL(new Blob([src],{type:'text/javascript'})));
+  }catch(e){__rw=null}
+  return __rw;
+}
+function cancelRansac(){const r=__rj;__rj=null;if(__rw){try{__rw.terminate()}catch(e){}__rw=null}if(r)r(Object.assign(new Error('cancelled'),{cancelled:true}))}
+function ransacRun(cmd,payload,onProgress){
+  const seed=0x5EED,w=ransacWorker();
+  if(!w){RANSAC.setSeed(seed);
+    return Promise.resolve(cmd==='planes'?RANSAC.planeRansac(payload.pts,payload.up,payload.opts,onProgress):RANSAC.floorRansac(payload.pts,payload.up,payload.opts))}
+  return new Promise((ok,no)=>{
+    __rj=no;
+    const onMsg=e=>{const d=e.data;if(d.progress!=null){onProgress&&onProgress(d.progress);return}
+      w.removeEventListener('message',onMsg);__rj=null;
+      if(d.error)no(new Error(d.error));else ok(d.done)};
+    w.addEventListener('message',onMsg);
+    w.postMessage({cmd,seed,pts:payload.pts,up:payload.up,opts:payload.opts});
+  });
+}
 // ---- plane-sweep room builder (on-device, metric depth from ARCore poses)
 async function grayOf(i,W,H,ST,GW,GH){const bmp=await frameBitmap(i);const c=document.createElement('canvas');c.width=W;c.height=H;const x=c.getContext('2d',{willReadFrequently:true});x.drawImage(bmp,0,0,W,H);const d=x.getImageData(0,0,W,H).data;const g=new Float32Array(W*H);for(let p=0,j=0;p<W*H;p++,j+=4)g[p]=.299*d[j]+.587*d[j+1]+.114*d[j+2];const cs=new Uint8Array(GW*GH*3);for(let gy=0;gy<GH;gy++)for(let gx=0;gx<GW;gx++){const di=(gy*GW+gx)*3;let r=0,gg=0,bb=0,cn=0;for(let yy=gy*ST;yy<Math.min(H,gy*ST+ST);yy++)for(let xx=gx*ST;xx<Math.min(W,gx*ST+ST);xx++){const q=(yy*W+xx)*4;r+=d[q];gg+=d[q+1];bb+=d[q+2];cn++}cs[di]=r/cn;cs[di+1]=gg/cn;cs[di+2]=bb/cn}return {g,cs}}
 $('build').onclick=async()=>{
   setSeed(0x5EED);
-  const bm=$('bmsg'),bs=$('bstats');bm.hidden=false;bm.textContent='بيحضّر الصور…';bs.textContent='';$('build').disabled=true;const hb=setInterval(()=>{},50);
+  const bm=$('bmsg'),bs=$('bstats');
+  const pipe=new KK.RoomPipeline({},pp=>{if(pp&&pp.percent!=null)setProg(pp.statusMessage||'',pp.percent/100)});window.__pipe=pipe;bm.hidden=false;bm.textContent='بيحضّر الصور…';bs.textContent='';$('build').disabled=true;$('bcancel').hidden=false;const hb=setInterval(()=>{},50);
+  const setProg=(msg,p)=>{bm.textContent=msg+(p!=null?' '+Math.round(p*100)+'%':'')};
+  const bail=()=>{pipe.cancel();bm.textContent='اتلغى البناء. مفيش حاجة اتغيرت.';$('bcancel').hidden=true;$('build').disabled=false;clearInterval(hb)};
   try{
     const NF=poses.length,W=poses[0].width,H=poses[0].height;
     const ST=Math.max(2,Math.round(W/160)),GW=Math.floor(W/ST),GH=Math.floor(H/ST);
@@ -468,16 +591,34 @@ $('build').onclick=async()=>{
     const NH=24,HYPS=[];for(let i=0;i<NH;i++)HYPS.push(1/(1/.35+(1/6-1/.35)*i/(NH-1)));
     // offsets scale with capture length so neighbor baseline stays meaningful on long phone captures
     const offs=[Math.min(6,Math.max(2,Math.round(NF/14))),Math.min(12,Math.max(4,Math.round(NF/7)))];
-    const step=Math.max(4,Math.round(NF/15)),keys=[];
+    const step=Math.max(4,Math.round(NF/15));let keys=[];
     for(let i=offs[1];i<NF-offs[1]&&keys.length<18;i+=step)keys.push(i);
     if(!keys.length)keys.push(Math.floor(NF/2));
+    // OPTIONAL AND OFF BY DEFAULT: KK.selectKeyframes drops blurry and near-duplicate frames (?keys=1).
+    // Measured: it removes 30-50% of the frames but loses wall edges and the result comes out clearly
+    // worse, so it is not used unless asked for. Do not switch the default without a side-by-side compare.
+    let keysNote='';
+    if(Q.get('keys')==='1'){try{const hasSharp=poses.some(p=>p.sharpness>0);
+      const sel=KK.selectKeyframes(poses.map(p=>({sharpnessScore:p.sharpness||0,poseMatrix4x4:p.camera_to_world})),
+        {target:18,ignoreBlur:!hasSharp,blurThreshold:Math.max(20,sharpThr||0)}).filter(i=>i>=0&&i<NF);
+      if(sel.length>=3){keys=sel;keysNote=' <span class="bad">(فلتر الفريمات مفعّل — بيقلل الجودة عند الحواف)</span>'}}catch(e){}}
     let bl=[];for(let i=1;i<NF;i++){const a=poses[i-1].camera_to_world,b=poses[i].camera_to_world;bl.push(Math.hypot(a[12]-b[12],a[13]-b[13],a[14]-b[14]))}bl.sort((a,b)=>a-b);
     const B=bl[bl.length>>1]*offs[1];
     const gAt=(g,u,v)=>{const X0=Math.floor(u),Y0=Math.floor(v);if(X0<1||Y0<1||X0>=W-2||Y0>=H-2)return null;
       const fx=u-X0,fy=v-Y0,i=Y0*W+X0;return (g[i]*(1-fx)+g[i+1]*fx)*(1-fy)+(g[i+W]*(1-fx)+g[i+W+1]*fx)*fy};
+    pipe.report(KK.Stage.FusingDepth,5,'بيحسب العمق…');
+    // exposure + white balance lock: measure each keyframe, match every one to the median keyframe
+    const frameMean=async i=>{const bmp=await frameBitmap(i);const c=document.createElement('canvas');c.width=48;c.height=36;
+      const x=c.getContext('2d',{willReadFrequently:true});x.drawImage(bmp,0,0,48,36);const d=x.getImageData(0,0,48,36).data;
+      let a=0,b=0,e=0;const n=48*36;for(let q=0;q<n;q++){a+=d[q*4];b+=d[q*4+1];e+=d[q*4+2]}return [a/n,b/n,e/n]};
+    const means=[];for(const k of keys)means.push(await frameMean(k));
+    const medOf=v=>{const b=v.slice().sort((x,y)=>x-y);return b[b.length>>1]};
+    const refC=[0,1,2].map(c=>medOf(means.map(m=>m[c])));
+    const gains=means.map(m=>[0,1,2].map(c=>Math.min(1.7,Math.max(0.58,refC[c]/Math.max(1,m[c])))));
+    const wbLocked=gains.filter(g=>g.some(v=>Math.abs(v-1)>0.02)).length;
     const tris=[],pts=[],kdmaps=[];
     for(let ki=0;ki<keys.length;ki++){
-      const key=keys[ki];bm.textContent=`بيحسب العمق… فريم ${ki+1} من ${keys.length}`;await new Promise(r=>setTimeout(r));
+      const key=keys[ki];bm.textContent=`بيحسب العمق… فريم ${ki+1} من ${keys.length}`;await new Promise(r=>setTimeout(r));pipe.check();
       const m0=poses[key].camera_to_world,k0=Ks[key],gk=await gray(key),g0=gk.g;
       const rays=new Float32Array(GW*GH*3);let rp=0;
       for(let gy=0;gy<GH;gy++)for(let gx=0;gx<GW;gx++){const u=gx*ST,v=gy*ST;
@@ -490,8 +631,8 @@ $('build').onclick=async()=>{
         m/=9;let s=0;for(let j=0;j<9;j++){v[j]-=m;s+=v[j]*v[j]}refV.set(v,rp);rp+=9;refS[pi]=Math.sqrt(s)}
       const o0=[m0[12],m0[13],m0[14]];
       const depth=new Float32Array(GW*GH);const ests=new Array(GW*GH);
-      for(const nb of [key-offs[0],key-offs[1],key+offs[0],key+offs[1]]){
-        if(nb<0||nb>=NF)continue;
+      const nbs=[];for(const d of[-offs[1],-offs[0],offs[0],offs[1]]){const nb=Math.min(NF-1,Math.max(0,key+d));if(nb!==key&&nbs.indexOf(nb)<0)nbs.push(nb)}
+      for(const nb of nbs){
         const g1=(await gray(nb)).g,k1=Ks[nb],m1=poses[nb].camera_to_world;
         const dt=[o0[0]-m1[12],o0[1]-m1[13],o0[2]-m1[14]];
         const b0=m1[0]*dt[0]+m1[1]*dt[1]+m1[2]*dt[2],b1=m1[4]*dt[0]+m1[5]*dt[1]+m1[6]*dt[2],b2=m1[8]*dt[0]+m1[9]*dt[1]+m1[10]*dt[2];
@@ -528,9 +669,9 @@ $('build').onclick=async()=>{
           const nb=[];for(let dy=-1;dy<=1;dy++)for(let dx=-1;dx<=1;dx++){const q=src[(gy+dy)*GW+gx+dx];if(q)nb.push(q)}
           if(nb.length<4)continue;nb.sort((a,b)=>a-b);const med=nb[nb.length>>1];
           if(nb.every(d=>Math.abs(d-med)/med<0.08))d3[pi]=med}}
-      kdmaps.push({key,d3,cs:gk.cs,k0,m0});
+      kdmaps.push({key,d3,cs:gk.cs,k0,m0,gain:gains[ki]});
     }
-    bm.textContent='بيدقّق النقاط بين الفريمات…';await new Promise(r=>setTimeout(r));
+    bm.textContent='بيدقّق النقاط بين الفريمات…';await new Promise(r=>setTimeout(r));pipe.check();
     // cross-key confirmation: a point must be confirmed by another key's depth map or have strong local support
     const depthNear=(km,u,v,d)=>{const gx=Math.round(u/ST),gy=Math.round(v/ST);
       for(let r=0;r<=2;r++)for(let dy=-r;dy<=r;dy++)for(let dx=-r;dx<=r;dx++){const x=gx+dx,y=gy+dy;if(x<0||y<0||x>=GW||y>=GH)continue;
@@ -580,28 +721,28 @@ $('build').onclick=async()=>{
       }catch(e){aiFit.push({err:String(e.message||e)})}
     }
     // ---- plane regularization (the "AFTER" look): sequential RANSAC for axis-ish planes, snap, then fill holes on-plane
-    const upv=[0,0,0];for(const p of poses){upv[0]+=p.camera_to_world[4];upv[1]+=p.camera_to_world[5];upv[2]+=p.camera_to_world[6]}let ulv=Math.hypot(...upv);upv[0]/=ulv;upv[1]/=ulv;upv[2]/=ulv;
     const unP=(km,pi,d)=>{const gx=pi%GW,gy=(pi/GW)|0,u=gx*ST,v=gy*ST;
       const dd=[(u-km.k0.cx)/km.k0.fx,-(v-km.k0.cy)/km.k0.fy,-1],l=Math.hypot(...dd);
       return [km.m0[12]+d*(km.m0[0]*dd[0]+km.m0[4]*dd[1]+km.m0[8]*dd[2])/l,km.m0[13]+d*(km.m0[1]*dd[0]+km.m0[5]*dd[1]+km.m0[9]*dd[2])/l,km.m0[14]+d*(km.m0[2]*dd[0]+km.m0[6]*dd[1]+km.m0[10]*dd[2])/l,dd.map(x=>x/l)]};
     const allPts=[];
     for(const km of kdmaps)for(let pi=0;pi<GW*GH;pi++)if(km.conf&&km.conf[pi]&&km.d3[pi]){const r=unP(km,pi,km.d3[pi]);allPts.push([r[0],r[1],r[2]])}
     if(allPts.length>9000){const st=Math.ceil(allPts.length/9000),sub=[];for(let i=0;i<allPts.length;i+=st)sub.push(allPts[i]);allPts.length=0;for(const p of sub)allPts.push(p)}
+    // ---- gravity: world Y is up in the pose frame; refine it from the capture's own horizontal surfaces
+    // (the old code averaged the camera up axis, which is tilted by the device pitch and mislabels every plane)
+    const upW=[0,1,0];
+    const upv=(function(){
+      const f0=KK.detectFloor(allPts,upW,{tol:0.03,iters:2500,rand:srand});
+      if(!f0)return upW.slice();
+      const s=f0.normal[1]<0?-1:1,v=[f0.normal[0]*s,f0.normal[1]*s,f0.normal[2]*s],l=Math.hypot(v[0],v[1],v[2]);
+      return l>1e-9?v.map(x=>x/l):upW.slice();
+    })();
     bm.textContent='بيظبط المستويات…';await new Promise(r=>setTimeout(r));
-    const planes=[];const avail=allPts.map((_,i)=>i);
-    for(let pl=0;pl<6&&avail.length>Math.max(400,allPts.length*0.04);pl++){
-      let bestP=null;
-      for(let it=0;it<4000;it++){
-        const a=allPts[avail[(srand()*avail.length)|0]],b=allPts[avail[(srand()*avail.length)|0]],c=allPts[avail[(srand()*avail.length)|0]];
-        const n=cross(sub(b,a),sub(c,a)),nl=Math.hypot(...n);if(nl<1e-6)continue;const nn=mul(n,1/nl);
-        const vert=Math.abs(dot(nn,upv));
-        if(vert>0.25&&vert<0.9)continue; // horizontals (floor/ceiling/bed) and verticals (walls) only
-        const off=dot(nn,a);let inl=0;
-        for(const i of avail){if(Math.abs(dot(nn,allPts[i])-off)<0.045)inl++}
-        if(!bestP||inl>bestP.inl)bestP={nn,off,inl,vert:vert>0.9}}
-      if(!bestP||bestP.inl<Math.max(250,allPts.length*0.04))break;
-      planes.push(bestP);
-      for(let i=avail.length-1;i>=0;i--)if(Math.abs(dot(bestP.nn,allPts[avail[i]])-bestP.off)<0.045)avail.splice(i,1)}
+    const pr=await ransacRun('planes',{pts:allPts,up:upv,opts:{maxPlanes:6,iters:4000,thresh:0.045,minInl:Math.max(250,allPts.length*0.04),minAvail:Math.max(400,allPts.length*0.04)}},p=>setProg('بيظبط المستويات…',p)).catch(()=>null);
+    if(!pr){bail();return}
+    const planes=pr.planes;
+    // ---- Manhattan regularization (manhSnap): snap near-orthogonal planes onto a fitted orthogonal frame
+    const mh=manhSnap(planes,allPts,{tolDeg:12});
+    const nSnapPlanes=mh.planes,maxSnapAng=mh.maxAngleDeg,maxSnapShift=mh.maxShiftM;
     // snap confirmed pixels onto planes + tag on-plane mask
     let nSnap=0;
     for(const km of kdmaps){
@@ -631,36 +772,35 @@ $('build').onclick=async()=>{
           if(Math.abs(dn)<0.45)continue;
           const o=[km.m0[12],km.m0[13],km.m0[14]],t=(planes[pj].off-dot(planes[pj].nn,o))/dn;
           if(t>0.2&&t<10)out.push([pi,pj,t])}
-        for(const[pi,pj,t]of out){km.d3[pi]=t;km.planeTag[pi]=pj;km.conf[pi]=1;nFill++}
+        for(const[pi,pj,t]of out){km.d3[pi]=t;km.planeTag[pi]=pj;km.conf[pi]=1;if(!km.est)km.est=new Uint8Array(GW*GH);km.est[pi]=1;nFill++}
         if(!out.length)break}
     }
     // build mesh from confirmed depth
+    let estTris=0;
     for(const km of kdmaps){
-      const{k0,m0,d3,conf,cs}=km;
+      const{k0,m0,d3,conf,cs}=km;const kmEst=km.est;
       const un=(pi,d)=>{const gx=pi%GW,gy=(pi/GW)|0,u=gx*ST,v=gy*ST;
         const dd=[(u-k0.cx)/k0.fx,-(v-k0.cy)/k0.fy,-1],l=Math.hypot(...dd);
         return [m0[12]+d*(m0[0]*dd[0]+m0[4]*dd[1]+m0[8]*dd[2])/l,m0[13]+d*(m0[1]*dd[0]+m0[5]*dd[1]+m0[9]*dd[2])/l,m0[14]+d*(m0[2]*dd[0]+m0[6]*dd[1]+m0[10]*dd[2])/l]};
-      const colG=(pi)=>{const di=pi*3;return [cs[di],cs[di+1],cs[di+2]]};
+      const gi=km.gain||[1,1,1];
+      const colG=(pi)=>{const di=pi*3;return [Math.min(255,cs[di]*gi[0]),Math.min(255,cs[di+1]*gi[1]),Math.min(255,cs[di+2]*gi[2])]};
       const okd=(i,j,k)=>conf[i]&&conf[j]&&conf[k]&&d3[i]&&d3[j]&&d3[k]&&Math.abs(d3[i]-d3[j])/d3[i]<0.10&&Math.abs(d3[i]-d3[k])/d3[i]<0.10&&Math.abs(d3[j]-d3[k])/d3[j]<0.10;
-      const GS=nAI>150000?2:1; // decimate display/export mesh on dense AI-filled builds (triangle budget)
+    const GS=nAI>150000?2:1; // decimate display/export mesh on dense AI-filled builds (triangle budget)
       for(let gy=0;gy<GH-GS;gy+=GS)for(let gx=0;gx<GW-GS;gx+=GS){const a=gy*GW+gx,b=a+GS,c=a+GS*GW,e=a+GS*GW+GS;
         const stretch=(P,Q,R_)=>{const dd=d3[a]||1,lim=4*GS*ST*dd/k0.fx+0.04;const e1=[Q[0]-P[0],Q[1]-P[1],Q[2]-P[2]],e2=[R_[0]-P[0],R_[1]-P[1],R_[2]-P[2]],nn=[e1[1]*e2[2]-e1[2]*e2[1],e1[2]*e2[0]-e1[0]*e2[2],e1[0]*e2[1]-e1[1]*e2[0]],nl=Math.hypot(nn[0],nn[1],nn[2])||1e-12,rr=[P[0]-m0[12],P[1]-m0[13],P[2]-m0[14]],rl=Math.hypot(rr[0],rr[1],rr[2])||1e-12;if(Math.abs(nn[0]*rr[0]+nn[1]*rr[1]+nn[2]*rr[2])/(nl*rl)<0.2)return false;return Math.hypot(P[0]-Q[0],P[1]-Q[1],P[2]-Q[2])<lim&&Math.hypot(P[0]-R_[0],P[1]-R_[1],P[2]-R_[2])<lim&&Math.hypot(Q[0]-R_[0],Q[1]-R_[1],Q[2]-R_[2])<lim};
-        if(okd(a,b,c)&&stretch(un(a,d3[a]),un(b,d3[b]),un(c,d3[c]))){tris.push({p:[un(a,d3[a]),un(b,d3[b]),un(c,d3[c])],c:colG(a),cv:[colG(a),colG(b),colG(c)]});pts.push(un(a,d3[a]))}
-        if(okd(b,e,c)&&stretch(un(b,d3[b]),un(e,d3[e]),un(c,d3[c]))){tris.push({p:[un(b,d3[b]),un(e,d3[e]),un(c,d3[c])],c:colG(b),cv:[colG(b),colG(e),colG(c)]});pts.push(un(b,d3[b]))}
+        if(okd(a,b,c)&&stretch(un(a,d3[a]),un(b,d3[b]),un(c,d3[c]))){tris.push({p:[un(a,d3[a]),un(b,d3[b]),un(c,d3[c])],c:colG(a),cv:[colG(a),colG(b),colG(c)]});pts.push(un(a,d3[a]));
+          if((kmEst&&(kmEst[a]||kmEst[b]||kmEst[c])))estTris++}
+        if(okd(b,e,c)&&stretch(un(b,d3[b]),un(e,d3[e]),un(c,d3[c]))){tris.push({p:[un(b,d3[b]),un(e,d3[e]),un(c,d3[c])],c:colG(b),cv:[colG(b),colG(e),colG(c)]});pts.push(un(b,d3[b]));
+          if((kmEst&&(kmEst[b]||kmEst[e]||kmEst[c])))estTris++}
         else if(conf[a]&&d3[a])pts.push(un(a,d3[a]))}
     }
-    const up=[0,0,0];for(const p of poses){up[0]+=p.camera_to_world[4];up[1]+=p.camera_to_world[5];up[2]+=p.camera_to_world[6]}const ul=Math.hypot(...up);up[0]/=ul;up[1]/=ul;up[2]/=ul;
-    let floor=null;
-    if(pts.length>500){const yv=pts.map(p=>dot(p,up)).sort((a,b)=>a-b),yLo=yv[(yv.length*.3)|0];
-      const low=pts.filter(p=>dot(p,up)<yLo);
-      for(let it=0;it<3000;it++){const a=low[(srand()*low.length)|0],b=low[(srand()*low.length)|0],c=low[(srand()*low.length)|0];
-        const n=cross(sub(b,a),sub(c,a)),nl=Math.hypot(...n);if(nl<1e-6)continue;const nn=mul(n,1/nl);
-        if(Math.abs(dot(nn,up))<0.94)continue;const off=dot(nn,a);let inl=0,sse=0;
-        for(const p of low){const r=Math.abs(dot(nn,p)-off);if(r<0.03){inl++;sse+=r*r}}
-        if(!floor||inl>floor.inl)floor={nn,off,inl,rms:Math.sqrt(sse/inl)}}
-      if(floor&&floor.inl<300)floor=null}
+    const up=upv.slice();
+    pipe.report(KK.Stage.DetectingFloor,90,'بيلاقي الأرضية…');
+    const fl=KK.detectFloor(pts,up,{tol:0.03,iters:3000,rand:srand});
+    const floor=fl?{nn:fl.normal,off:fl.offset,inl:fl.inl,rms:fl.rms}:null;
     const ds=pts.map(p=>Math.hypot(...p)).sort((a,b)=>a-b);const dmed=ds.length?ds[ds.length>>1]:2;
-    room={tris,show:true};
+    pipe.report(KK.Stage.BuildingMesh,95,'بيبني الشبكة…');
+    room={tris,show:true,estFrac:tris.length?estTris/tris.length:0,wbLocked:wbLocked,planes:planes.map(p=>({nn:p.nn.slice(),off:p.off,vert:!!p.vert,inl:p.inl})),manhattan:{planes:nSnapPlanes,maxAngleDeg:+maxSnapAng.toFixed(2),maxShiftM:+maxSnapShift.toFixed(4),axes:mh.axes,groups:mh.groups}};
     if(tris.length>200){ // frame the model: look from the camera side at the mesh centroid
       let mn=[0,0,0],mx=[0,0,0],cen=[0,0,0];
       for(let a=0;a<3;a++){const v=[];for(let i=0;i<tris.length;i+=3)v.push(tris[i].p[0][a]);v.sort((x,y)=>x-y);mn[a]=v[(v.length*.06)|0];mx[a]=v[(v.length*.94)|0];cen[a]=v[v.length>>1]}
@@ -679,6 +819,8 @@ $('build').onclick=async()=>{
     const q=(B>=0.25&&cov>=0.5)?['جيدة','ok']:(B>=0.08&&cov>=0.25)?['متوسطة','warn']:(['ضعيفة','bad']);
     bs.innerHTML=`الجودة: <b class="${q[1]==='ok'?'good':q[1]==='warn'?'':'bad'}" style="${q[1]==='warn'?'color:#ffd60a':''}">${q[0]}</b> (${Math.round(cov*100)}% من النقاط مؤكدة من أكتر من فريم، مسافة المشي أثناء التصوير ~${(B).toFixed(2)} م)<br>`+
       `${aiOK?`عمق الذكاء الاصطناعي: ${nAI} نقطة تقديرية (مش مقاسة) من ${aiFit.filter(f=>f&&!f.rejected&&!f.err).length} فريم${aiFit.some(f=>f&&f.err)?' | خطأ: '+aiFit.find(f=>f&&f.err).err:''}<br>`:''}النقاط: <b>${pts.length}</b> | المثلثات: <b>${tris.length}</b><br>`+
+      `فريمات البناء: <b>${keys.length}</b> من ${NF}${keysNote}${wbLocked?' · تعريض/توازن لون اتظبط في '+wbLocked+' فريم':''}${tris.length?' · هندسة متخمّنة '+Math.round(estTris/tris.length*100)+'%':''}<br>`+
+      (nSnapPlanes?`تمانهاتن: ${nSnapPlanes} حيطة اتظبطت على زاوية قايمة (أقصى ميل ${maxSnapAng.toFixed(1)}°، أقصى إزاحة ${(maxSnapShift*100).toFixed(1)} سم)<br>`:'')+
       (planes.length?`اتلاقى ${planes.length} مستوى (${planes.filter(p=>p.vert).length} أفقي و${planes.length-planes.filter(p=>p.vert).length} رأسي)، اتظبّطت عليها ${nSnap} نقطة، واتملت ${nFill} فجوة عليها <b>كتقدير</b> (المسطحات الماليانة دي متخمّنة من المستوى مش متصوّرة)<br>`:'مفيش مستويات واضحة كفاية للتنظيم.<br>')+
       (floor?`مستوى أفقي: ${floor.inl} نقطة، خطأ RMS ${(floor.rms*100).toFixed(1)} سم (اتحط كأرضية تقريبية)<br>`:`الأرضية مش واضحة في التصوير ده.<br>`)+
       `دقة العمق المتوقعة عند ${dmed.toFixed(1)} م: حوالي ${sig} سم${B<0.05?' (المسافة المقطوعة أثناء التصوير صغيرة - العمق تقريبي. امشِ خطوتين وأنت بتصوّر)':''}`;
@@ -689,7 +831,7 @@ $('build').onclick=async()=>{
     if(Q.get('yaw')!=null){yaw=parseFloat(Q.get('yaw'));pitch=parseFloat(Q.get('pitch')||pitch);if(Q.get('dist'))dist=parseFloat(Q.get('dist'));glDirty=true}
     draw3();
     if(DEV&&Q.get('selftest')){const m=canonRoom();window.__rep=KK.validate(m);for(const e of['GLB','OBJ','PLY','STL'])await fetch('/save/room.'+e.toLowerCase(),{method:'POST',body:KK.exporters[e](m)});await fetch('/save/rep.json',{method:'POST',body:JSON.stringify(window.__rep)})}
-  }catch(e){bm.hidden=false;bm.innerHTML='<span class="bad">فشل البناء: '+e.message+'</span>'}
+  }catch(e){if(e&&e.cancelled)bail();else{bm.hidden=false;bm.innerHTML='<span class="bad">فشل البناء: '+e.message+'</span>';$('bcancel').hidden=true;cancelRansac()}}
   clearInterval(hb);$('build').disabled=false;document.title='BUILD_DONE'};
 // ---------- exporters (all on-device, nothing uploaded)
 function meshData(){ // dedupe verts across tris
@@ -751,7 +893,8 @@ function expGLB(){const {vs,vc,idx}=meshData();
   dl('room.glb',new Blob([glb],{type:'model/gltf-binary'}))}
 function canonRoom(){const cams=poses.map(p=>[p.camera_to_world[12],p.camera_to_world[13],p.camera_to_world[14]]);
   const m=KK.canonicalFromTriSoup(room.tris,{facing:cams});
-  if(room.up)KK.alignToFloor(m,room.up,room.floor?{normal:room.floor.nn,offset:room.floor.off}:null);if(room.floor)KK.cropBelow(m,-0.15);return m}
+  if(room.up)KK.alignToFloor(m,room.up,room.floor?{normal:room.floor.nn,offset:room.floor.off}:null);if(room.floor)KK.cropBelow(m,-0.15);
+  m.estimated=room.estFrac||0;m.wbLocked=room.wbLocked||0;return m}
 document.querySelectorAll('[data-exp]').forEach(b=>b.onclick=()=>{
   if(!room.tris.length)return;
   const ext=b.dataset.exp;{const m=canonRoom();dl('room.'+ext,KK.exporters[ext.toUpperCase()](m));return}
@@ -780,14 +923,27 @@ async function load(buf){
   const sh=poses.map(p=>p.sharpness).filter(v=>v!=null).sort((a,b)=>a-b);const med=sh.length?sh[sh.length>>1]:null;sharpThr=med?med*0.5:0;
   const blur=med?sh.filter(v=>v<sharpThr).length:null;const dur=(poses[poses.length-1].time_ms-poses[0].time_ms)/1000;
   const k=intr(poses[0]);const emu=poses.filter(p=>p.emulated_position).length;const nd=poses.filter(p=>p.depth).length;
-  $('stats').innerHTML='الفريمات: <b>'+poses.length+'</b> | المدة: <b>'+dur.toFixed(1)+' ث</b> | طول المسار: <b>'+len.toFixed(2)+' م</b><br>الصورة: '+k.W+'×'+k.H+' | العدسة: fx '+k.fx.toFixed(0)+' | تتبع ضعيف: '+emu+' فريم'+(blur!=null?' | فريمات مهزوزة: '+blur+' من '+sh.length:' | بدون قياس حدة')+' | عمق: '+nd+' فريم'+(dur<20?'<br><span class="bad">المدة قصيرة. للغرفة كاملة سجّل 30 ثانية أو أكتر.</span>':'');
+  $('stats').innerHTML='الفريمات: <b>'+poses.length+'</b> | المدة: <b>'+dur.toFixed(1)+' ث</b> | طول المسار: <b>'+len.toFixed(2)+' م</b><br>الصورة: '+k.W+'×'+k.H+' | العدسة: fx '+k.fx.toFixed(0)+' | تتبع ضعيف: '+emu+' فريم'+(blur!=null?' | فريمات مهزوزة: '+blur+' من '+sh.length:' | بدون قياس حدة')+' | عمق: '+nd+' فريم'
+  let qHtml='';
+  try{const cc=KK.captureCheck(poses.map(p=>({sharpnessScore:p.sharpness||0,poseMatrix4x4:p.camera_to_world})));
+    qHtml='<br>جودة الالتقاط: <b>'+(cc.level==='good'?'كويسة':cc.level==='warn'?'مقبولة':'ضعيفة')+'</b> — مشيت '+cc.walkMeters.toFixed(1)+' م و'+Math.round(cc.sharpFraction*100)+'% من الصور واضحة';}catch(e){}
+  if(dur<20)qHtml+='<br><span class="bad">المدة قصيرة. للغرفة كاملة سجّل 30 ثانية أو أكتر.</span>';
+  $('stats').innerHTML+=qHtml;
   $('sl').max=poses.length-1;$('msg').hidden=true;$('app').hidden=false;
+  try{await KK.sessionStore.save('last',new Blob([buf]),{frames:poses.length,file:(window.__fname||'')});$('ses').hidden=true}catch(e){}
   fit();const qf=+Q.get('frame');if(qf)cur=Math.min(qf,poses.length-1);
   const qc=Q.get('cube');if(qc){const a=qc.split(',').map(Number);cube.c=[a[0],a[1],a[2]];fit();if(a[3]){cube.s=a[3];$('size').value=a[3]*100;$('sizev').textContent=Math.round(a[3]*100)+' سم'}}
   const qo=Q.get('orbit');if(qo){const a=qo.split(',').map(Number);yaw=a[0];pitch=a[1]}
   await drawFrame();
 }
-$('file').onchange=async e=>{const f=e.target.files[0];if(f)load(await f.arrayBuffer())};
+$('bcancel').onclick=()=>{cancelRansac();$('bcancel').hidden=true;$('bmsg').textContent='اتلغى البناء.';$('build').disabled=false;try{if(window.__pipe)window.__pipe.cancel()}catch(e){}};
+$('file').onchange=async e=>{const f=e.target.files[0];if(f){window.__fname=f.name;load(await f.arrayBuffer())}};
+(async()=>{try{const r=await KK.sessionStore.load('last');if(!r||!r.blob)return;
+  $('sestxt').innerHTML='فيه التقاط محفوظ من آخر مرة: <b>'+((r.meta&&r.meta.frames)||'؟')+' فريم</b> · '+new Date(r.savedAt).toLocaleString('ar-EG');
+  $('ses').hidden=false;
+  $('sesopen').onclick=async()=>{$('ses').hidden=true;await load(await r.blob.arrayBuffer())};
+  $('sesdel').onclick=async()=>{try{await KK.sessionStore.remove('last')}catch(e){}$('ses').hidden=true};
+}catch(e){}})();
 if(DEV&&Q.get('zip'))fetch(Q.get('zip')).then(r=>r.arrayBuffer()).then(load).then(()=>{if(Q.get('build')==='1')$('build').click()}).catch(e=>{$('msg').hidden=false;$('msg').textContent='فشل التحميل: '+e.message});
 </script><nav id="kknav" aria-label="التبويبات"><a href="index.html" data-t="room"><svg viewBox="0 0 24 24"><path d="M3 10.5L12 3l9 7.5V20H3z"/><path d="M9.5 20v-6h5v6"/></svg>غرفة</a><a href="index.html?mode=object" data-t="object"><svg viewBox="0 0 24 24"><path d="M12 3l8 4.5v9L12 21l-8-4.5v-9z"/><path d="M12 12l8-4.5M12 12v9M12 12L4 7.5"/></svg>جسم</a><a href="face.html" data-t="face"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><circle cx="9" cy="10.5" r=".6"/><circle cx="15" cy="10.5" r=".6"/><path d="M8.7 15c1.9 1.7 4.7 1.7 6.6 0"/></svg>وش</a><a href="viewer.html" data-t="viewer"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="3"/><path d="M10 9.5l5 2.5-5 2.5z"/></svg>عارض</a><a href="credits.html" data-t="credits"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="12" cy="12" r="9"/><path d="M12 10.6v5.6M12 7.7v.2"/></svg>حقوق</a></nav>
 <script>(function(){var p=location.pathname.split('/').pop()||'index.html',m=new URLSearchParams(location.search).get('mode'),t=p==='face.html'?'face':p==='viewer.html'?'viewer':(m==='object'?'object':'room');document.querySelectorAll('#kknav a').forEach(function(a){a.classList.toggle('on',a.dataset.t===t)})})()</script>
