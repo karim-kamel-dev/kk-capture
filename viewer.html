@@ -509,7 +509,10 @@ const RANSAC=new Function(RANSAC_SRC+';return {setSeed,srand,planeRansac,floorRa
 // ==MANH-BEGIN== Manhattan regularization: fit two orthogonal wall axes from the plane set, snap near-axis planes onto them, refit offsets
 function manhSnap(planes,pts,o){
   o=o||{};const TOL=(o.tolDeg==null?12:o.tolDeg)*Math.PI/180,thr=o.thr==null?0.045:o.thr,maxShift=o.maxShift==null?0.15:o.maxShift;
-  const out={planes:0,maxAngleDeg:0,maxShiftM:0,axes:null,groups:0};
+  // refusal limit: a pull bigger than this is not applied, it is reported instead. A snap that big means the frame
+  // or the depth is wrong, and forcing the plane onto it hides the error inside a "clean" model.
+  const maxPullDeg=o.maxPullDeg==null?5:o.maxPullDeg,maxPullM=o.maxPullM==null?0.03:o.maxPullM;
+  const out={planes:0,maxAngleDeg:0,maxShiftM:0,axes:null,groups:0,refused:0,refusedMaxDeg:0,refusedMaxM:0};
   if(!planes||planes.length<2||!pts||pts.length<50)return out;
   const dotv=(a,b)=>a[0]*b[0]+a[1]*b[1]+a[2]*b[2];
   const groups=[];
@@ -534,6 +537,7 @@ function manhSnap(planes,pts,o){
     let bi=0,bv=Math.abs(dotv(p.nn,ax[0]));
     for(let i=1;i<3;i++){const v=Math.abs(dotv(p.nn,ax[i]));if(v>bv){bv=v;bi=i}}
     const ang=Math.acos(Math.min(1,bv));if(ang>TOL)continue;
+    if(ang*180/Math.PI>maxPullDeg){out.refused++;out.refusedMaxDeg=Math.max(out.refusedMaxDeg,ang*180/Math.PI);continue}
     const sgn=dotv(p.nn,ax[bi])<0?-1:1,nn=ax[bi].map(v=>v*sgn);
     const oldN=p.nn,oldOff=p.off,vals=[];
     for(const q of pts){if(Math.abs(dotv(oldN,q)-oldOff)<thr)vals.push(dotv(nn,q))}
@@ -541,12 +545,114 @@ function manhSnap(planes,pts,o){
     vals.sort((x,y)=>x-y);
     const newOff=vals[vals.length>>1],sh=Math.abs(newOff-p.off);
     if(sh>maxShift)continue;
+    if(sh>maxPullM){out.refused++;out.refusedMaxM=Math.max(out.refusedMaxM,sh);out.refusedMaxDeg=Math.max(out.refusedMaxDeg,ang*180/Math.PI);continue}
     p.nn=nn;p.off=newOff;
     out.planes++;out.maxAngleDeg=Math.max(out.maxAngleDeg,ang*180/Math.PI);out.maxShiftM=Math.max(out.maxShiftM,sh);
   }
   return out;
 }
 // ==MANH-END==
+
+// ==TSDF-BEGIN== TSDF fusion + naive surface nets: merge all keyframes into one surface instead of a per-frame triangle soup
+function tsdfFuse(kdmaps,bbox,o){
+  o=o||{};
+  const W=o.W,H=o.H,GW=o.GW,GH=o.GH,ST=o.ST;
+  const span=[bbox[1][0]-bbox[0][0],bbox[1][1]-bbox[0][1],bbox[1][2]-bbox[0][2]];
+  const diag=Math.hypot(span[0],span[1],span[2]);
+  const vox=o.vox||Math.max(0.03,Math.min(0.08,diag/110));
+  const mu=vox*3;
+  const x0=bbox[0][0]-vox*1.5,y0=bbox[0][1]-vox*1.5,z0=bbox[0][2]-vox*1.5;
+  const nx=Math.max(3,Math.ceil(span[0]/vox)+4),ny=Math.max(3,Math.ceil(span[1]/vox)+4),nz=Math.max(3,Math.ceil(span[2]/vox)+4);
+  const N=nx*ny*nz;
+  if(N>12e6)return null;
+  const acc=new Float32Array(N),wsum=new Float32Array(N),cr=new Float32Array(N),cg=new Float32Array(N),cb=new Float32Array(N);
+  const idx=(i,j,k)=>i+nx*(j+ny*k);
+  let nProj=0;
+  for(const km of kdmaps){
+    const m=km.m0,k=km.k0,d3=km.d3,conf=km.conf,cs=km.cs,g=km.gain||[1,1,1];
+    const a0=m[0],a1=m[1],a2=m[2],b0=m[4],b1=m[5],b2=m[6],c0=m[8],c1=m[9],c2=m[10];
+    const tx=m[12],ty=m[13],tz=m[14];
+    for(let kk=0;kk<nz;kk++){const pz=z0+kk*vox;
+      for(let jj=0;jj<ny;jj++){const py=y0+jj*vox;
+        for(let ii=0;ii<nx;ii++){const px=x0+ii*vox;
+          const dx=px-tx,dy=py-ty,dz=pz-tz;
+          const xc=a0*dx+a1*dy+a2*dz,yc=b0*dx+b1*dy+b2*dz,zc=c0*dx+c1*dy+c2*dz;
+          if(zc>-0.05)continue;
+          const u=k.cx-k.fx*xc/zc,v=k.cy+k.fy*yc/zc;
+          if(!(u>=0&&v>=0&&u<W&&v<H))continue;
+          const pi=((v/ST)|0)*GW+((u/ST)|0);
+          if(pi<0||pi>=GW*GH)continue;
+          if(!conf[pi]||!d3[pi])continue;
+          const rng=Math.sqrt(xc*xc+yc*yc+zc*zc),sdf=d3[pi]-rng;
+          if(sdf<-mu)continue;
+          const tv=sdf>mu?1:sdf/mu,id=idx(ii,jj,kk);
+          acc[id]+=tv;wsum[id]+=1;nProj++;
+          cr[id]+=cs[pi*3]*g[0];cg[id]+=cs[pi*3+1]*g[1];cb[id]+=cs[pi*3+2]*g[2];
+        }}}
+  }
+  for(let i=0;i<N;i++)if(wsum[i]>0){acc[i]/=wsum[i];cr[i]/=wsum[i];cg[i]/=wsum[i];cb[i]/=wsum[i]}
+  const vert=new Int32Array(N).fill(-1);
+  const VX=[],VY=[],VZ=[],VC=[];
+  const COR=[[0,0,0],[1,0,0],[0,1,0],[1,1,0],[0,0,1],[1,0,1],[0,1,1],[1,1,1]];
+  const EDG=[[0,1],[2,3],[4,5],[6,7],[0,2],[1,3],[4,6],[5,7],[0,4],[1,5],[2,6],[3,7]];
+  const cv=new Float32Array(8);
+  for(let kk=0;kk<nz-1;kk++)for(let jj=0;jj<ny-1;jj++)for(let ii=0;ii<nx-1;ii++){
+    let mask=0,known=0,sum=0;
+    for(let c=0;c<8;c++){const C=COR[c],id=idx(ii+C[0],jj+C[1],kk+C[2]);
+      if(wsum[id]>0){known++;cv[c]=acc[id];sum+=acc[id]}else cv[c]=0}
+    if(known<4)continue;
+    const mean=sum/known;
+    for(let c=0;c<8;c++){const C=COR[c],id=idx(ii+C[0],jj+C[1],kk+C[2]);if(wsum[id]<=0)cv[c]=mean;if(cv[c]<0)mask|=(1<<c)}
+    if(mask===0||mask===255)continue;
+    let vx=0,vy=0,vz=0,n=0;
+    for(let e=0;e<12;e++){const A=COR[EDG[e][0]],B=COR[EDG[e][1]],va=cv[EDG[e][0]],vb=cv[EDG[e][1]];
+      if((va<0)===(vb<0))continue;
+      const t=va/(va-vb);
+      vx+=A[0]+(B[0]-A[0])*t;vy+=A[1]+(B[1]-A[1])*t;vz+=A[2]+(B[2]-A[2])*t;n++}
+    if(!n)continue;
+    vx/=n;vy/=n;vz/=n;
+    let r=0,gg=0,bb=0;
+    for(let c=0;c<8;c++){const C=COR[c],id=idx(ii+C[0],jj+C[1],kk+C[2]);r+=cr[id];gg+=cg[id];bb+=cb[id]}
+    vert[idx(ii,jj,kk)]=VX.length;
+    VX.push(x0+(ii+vx)*vox);VY.push(y0+(jj+vy)*vox);VZ.push(z0+(kk+vz)*vox);
+    VC.push([r/8,gg/8,bb/8]);
+  }
+  // ---- light Laplacian smoothing (kills the voxel staircase); neighbours = vertices of the 6 face-adjacent cells
+  const smoothIt=o.smooth==null?2:o.smooth;
+  if(smoothIt>0&&VX.length>100){
+    for(let it=0;it<smoothIt;it++){
+      const TX=new Float32Array(VX.length),TY=new Float32Array(VX.length),TZ=new Float32Array(VX.length);
+      for(let kk=0;kk<nz-1;kk++)for(let jj=0;jj<ny-1;jj++)for(let ii=0;ii<nx-1;ii++){
+        const vi=vert[idx(ii,jj,kk)];if(vi<0)continue;
+        let sx=VX[vi],sy=VY[vi],sz=VZ[vi],n=1;
+        const nb=[[ii-1,jj,kk],[ii+1,jj,kk],[ii,jj-1,kk],[ii,jj+1,kk],[ii,jj,kk-1],[ii,jj,kk+1]];
+        for(const q of nb){if(q[0]<0||q[1]<0||q[2]<0||q[0]>=nx-1||q[1]>=ny-1||q[2]>=nz-1)continue;
+          const w=vert[idx(q[0],q[1],q[2])];if(w<0)continue;sx+=VX[w];sy+=VY[w];sz+=VZ[w];n++}
+        TX[vi]=sx/n;TY[vi]=sy/n;TZ[vi]=sz/n;
+      }
+      for(let i=0;i<VX.length;i++){VX[i]=TX[i];VY[i]=TY[i];VZ[i]=TZ[i]}
+    }
+  }
+  const tris=[];
+  const P=i=>[VX[i],VY[i],VZ[i]];
+  const push=(a,b,c,d,flip)=>{if(a<0||b<0||c<0||d<0)return;
+    const pa=P(a),pb=P(b),pc=P(c),pd=P(d);
+    if(flip){tris.push({p:[pa,pb,pc],c:VC[a]});tris.push({p:[pa,pc,pd],c:VC[a]})}
+    else{tris.push({p:[pa,pc,pb],c:VC[a]});tris.push({p:[pa,pd,pc],c:VC[a]})}};
+  for(let kk=0;kk<nz-1;kk++)for(let jj=0;jj<ny-1;jj++)for(let ii=0;ii<nx-1;ii++){
+    if(vert[idx(ii,jj,kk)]<0)continue;
+    const s0=acc[idx(ii,jj,kk)]||0.0001;
+    if(ii+1<nx){const s1=acc[idx(ii+1,jj,kk)];if(((s0<0)!==(s1<0))&&jj>0&&kk>0)
+      push(vert[idx(ii,jj,kk)],vert[idx(ii,jj-1,kk)],vert[idx(ii,jj-1,kk-1)],vert[idx(ii,jj,kk-1)],s0>0)}
+    if(jj+1<ny){const s1=acc[idx(ii,jj+1,kk)];if(((s0<0)!==(s1<0))&&ii>0&&kk>0)
+      push(vert[idx(ii,jj,kk)],vert[idx(ii,jj,kk-1)],vert[idx(ii-1,jj,kk-1)],vert[idx(ii-1,jj,kk)],s0>0)}
+    if(kk+1<nz){const s1=acc[idx(ii,jj,kk+1)];if(((s0<0)!==(s1<0))&&ii>0&&jj>0)
+      push(vert[idx(ii,jj,kk)],vert[idx(ii-1,jj,kk)],vert[idx(ii-1,jj-1,kk)],vert[idx(ii,jj-1,kk)],s0>0)}
+  }
+  let nw=0;for(let i=0;i<N;i++)if(wsum[i]>0)nw++;
+  return {tris,vox,nx,ny,nz,nProj,verts:VX.length,nw,cells:N};
+}
+// ==TSDF-END==
 let __rw=null,__rj=null;
 function ransacWorker(){
   if(__rw)return __rw;
@@ -616,7 +722,7 @@ $('build').onclick=async()=>{
     const refC=[0,1,2].map(c=>medOf(means.map(m=>m[c])));
     const gains=means.map(m=>[0,1,2].map(c=>Math.min(1.7,Math.max(0.58,refC[c]/Math.max(1,m[c])))));
     const wbLocked=gains.filter(g=>g.some(v=>Math.abs(v-1)>0.02)).length;
-    const tris=[],pts=[],kdmaps=[];
+    let tris=[],pts=[],kdmaps=[];
     for(let ki=0;ki<keys.length;ki++){
       const key=keys[ki];bm.textContent=`بيحسب العمق… فريم ${ki+1} من ${keys.length}`;await new Promise(r=>setTimeout(r));pipe.check();
       const m0=poses[key].camera_to_world,k0=Ks[key],gk=await gray(key),g0=gk.g;
@@ -631,8 +737,42 @@ $('build').onclick=async()=>{
         m/=9;let s=0;for(let j=0;j<9;j++){v[j]-=m;s+=v[j]*v[j]}refV.set(v,rp);rp+=9;refS[pi]=Math.sqrt(s)}
       const o0=[m0[12],m0[13],m0[14]];
       const depth=new Float32Array(GW*GH);const ests=new Array(GW*GH);
+      // ---- measured ARCore depth from the capture (depth/NNNNNN.bin) is the primary source; the plane sweep is the fallback
+      let usedMeasured=false,ndMeasured=0;
+      const dp=poses[key]&&poses[key].depth;
+      if(dp&&dp.file){
+        try{
+          const buf=await zip.get(dp.file);
+          const nb=dp.width*dp.height;
+          if(buf&&buf.byteLength>=nb*2){
+            // zip.get returns a Uint8Array view into the archive buffer, not an ArrayBuffer: view it as u16 without copying
+            let u16;
+            if(buf instanceof Uint16Array)u16=buf;
+            else if(buf.buffer&&(buf.byteOffset%2===0))u16=new Uint16Array(buf.buffer,buf.byteOffset,nb);
+            else{const dv=new DataView(buf.buffer||buf,buf.byteOffset||0,nb*2);u16=new Uint16Array(nb);for(let q=0;q<nb;q++)u16[q]=dv.getUint16(q*2,true)}
+            const sc=dp.raw_value_to_meters||0.001;
+            const M=dp.norm_depth_from_norm_view||[1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1];
+            // ARCore depth is the distance along the optical axis (z), not along the pixel ray, so the file value
+            // must be scaled by the ray length before it is used as a ray distance. Measured on a synthetic box
+            // with perfect depth: reading it as z reproduces the box exactly; reading it as range drops the floor
+            // and bends every plane. `?dz=0` forces the old range interpretation for captures that store range.
+            const asZ=Q.get('dz')!=='0';
+            for(let gy=0;gy<GH;gy++)for(let gx=0;gx<GW;gx++){
+              const un=(gx*ST)/W,vn=(gy*ST)/H;
+              const ud=M[0]*un+M[4]*vn+M[8]+M[12],vd=M[1]*un+M[5]*vn+M[9]+M[13];
+              if(!(ud>=0&&ud<1&&vd>=0&&vd<1))continue;
+              const x=Math.min(dp.width-1,Math.floor(ud*dp.width)),y=Math.min(dp.height-1,Math.floor(vd*dp.height));
+              const raw=u16[y*dp.width+x];if(!raw)continue;
+              let d=raw*sc;
+              if(asZ){const ddx=(gx*ST-k0.cx)/k0.fx,ddy=-(gy*ST-k0.cy)/k0.fy;d*=Math.hypot(ddx,ddy,1)}
+              depth[gy*GW+gx]=d;ndMeasured++;
+            }
+            usedMeasured=ndMeasured>200;
+          }
+        }catch(e){usedMeasured=false}
+      }
       const nbs=[];for(const d of[-offs[1],-offs[0],offs[0],offs[1]]){const nb=Math.min(NF-1,Math.max(0,key+d));if(nb!==key&&nbs.indexOf(nb)<0)nbs.push(nb)}
-      for(const nb of nbs){
+      for(const nb of (usedMeasured?[]:nbs)){
         const g1=(await gray(nb)).g,k1=Ks[nb],m1=poses[nb].camera_to_world;
         const dt=[o0[0]-m1[12],o0[1]-m1[13],o0[2]-m1[14]];
         const b0=m1[0]*dt[0]+m1[1]*dt[1]+m1[2]*dt[2],b1=m1[4]*dt[0]+m1[5]*dt[1]+m1[6]*dt[2],b2=m1[8]*dt[0]+m1[9]*dt[1]+m1[10]*dt[2];
@@ -741,8 +881,9 @@ $('build').onclick=async()=>{
     if(!pr){bail();return}
     const planes=pr.planes;
     // ---- Manhattan regularization (manhSnap): snap near-orthogonal planes onto a fitted orthogonal frame
-    const mh=manhSnap(planes,allPts,{tolDeg:12});
+    const mh=manhSnap(planes,allPts,{tolDeg:12,maxPullDeg:5,maxPullM:0.03});
     const nSnapPlanes=mh.planes,maxSnapAng=mh.maxAngleDeg,maxSnapShift=mh.maxShiftM;
+    const nRefused=mh.refused||0,refusedDeg=mh.refusedMaxDeg||0,refusedM=mh.refusedMaxM||0;
     // snap confirmed pixels onto planes + tag on-plane mask
     let nSnap=0;
     for(const km of kdmaps){
@@ -794,13 +935,41 @@ $('build').onclick=async()=>{
           if((kmEst&&(kmEst[b]||kmEst[e]||kmEst[c])))estTris++}
         else if(conf[a]&&d3[a])pts.push(un(a,d3[a]))}
     }
+    const soupTris=tris.length;
+    const estFracSoup=tris.length?estTris/tris.length:0;
+    // Triangle cap. A capture where every pixel has measured depth produces a soup of well over a million
+    // triangles (1.49M on the 400-frame room), which is not a mesh a phone can draw. Above the cap the raw
+    // soup is never used: TSDF fusion is required. If fusion is unavailable the build stops with a message
+    // instead of handing back a file that would freeze the device.
+    const MAX_TRIS=300000;
+    const overCap=soupTris>MAX_TRIS&&Q.get('nocap')!=='1';
+    let usedTsdf=false,tsdfInfo=null;
+    try{
+      const mn=[1e9,1e9,1e9],mx=[-1e9,-1e9,-1e9];
+      for(let a=0;a<3;a++){const v=pts.map(p=>p[a]).sort((x,y)=>x-y);
+        mn[a]=v[Math.floor(v.length*0.02)];mx[a]=v[Math.min(v.length-1,Math.floor(v.length*0.98))]}
+      if(pts.length>1000&&(overCap||Q.get('tsdf')==='1')){
+        const voxQ=parseFloat(Q.get('vox'))||0;
+        const tFuse=performance.now();
+        const fz=tsdfFuse(kdmaps,[mn,mx],{W,H,GW,GH,ST,vox:voxQ||undefined});
+        const fuseMs=Math.round(performance.now()-tFuse);
+        if(fz&&fz.tris.length>200){
+          const area=a=>{let s2=0;for(const t of a){const P=t.p,e1=[P[1][0]-P[0][0],P[1][1]-P[0][1],P[1][2]-P[0][2]],e2=[P[2][0]-P[0][0],P[2][1]-P[0][1],P[2][2]-P[0][2]];const c=[e1[1]*e2[2]-e1[2]*e2[1],e1[2]*e2[0]-e1[0]*e2[2],e1[0]*e2[1]-e1[1]*e2[0]];s2+=Math.hypot(c[0],c[1],c[2])/2}return s2};
+          tsdfInfo={ms:fuseMs,vox:fz.vox,dims:[fz.nx,fz.ny,fz.nz],verts:fz.verts,nw:fz.nw,cells:fz.cells,nProj:fz.nProj,tris:fz.tris.length,area:+area(fz.tris).toFixed(2),soupTris:soupTris,soupArea:+area(tris).toFixed(2),maxTris:MAX_TRIS};
+          tris=fz.tris;usedTsdf=true;
+        }
+      }
+    }catch(e){tsdfInfo={err:String(e&&e.message||e)}}
+    if(overCap&&!usedTsdf){
+      const why=tsdfInfo&&tsdfInfo.err?('السبب: '+tsdfInfo.err):'الدمج مرجّعش شبكة صالحة';
+      throw new Error('الشبكة الخام طلعت '+soupTris.toLocaleString('en-US')+' مثلث، أكبر من الحد المسموح ('+MAX_TRIS.toLocaleString('en-US')+')، ودمج TSDF مش متاح دلوقتي فمش هسيبك بملف تقيل على الموبايل. '+why+'. جرّب تصوّر أقل أو استنى نسخة تصلّح الدمج.')}
     const up=upv.slice();
     pipe.report(KK.Stage.DetectingFloor,90,'بيلاقي الأرضية…');
     const fl=KK.detectFloor(pts,up,{tol:0.03,iters:3000,rand:srand});
     const floor=fl?{nn:fl.normal,off:fl.offset,inl:fl.inl,rms:fl.rms}:null;
     const ds=pts.map(p=>Math.hypot(...p)).sort((a,b)=>a-b);const dmed=ds.length?ds[ds.length>>1]:2;
     pipe.report(KK.Stage.BuildingMesh,95,'بيبني الشبكة…');
-    room={tris,show:true,estFrac:tris.length?estTris/tris.length:0,wbLocked:wbLocked,planes:planes.map(p=>({nn:p.nn.slice(),off:p.off,vert:!!p.vert,inl:p.inl})),manhattan:{planes:nSnapPlanes,maxAngleDeg:+maxSnapAng.toFixed(2),maxShiftM:+maxSnapShift.toFixed(4),axes:mh.axes,groups:mh.groups}};
+    room={tris,show:true,estFrac:estFracSoup,wbLocked:wbLocked,tsdf:tsdfInfo,soupTris:soupTris,planes:planes.map(p=>({nn:p.nn.slice(),off:p.off,vert:!!p.vert,inl:p.inl})),manhattan:{planes:nSnapPlanes,maxAngleDeg:+maxSnapAng.toFixed(2),maxShiftM:+maxSnapShift.toFixed(4),refused:nRefused,refusedMaxDeg:+refusedDeg.toFixed(2),refusedMaxM:+refusedM.toFixed(4),axes:mh.axes,groups:mh.groups}};
     if(tris.length>200){ // frame the model: look from the camera side at the mesh centroid
       let mn=[0,0,0],mx=[0,0,0],cen=[0,0,0];
       for(let a=0;a<3;a++){const v=[];for(let i=0;i<tris.length;i+=3)v.push(tris[i].p[0][a]);v.sort((x,y)=>x-y);mn[a]=v[(v.length*.06)|0];mx[a]=v[(v.length*.94)|0];cen[a]=v[v.length>>1]}
@@ -819,8 +988,9 @@ $('build').onclick=async()=>{
     const q=(B>=0.25&&cov>=0.5)?['جيدة','ok']:(B>=0.08&&cov>=0.25)?['متوسطة','warn']:(['ضعيفة','bad']);
     bs.innerHTML=`الجودة: <b class="${q[1]==='ok'?'good':q[1]==='warn'?'':'bad'}" style="${q[1]==='warn'?'color:#ffd60a':''}">${q[0]}</b> (${Math.round(cov*100)}% من النقاط مؤكدة من أكتر من فريم، مسافة المشي أثناء التصوير ~${(B).toFixed(2)} م)<br>`+
       `${aiOK?`عمق الذكاء الاصطناعي: ${nAI} نقطة تقديرية (مش مقاسة) من ${aiFit.filter(f=>f&&!f.rejected&&!f.err).length} فريم${aiFit.some(f=>f&&f.err)?' | خطأ: '+aiFit.find(f=>f&&f.err).err:''}<br>`:''}النقاط: <b>${pts.length}</b> | المثلثات: <b>${tris.length}</b><br>`+
-      `فريمات البناء: <b>${keys.length}</b> من ${NF}${keysNote}${wbLocked?' · تعريض/توازن لون اتظبط في '+wbLocked+' فريم':''}${tris.length?' · هندسة متخمّنة '+Math.round(estTris/tris.length*100)+'%':''}<br>`+
+      `فريمات البناء: <b>${keys.length}</b> من ${NF}${keysNote}${wbLocked?' · تعريض/توازن لون اتظبط في '+wbLocked+' فريم':''}${tris.length?' · هندسة متخمّنة '+Math.round(estFracSoup*100)+'%':''}<br>`+
       (nSnapPlanes?`تمانهاتن: ${nSnapPlanes} حيطة اتظبطت على زاوية قايمة (أقصى ميل ${maxSnapAng.toFixed(1)}°، أقصى إزاحة ${(maxSnapShift*100).toFixed(1)} سم)<br>`:'')+
+      (nRefused?`<span class="bad">تمانهاتن رفضت ${nRefused} حيطة: الشد كان أكبر من الحد (5° / 3 سم) — أقصى ميل مرفوض ${refusedDeg.toFixed(1)}°${refusedM?' وأقصى إزاحة '+(refusedM*100).toFixed(1)+' سم':''}. المستويات دي اتسابت زي ما هي.</span><br>`:'')+
       (planes.length?`اتلاقى ${planes.length} مستوى (${planes.filter(p=>p.vert).length} أفقي و${planes.length-planes.filter(p=>p.vert).length} رأسي)، اتظبّطت عليها ${nSnap} نقطة، واتملت ${nFill} فجوة عليها <b>كتقدير</b> (المسطحات الماليانة دي متخمّنة من المستوى مش متصوّرة)<br>`:'مفيش مستويات واضحة كفاية للتنظيم.<br>')+
       (floor?`مستوى أفقي: ${floor.inl} نقطة، خطأ RMS ${(floor.rms*100).toFixed(1)} سم (اتحط كأرضية تقريبية)<br>`:`الأرضية مش واضحة في التصوير ده.<br>`)+
       `دقة العمق المتوقعة عند ${dmed.toFixed(1)} م: حوالي ${sig} سم${B<0.05?' (المسافة المقطوعة أثناء التصوير صغيرة - العمق تقريبي. امشِ خطوتين وأنت بتصوّر)':''}`;
@@ -914,7 +1084,8 @@ async function load(buf){
     zip=await readZip(buf);const dec=new TextDecoder();
     meta=JSON.parse(dec.decode(await zip.get('meta.json')));poses=JSON.parse(dec.decode(await zip.get('poses.json')));
   }catch(e){$('msg').innerHTML='<span class="bad">فشل: '+e.message+'</span>';return}
-  poses=poses.filter(p=>p.width>0);if(!poses.length){$('msg').innerHTML='<span class="bad">مفيش صور في الملف.</span>';return}
+  poses=poses.filter(p=>p.width>0);try{window.__poses=poses}catch(e){}
+  if(!poses.length){$('msg').innerHTML='<span class="bad">مفيش صور في الملف.</span>';return}
   cache.clear();cur=0;cube={c:null,s:0.3,show:true,base:true,by:null,floor:null};
   const pos=poses.map(p=>[p.camera_to_world[12],p.camera_to_world[13],p.camera_to_world[14]]);
   let len=0;for(let i=1;i<pos.length;i++)len+=Math.hypot(...sub(pos[i],pos[i-1]));
