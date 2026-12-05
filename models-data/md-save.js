@@ -50,7 +50,7 @@ function toast(msg,ms,actions){
   t.innerHTML='';
   const s=document.createElement('span');s.textContent=msg;t.appendChild(s);
   (actions||[]).forEach(([label,fn])=>{const b=document.createElement('button');b.textContent=label;
-   b.style.cssText='border:1px solid #2f8a4e;background:#1f5c33;color:#dfffe9;border-radius:8px;padding:4px 9px;font-size:12px;margin:0 2px';b.onclick=()=>{t.style.display='none';fn()};t.appendChild(b)});
+   b.style.cssText='border:1px solid #2f8a4e;background:#1f5c33;color:#dfffe9;border-radius:8px;padding:4px 9px;font-size:12px;margin:0 2px';b.onclick=ev=>{ev.stopPropagation();clearTimeout(t._h);t.remove();try{fn()}catch(e){}};t.appendChild(b)});
   t.style.display='flex';
   clearTimeout(t._h);if(ms)t._h=setTimeout(()=>{t.style.display='none'},ms);
 }
@@ -152,7 +152,7 @@ async function boot(){
   if(a.length){
     const r=a[0];
     last=JSON.stringify(r.data);
-    setTimeout(()=>toast('💾 فيه شغل محفوظ تلقائياً من '+hhmm(r.t)+' — ترجعه؟',0,[['رجّع',()=>restore(r)],['جديد',()=>{last=''}]]),2200);
+    setTimeout(()=>toast('💾 فيه شغل محفوظ تلقائياً من '+hhmm(r.t)+' — ترجعه؟',0,[['رجّع',()=>restore(r)],['جديد',()=>{last='';if(note)note.textContent='✨ مشهد جديد فاضي'}]]),2200);
   }
   restart();
 }
