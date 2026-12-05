@@ -297,4 +297,6 @@ window.rsShell={setState,renderTab,MODES,setMode,live,suggest};
 {const m=document.createElement('script');m.src='models-data/md-meas.js?v='+Date.now();document.body.appendChild(m)}
 {const m=document.createElement('script');m.src='models-data/md-cache.js?v='+Date.now();document.body.appendChild(m)}
 {const m=document.createElement('script');m.src='models-data/md-vmode.js?v='+Date.now();document.body.appendChild(m)}
+{const m=document.createElement('script');m.src='models-data/md-nav.js?v='+Date.now();document.body.appendChild(m)}
+{const m=document.createElement('script');m.src='models-data/md-gizmo.js?v='+Date.now();document.body.appendChild(m)}
 })();

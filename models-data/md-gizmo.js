@@ -1,0 +1,166 @@
+// v2 only: per-object transform gizmo like Blender. Move (3 arrows + free centre), rotate (3 rings),
+// scale (3 axis handles + uniform corner), in global or the object's own axes. Touch first: fat hit proxies,
+// and a press that starts on a handle never reaches the orbit camera.
+(function(){
+if(window.gizApi||typeof THREE==='undefined'||typeof S==='undefined'||typeof cam==='undefined'||typeof R==='undefined')return;
+const AX=[{k:'x',v:new THREE.Vector3(1,0,0),c:0xe05656},{k:'y',v:new THREE.Vector3(0,1,0),c:0x7cc24a},{k:'z',v:new THREE.Vector3(0,0,1),c:0x5b96ef}];
+const D=Math.PI/180;
+const LS='rs_giz';
+let mode='move',axes='global';
+try{const o=JSON.parse(localStorage.getItem(LS)||'{}');if(o.mode==='move'||o.mode==='rot'||o.mode==='scl')mode=o.mode;if(o.axes==='local')axes='local'}catch(e){}
+const save=()=>{try{localStorage.setItem(LS,JSON.stringify({mode,axes}))}catch(e){}};
+const mkMat=c=>new THREE.MeshBasicMaterial({color:c,depthTest:false,depthWrite:false,transparent:true,opacity:.95,toneMapped:false});
+const MATS={};AX.forEach(a=>MATS[a.k]=mkMat(a.c));const MAT_FREE=mkMat(0xf2f3f5),MAT_UNI=mkMat(0xf2f3f5);
+const HIT=new THREE.MeshBasicMaterial({colorWrite:false,depthWrite:false,depthTest:false});
+const G=new THREE.Group();G.name='rs-gizmo';G.renderOrder=999;S.add(G);
+const parts=[]; // {m, kind, axis}
+const proxies=[];
+function add(mesh,kind,axis,parent){mesh.userData.marker=1;mesh.renderOrder=999;parent.add(mesh);parts.push({m:mesh,kind,axis});return mesh}
+function proxy(geo,kind,axis,pos,parent){const m=new THREE.Mesh(geo,HIT);m.userData.marker=1;m.renderOrder=999;if(pos)m.position.copy(pos);parent.add(m);m.userData.kind=kind;m.userData.axis=axis;proxies.push(m);return m}
+function alignTo(mesh,axis){mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),axis)}
+// ---- move: arrows + free centre
+const GM=new THREE.Group(),GR=new THREE.Group(),GS=new THREE.Group();
+[GM,GR,GS].forEach(g=>{g.renderOrder=999;G.add(g)});
+const SHAFT=new THREE.CylinderGeometry(.028,.028,.6,12),CONE=new THREE.CylinderGeometry(0,.085,.22,18);
+AX.forEach(a=>{
+ const s=add(new THREE.Mesh(SHAFT,MATS[a.k]),'move',a.k,GM);alignTo(s,a.v);s.position.copy(a.v).multiplyScalar(.34);
+ const c=add(new THREE.Mesh(CONE,MATS[a.k]),'move',a.k,GM);alignTo(c,a.v);c.position.copy(a.v).multiplyScalar(.72);
+ proxy(new THREE.CylinderGeometry(.085,.085,.98,8),'move',a.k,a.v.clone().multiplyScalar(.49),GM).quaternion.copy(s.quaternion);
+});
+const FREE=add(new THREE.Mesh(new THREE.SphereGeometry(.1,18,14),MAT_FREE),'move','all',GM);
+proxy(new THREE.SphereGeometry(.19,10,8),'move','all',null,GM);
+// ---- rotate: rings
+AX.forEach(a=>{
+ const r=add(new THREE.Mesh(new THREE.TorusGeometry(.72,.019,10,72),MATS[a.k]),'rot',a.k,GR);
+ if(a.k==='x')r.rotation.y=Math.PI/2;else if(a.k==='y')r.rotation.x=Math.PI/2;
+ const p=proxy(new THREE.TorusGeometry(.72,.06,6,40),'rot',a.k,null,GR);p.rotation.copy(r.rotation);
+});
+// ---- scale: axis handles + uniform corner
+const CUBE=new THREE.BoxGeometry(.105,.105,.105),DIAG=new THREE.Vector3(1,1,1).normalize().multiplyScalar(.62);
+AX.forEach(a=>{
+ const s=add(new THREE.Mesh(SHAFT,MATS[a.k]),'scl',a.k,GS);alignTo(s,a.v);s.position.copy(a.v).multiplyScalar(.34);
+ const h=add(new THREE.Mesh(CUBE,MATS[a.k]),'scl',a.k,GS);h.position.copy(a.v).multiplyScalar(.7);
+ proxy(new THREE.CylinderGeometry(.085,.085,.98,8),'scl',a.k,a.v.clone().multiplyScalar(.49),GS).quaternion.copy(s.quaternion);
+});
+add(new THREE.Mesh(new THREE.BoxGeometry(.12,.12,.12),MAT_UNI),'scl','all',GS).position.copy(DIAG);
+proxy(new THREE.BoxGeometry(.2,.2,.2),'scl','all',DIAG,GS);
+G.visible=false;
+// ---- helpers
+const _v=new THREE.Vector3(),_q=new THREE.Quaternion(),_q2=new THREE.Quaternion();
+const w2s=p=>{_v.copy(p).project(cam);return{x:(_v.x*.5+.5)*innerWidth,y:(-_v.y*.5+.5)*innerHeight}};
+const curSel=()=>{try{return (typeof sel!=='undefined'&&sel&&sel.parent)?sel:null}catch(e){return null}};
+const worldPos=o=>{const p=new THREE.Vector3();o.getWorldPosition(p);return p};
+const worldQuat=o=>{const q=new THREE.Quaternion();o.getWorldQuaternion(q);return q};
+function place(){
+ const o=curSel();if(!o){G.visible=false;return}
+ G.visible=!(window.__vmExport)&&!(typeof xBusy!=='undefined'&&xBusy);
+ const p=worldPos(o),q=worldQuat(o);
+ G.position.copy(p);
+ if(axes==='local')G.quaternion.copy(q);else G.quaternion.identity();
+ const d=cam.position.distanceTo(p);
+ G.scale.setScalar(Math.max(.05,d*.2));
+ GM.visible=mode==='move';GR.visible=mode==='rot';GS.visible=mode==='scl';
+}
+// ---- interaction
+let drag=null;
+function hitGiz(e){
+ if(!G.visible)return null;
+ try{ray.setFromCamera(ndc(e),cam)}catch(err){return null}
+ const hs=ray.intersectObjects(proxies,false);
+ const h=hs.find(x=>x.object.userData.kind===mode);
+ return h?h.object:null;
+}
+function axisWorld(k){
+ const a=AX.find(x=>x.k===k);if(!a)return new THREE.Vector3(0,1,0);
+ return axes==='local'?a.v.clone().applyQuaternion(worldQuat(curSel())):a.v.clone();
+}
+function onDown(e){
+ const o=curSel();if(!o||!G.visible)return;
+ const p=hitGiz(e);if(!p)return;
+ const kind=p.userData.kind,axis=p.userData.axis;
+ e.stopPropagation();e.stopImmediatePropagation();if(e.cancelable)e.preventDefault();
+ const pos=worldPos(o),sc=G.scale.x;
+ drag={o,kind,axis,id:e.pointerId,x:e.clientX,y:e.clientY,
+  p0:pos.clone(),q0:o.quaternion.clone(),s0:o.scale.clone(),
+  c:w2s(pos),sc};
+ if(kind==='move'&&axis!=='all'){const aw=axisWorld(axis);const a=w2s(pos.clone().addScaledVector(aw,sc)),b=drag.c;
+  const dx=a.x-b.x,dy=a.y-b.y,len=Math.hypot(dx,dy)||1;drag.ax=aw;drag.ux=dx/len;drag.uy=dy/len;drag.len=len}
+ if(kind==='rot'){drag.aw=axisWorld(axis);drag.a0=Math.atan2(e.clientY-drag.c.y,e.clientX-drag.c.x)}
+ if(kind==='scl'&&axis!=='all'){const aw=axisWorld(axis);const a=w2s(pos.clone().addScaledVector(aw,sc)),b=drag.c;
+  const dx=a.x-b.x,dy=a.y-b.y,len=Math.hypot(dx,dy)||1;drag.ux=dx/len;drag.uy=dy/len;drag.proj0=0}
+ if(kind==='move'&&axis==='all'){const wpp=2*Math.tan(cam.fov*D/2)*cam.position.distanceTo(pos)/innerHeight;drag.wpp=wpp}
+ window.addEventListener('pointermove',onMove,true);window.addEventListener('pointerup',onUp,true);window.addEventListener('pointercancel',onUp,true);
+ try{window.viewApi&&viewApi.poke&&viewApi.poke()}catch(err){}
+}
+function onMove(e){
+ if(!drag||e.pointerId!==drag.id)return;
+ e.stopPropagation();e.stopImmediatePropagation();if(e.cancelable)e.preventDefault();
+ const o=drag.o,dx=e.clientX-drag.x,dy=e.clientY-drag.y;
+ if(drag.kind==='move'){
+  if(drag.axis==='all'){
+   const right=new THREE.Vector3().setFromMatrixColumn(cam.matrixWorld,0),up=new THREE.Vector3().setFromMatrixColumn(cam.matrixWorld,1);
+   o.position.copy(drag.p0).addScaledVector(right,dx*drag.wpp).addScaledVector(up,-dy*drag.wpp);
+  }else{const amt=(dx*drag.ux+dy*drag.uy)/drag.len*drag.sc;o.position.copy(drag.p0).addScaledVector(drag.ax,amt)}
+ }else if(drag.kind==='rot'){
+  let a=Math.atan2(e.clientY-drag.c.y,e.clientX-drag.c.x)-drag.a0;
+  while(a>Math.PI)a-=2*Math.PI;while(a<-Math.PI)a+=2*Math.PI;
+  _q.setFromAxisAngle(drag.aw,a);
+  o.quaternion.copy(_q).multiply(drag.q0);
+ }else{
+  let f;
+  if(drag.axis==='all')f=1+(dx+dy)/130;else f=1+(dx*drag.ux+dy*drag.uy)/110;
+  f=Math.max(.05,Math.min(20,f));
+  if(drag.axis==='all')o.scale.copy(drag.s0).multiplyScalar(f);
+  else o.scale.copy(drag.s0);if(drag.axis!=='all')o.scale[drag.axis]=drag.s0[drag.axis]*f;
+ }
+ try{if(o.userData&&o.userData.sc!=null&&drag.axis==='all')o.userData.sc=drag.s0.x*f}catch(err){}
+ place();
+ try{window.viewApi&&viewApi.poke&&viewApi.poke()}catch(err){}
+}
+function onUp(e){
+ if(!drag||e.pointerId!==drag.id)return;
+ window.removeEventListener('pointermove',onMove,true);window.removeEventListener('pointerup',onUp,true);window.removeEventListener('pointercancel',onUp,true);
+ drag=null;place();
+ try{if(typeof draw==='function')draw()}catch(err){}
+}
+window.addEventListener('pointerdown',onDown,true);
+// ---- strip segments: transform mode + axes toggle, in the same thin header row
+const strip=document.getElementById('rs-vm');
+let tb=[];
+function paint(){
+ tb.forEach(b=>b.classList.toggle('on',b.dataset.g?b.dataset.g===mode:b.dataset.a===axes));
+ place();
+}
+const SV=d=>'<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+d+'</svg>';
+const GI={
+ move:SV('<path d="M12 3v18M3 12h18"/><path d="m9 6 3-3 3 3M9 18l3 3 3-3M6 9l-3 3 3 3M18 9l3 3-3 3"/>'),
+ rot:SV('<path d="M20.4 12a8.4 8.4 0 1 1-2.6-6.1"/><path d="M20.4 4.2v5h-5"/>'),
+ scl:SV('<path d="M4 20.4v-8.6M4 20.4h8.6"/><path d="m4 20.4 5.8-5.8"/><rect x="12.6" y="3.4" width="8" height="8" rx="1.6"/>'),
+ global:SV('<circle cx="12" cy="12" r="8.2"/><ellipse cx="12" cy="12" rx="4" ry="8.2"/><path d="M4 12h16"/>'),
+ local:SV('<path d="M12 3.6 20 8v8l-8 4.4L4 16V8z"/><path d="M12 3.6v8.6M20 8l-8 4.2M4 8l8 4.2"/>')
+};
+function seg(label,attr,val,icon){
+ const b=document.createElement('button');b.innerHTML=icon||label;b.dataset[attr]=val;
+ if(label&&window.viewApi&&viewApi.attachTip)viewApi.attachTip(b,label);
+ b.onclick=()=>{if(attr==='g')mode=val;else axes=val;save();paint()};return b;
+}
+if(strip){
+ const sep=()=>{const d=document.createElement('div');d.className='rs-sep';return d};
+ const frag=document.createDocumentFragment();
+ [['move','نقل'],['rot','تدوير'],['scl','تحجيم']].forEach(([k,t])=>frag.appendChild(seg(t,'g',k,GI[k])));
+ frag.appendChild(seg('عام','a','global',GI.global));frag.appendChild(seg('محلي','a','local',GI.local));
+ frag.appendChild(sep());
+ strip.insertBefore(frag,strip.firstChild);
+ tb=[...strip.querySelectorAll('button[data-g],button[data-a]')];
+}
+const st=document.createElement('style');
+st.textContent='#rs-vm .rs-sep{flex:none;width:1px;height:20px;background:rgba(255,255,255,.18);margin:0 3px}';
+document.head.appendChild(st);
+// hide the gizmo while the camera writes a PNG
+const shot=document.getElementById('shot');
+if(shot)window.addEventListener('pointerdown',e=>{const t=e.target;if(t&&t.closest&&t.closest('#shot')){G.visible=false;setTimeout(()=>{try{draw()}catch(err){};place()},400)}},true);
+const uc=window.updCam;
+if(typeof uc==='function')window.updCam=function(){uc.apply(this,arguments);place()};
+place();paint();
+window.gizApi={mode:()=>mode,axes:()=>axes,set(m){mode=m;save();paint()},setAxes(a){axes=a;save();paint()},show(){place();return G.visible}};
+})();
