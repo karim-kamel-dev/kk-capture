@@ -19,10 +19,16 @@ function mk(k){const t=T[k];const G=addLight(0,0,Math.min(t.y,(+$('H').value)-.2
  const m=G.children.find(x=>x.userData.marker&&x.geometry&&x.geometry.type==='SphereGeometry');if(m&&k==='candle')m.scale.setScalar(.45);
  G.userData.base=t.i;G.userData.last=t.i;if(typeof lightUI==='function')lightUI();render();return G}
 function recolor(G,hex){const pl=G.userData.pl;pl.color.setHex(hex);G.children.forEach(m=>{if(m.userData.marker&&m.material)m.material.color.setHex(hex)});G.userData.col=hex;if(typeof lightUI==='function')lightUI()}
-setInterval(()=>{try{const t=performance.now();items.forEach(o=>{const lk=o.userData.lk;if(!lk||!o.userData.pl)return;const pl=o.userData.pl;
+setInterval(()=>{if(window.kkV2)return;try{const t=performance.now();items.forEach(o=>{const lk=o.userData.lk;if(!lk||!o.userData.pl)return;const pl=o.userData.pl;
  if(Math.abs(pl.intensity-o.userData.last)>.005)o.userData.base=pl.intensity;
  if(lk.f>0){const f=1+lk.f*(Math.sin(t*.021+o.id*3)*.5+Math.sin(t*.0073+o.id)*.5-.15)*(Math.random()*.5+.75);pl.intensity=Math.max(0,o.userData.base*f)}else pl.intensity=o.userData.base;
  o.userData.last=pl.intensity})}catch(e){}},80);
+window.kkNoise=window.kkNoise||function(t,s){return .5+.5*(Math.sin(t*.0231+s*7.3)*.4+Math.sin(t*.0517+s*3.1)*.3+Math.sin(t*.0971+s*1.9)*.2+Math.sin(t*.1733+s*5.3)*.1)};
+// صفحة v2: الرعشة من الوقت الحقيقي كل فريم (مش من عدّاد تايمر وعشوائي)
+(function flk(){requestAnimationFrame(flk);if(!window.kkV2)return;try{const t=performance.now();items.forEach(o=>{const lk=o.userData.lk;if(!lk||!o.userData.pl)return;const pl=o.userData.pl;
+ if(Math.abs(pl.intensity-o.userData.last)>.005)o.userData.base=pl.intensity;
+ if(lk.f>0){const f=1+lk.f*(Math.sin(t*.021+o.id*3)*.5+Math.sin(t*.0073+o.id)*.5-.15)*(.75+.5*kkNoise(t,o.id));pl.intensity=Math.max(0,o.userData.base*f)}else pl.intensity=o.userData.base;
+ o.userData.last=pl.intensity})}catch(e){}})();
 const pd=document.createElement('div');pd.id='lkp';
 pd.style.cssText='display:none;position:fixed;top:120px;left:240px;z-index:7;background:#161b24ee;border:1px solid #2a3550;border-radius:10px;padding:8px;flex-direction:column;gap:5px;color:#dde;font-size:13px;width:225px;max-height:70vh;overflow-y:auto';
 document.body.appendChild(pd);let dr=null;

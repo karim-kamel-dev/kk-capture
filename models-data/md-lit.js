@@ -10,16 +10,21 @@ function ensureLight(o,key){const L=o.userData[key];if(L)return L;const pl=new T
 function killLight(o,key){const L=o.userData[key];if(L){o.remove(L);L.dispose&&L.dispose();o.userData[key]=null}}
 function boxC(o){const b=new THREE.Box3().setFromObject(o);const c=b.getCenter(new THREE.Vector3());return o.worldToLocal(c)}
 function tick(t){try{items.forEach(o=>{const em=o.userData.em;
- if(em){const f=1+(em.f||0)*(Math.sin(t*.031+o.id)*.5+Math.sin(t*.0113)*.5-.3)*(Math.random()*.6+.7);const k=Math.max(0,em.i*f);
+ if(em){const f=1+(em.f||0)*(Math.sin(t*.031+o.id)*.5+Math.sin(t*.0113)*.5-.3)*(window.kkV2?.7+.6*kkNoise(t,o.id):Math.random()*.6+.7);const k=Math.max(0,em.i*f);
   meshes(o).forEach(m=>{m.material.emissive.set(em.c);m.material.emissiveIntensity=k});
   const pl=o.userData.emL;if(pl){pl.color.set(em.c);pl.intensity=k*.8}}
  const vl=o.userData.vl,bb=o.userData.bb;
  if(vl&&bb&&bb.v&&bb.v.readyState>=2){try{cx.drawImage(bb.v,0,0,8,8);const d=cx.getImageData(0,0,8,8).data;let r=0,g=0,b=0,n=0;for(let i=0;i<d.length;i+=4){const l=d[i]*.3+d[i+1]*.59+d[i+2]*.11;if(d[i+1]>120&&d[i+1]>d[i]*1.4&&d[i+1]>d[i+2]*1.4)continue;r+=d[i];g+=d[i+1];b+=d[i+2];n++}
   if(n){vl.avg=vl.avg||[r/n,g/n,b/n];vl.avg=vl.avg.map((p,i)=>p+((i?i==1?g:b:r)/n-p)*.35)}
   const pl=ensureLight(o,'vlL');const a=vl.avg||[255,255,255];pl.color.setRGB(a[0]/255,a[1]/255,a[2]/255);
-  const f=1+(vl.f||0)*(Math.sin(t*.037)*.5+Math.sin(t*.0131)*.5-.2)*(Math.random()*.6+.7);pl.intensity=Math.max(0,vl.i*f);pl.position.copy(boxC(o)).add(new THREE.Vector3(0,0,.4))}catch(e){}}
+  const f=1+(vl.f||0)*(Math.sin(t*.037)*.5+Math.sin(t*.0131)*.5-.2)*(window.kkV2?.7+.6*kkNoise(t,o.id+9):Math.random()*.6+.7);pl.intensity=Math.max(0,vl.i*f);pl.position.copy(boxC(o)).add(new THREE.Vector3(0,0,.4))}catch(e){}}
  })}catch(e){}}
+window.kkNoise=window.kkNoise||function(t,s){return .5+.5*(Math.sin(t*.0231+s*7.3)*.4+Math.sin(t*.0517+s*3.1)*.3+Math.sin(t*.0971+s*1.9)*.2+Math.sin(t*.1733+s*5.3)*.1)};
 setInterval(()=>tick(performance.now()),90);
+// v2: رعشة الإضاءة كل فريم من الوقت الحقيقي
+(function flk(){requestAnimationFrame(flk);if(!window.kkV2)return;try{const t=performance.now();items.forEach(o=>{const em=o.userData.em;
+ if(em&&(em.f||0)>0){const k=Math.max(0,em.i*(1+em.f*(Math.sin(t*.031+o.id)*.5+Math.sin(t*.0113)*.5-.3)*(.7+.6*kkNoise(t,o.id))));meshes(o).forEach(m=>{m.material.emissiveIntensity=k});const pl=o.userData.emL;if(pl)pl.intensity=k*.8}
+ const vl=o.userData.vl,pl=o.userData.vlL;if(vl&&pl&&(vl.f||0)>0)pl.intensity=Math.max(0,vl.i*(1+vl.f*(Math.sin(t*.037)*.5+Math.sin(t*.0131)*.5-.2)*(.7+.6*kkNoise(t,o.id+9))))})}catch(e){}})();
 function setEm(o,p){if(!o||o.userData.light||o.userData.ch)return false;
  if(meshes(o).length===0){p=Object.assign({lt:1},p||{})}   // سطح مادته basic (فيديو/صورة): التوهج بيبان كضوء حواليه
  const em=o.userData.em=Object.assign(o.userData.em||{c:'#ffd9a0',i:1.5,f:0,lt:0},p);

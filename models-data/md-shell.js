@@ -1,5 +1,6 @@
 // ready-room v2 shell: canvas full screen, thin top bar, 7-tab bottom bar, ONE bottom sheet (3 heights).
 // Moves the existing panels into the sheet (no tool logic is touched, nodes are moved not cloned).
+window.kkV2=1;
 (function(){
 if(window.rsShell)return;
 const K=window.kuApi;if(!K)return;
