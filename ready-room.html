@@ -1488,11 +1488,24 @@ window.poseStart=poseStart;window.poseDump=poseDump;window.poseSelect=poseSelect
 
 const FACEPRI=['jawOpen','mouthSmile_L','mouthSmile_R','eyeBlink_L','eyeBlink_R','browInnerUp','mouthPucker','cheekPuff'];
 function headBone(o){let h=null;o.traverse(b=>{if(b.isBone&&/^(?:.*[_:.\s])?head$/i.test(b.name))h=b});return h}
-function headMetrics(o,head){ // bind pose, in o space
- const box=new THREE.Box3();let n=0;const inv=new THREE.Matrix4().copy(o.matrixWorld).invert(),v=new THREE.Vector3();
- o.traverse(m=>{if(!m.isSkinnedMesh)return;const bi=m.skeleton.bones.indexOf(head);if(bi<0)return;const g=m.geometry,P=g.attributes.position,SI=g.attributes.skinIndex,SW=g.attributes.skinWeight,M=new THREE.Matrix4().multiplyMatrices(inv,m.matrixWorld);
-  for(let i=0;i<P.count;i++){const si=[SI.getX(i),SI.getY(i),SI.getZ(i),SI.getW(i)],sw=[SW.getX(i),SW.getY(i),SW.getZ(i),SW.getW(i)];let w=0;for(let k=0;k<4;k++)if(si[k]===bi)w+=sw[k];if(w>.5){v.fromBufferAttribute(P,i).applyMatrix4(M);box.expandByPoint(v);n++}}});
- return {box,n}}
+function headMetrics(o,head){ // bind pose, in o space. Weight-based box when sane, else a generic box from the top of the mesh
+ const inv=new THREE.Matrix4().copy(o.matrixWorld).invert(),v=new THREE.Vector3();
+ const pts=[]; // all skinned vertices in o space (current pose = bind pose, faceBuild resets it)
+ o.traverse(m=>{if(!m.isSkinnedMesh)return;const g=m.geometry,P=g.attributes.position,SI=g.attributes.skinIndex,SW=g.attributes.skinWeight,M=new THREE.Matrix4().multiplyMatrices(inv,m.matrixWorld);
+  const bi=head?m.skeleton.bones.indexOf(head):-1,step=Math.max(1,Math.floor(P.count/60000));
+  for(let i=0;i<P.count;i+=step){let w=0;if(bi>=0&&SI){const si=[SI.getX(i),SI.getY(i),SI.getZ(i),SI.getW(i)],sw=[SW.getX(i),SW.getY(i),SW.getZ(i),SW.getW(i)];for(let k=0;k<4;k++)if(si[k]===bi)w+=sw[k]}
+   if(m.getVertexPosition)m.getVertexPosition(i,v);else v.fromBufferAttribute(P,i);v.applyMatrix4(M);pts.push([v.x,v.y,v.z,w])}});
+ if(!pts.length)return {box:new THREE.Box3(),n:0,gen:true};
+ let minY=1e9,maxY=-1e9;for(const p of pts){if(p[1]<minY)minY=p[1];if(p[1]>maxY)maxY=p[1]}
+ const H=Math.max(.1,maxY-minY);
+ const wb=new THREE.Box3();let n=0;for(const p of pts)if(p[3]>.5){wb.expandByPoint(v.set(p[0],p[1],p[2]));n++}
+ const ws=wb.getSize(new THREE.Vector3());
+ if(n>=20&&ws.y>.06*H&&ws.y<.32*H&&ws.x>.03*H&&ws.x<.3*H&&wb.max.y>maxY-.12*H)return {box:wb,n,H,top:maxY}; // sane head-bone box
+ // generic: the top band of the mesh, centred on the top vertices
+ const hh=.14*H,band=pts.filter(p=>p[1]>=maxY-hh);let cx=0,cz=0,c=0;for(const p of pts)if(p[1]>=maxY-.03*H){cx+=p[0];cz+=p[2];c++}cx/=c;cz/=c;
+ const gb=new THREE.Box3();for(const p of band)if(Math.abs(p[0]-cx)<hh*.8&&Math.abs(p[2]-cz)<hh*.8)gb.expandByPoint(v.set(p[0],p[1],p[2]));
+ return {box:gb,n:band.length,H,top:maxY,gen:true,faceW:.85*hh}}
+function nearestBone(o,pt){let best=null,bd=1e9;const v=new THREE.Vector3(),inv=new THREE.Matrix4().copy(o.matrixWorld).invert();o.traverse(b=>{if(!b.isBone)return;v.setFromMatrixPosition(b.matrixWorld).applyMatrix4(inv);const d=v.distanceTo(pt);if(d<bd){bd=d;best=b}});return best}
 function faceEdgeAlpha(geo,rings){const idx=geo.index?geo.index.array:null,nv=geo.attributes.position.count;if(!idx)return new Float32Array(nv).fill(1);
  const em=new Map(),adj=Array.from({length:nv},()=>[]);const key=(a,b)=>a<b?a*nv+b:b*nv+a;
  for(let t=0;t<idx.length;t+=3){for(let k=0;k<3;k++){const a=idx[t+k],b=idx[t+(k+1)%3],kk=key(a,b);em.set(kk,(em.get(kk)||0)+1);adj[a].push(b);adj[b].push(a)}}
@@ -1500,21 +1513,48 @@ function faceEdgeAlpha(geo,rings){const idx=geo.index?geo.index.array:null,nv=ge
  for(let h=0;h<q.length;h++){const a=q[h];for(const b of adj[a])if(d[b]<0){d[b]=d[a]+1;q.push(b)}}
  const al=new Float32Array(nv);for(let i=0;i<nv;i++){const x=d[i]<0?99:d[i];const t=rings<=0?1:Math.min(1,x/rings);al[i]=t*t*(3-2*t)}return al}
 const FCUR={};
+function faceConform(o,holder,fm,hm){ // shrink-wrap the flat mask onto the head surface (front-to-back rays), bind pose
+ o.updateMatrixWorld(true);holder.updateMatrixWorld(true);
+ const inv=new THREE.Matrix4().copy(o.matrixWorld).invert(),v=new THREE.Vector3(),Mo=new THREE.Matrix4().multiplyMatrices(inv,new THREE.Matrix4()); // placeholder
+ const hb=hm.box.clone();const W=hb.getSize(new THREE.Vector3()).x,big=hb.clone().expandByScalar(Math.max(W,.05)*.6);
+ const pos=[],tmp=[new THREE.Vector3(),new THREE.Vector3(),new THREE.Vector3()];
+ o.traverse(m=>{if(!m.isSkinnedMesh)return;const g=m.geometry,P=g.attributes.position,I=g.index,M=new THREE.Matrix4().multiplyMatrices(inv,m.matrixWorld),nT=I?I.count/3:P.count/3,cache=new Map();
+  const get=i=>{let c=cache.get(i);if(!c){c=new THREE.Vector3();if(m.getVertexPosition)m.getVertexPosition(i,c);else c.fromBufferAttribute(P,i);c.applyMatrix4(M);cache.set(i,c)}return c};
+  for(let t=0;t<nT;t++){const a=I?I.getX(t*3):t*3,b=I?I.getX(t*3+1):t*3+1,c=I?I.getX(t*3+2):t*3+2;const A=get(a),B=get(b),C=get(c);
+   const cx=(A.x+B.x+C.x)/3,cy=(A.y+B.y+C.y)/3,cz=(A.z+B.z+C.z)/3;if(cx<big.min.x||cx>big.max.x||cy<big.min.y||cy>big.max.y||cz<big.min.z||cz>big.max.z)continue;
+   pos.push(A.x,A.y,A.z,B.x,B.y,B.z,C.x,C.y,C.z)}});
+ if(pos.length<9)return;
+ const pg=new THREE.BufferGeometry();pg.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));
+ const proxy=new THREE.Mesh(pg,new THREE.MeshBasicMaterial({side:THREE.DoubleSide}));proxy.updateMatrixWorld(true);
+ const rc=new THREE.Raycaster(),dir=new THREE.Vector3(0,0,-1),Mh=new THREE.Matrix4().multiplyMatrices(inv,holder.matrixWorld),Mi=new THREE.Matrix4().copy(Mh).invert();
+ const P=fm.geometry.attributes.position,NV=468,off=W*.012,zf=hb.max.z+W;let hit=0,zmin=1e9;const dz=[],hits={};
+ for(let i=0;i<Math.min(NV,P.count);i++){v.fromBufferAttribute(P,i).applyMatrix4(Mh); // fm still has its own transform = identity in holder
+  rc.set(new THREE.Vector3(v.x,v.y,zf),dir);const h=rc.intersectObject(proxy,false)[0];if(!h)continue;
+  dz.push(h.point.z+off-v.z);v.z=h.point.z+off;v.applyMatrix4(Mi);P.setXYZ(i,v.x,v.y,v.z);hit++;hits[i]=1;zmin=Math.min(zmin,h.point.z)}
+ for(let i=0;i<Math.min(NV,P.count);i++){if(hits[i])continue; // no head surface under this vertex (past the silhouette): sink it inside the head so no flat sheet floats off
+  v.fromBufferAttribute(P,i).applyMatrix4(Mh);v.z=zmin-W*.15;v.applyMatrix4(Mi);P.setXYZ(i,v.x,v.y,v.z)}
+ P.needsUpdate=true;fm.geometry.computeVertexNormals();fm.geometry.computeBoundingBox();fm.geometry.computeBoundingSphere();
+ holder.userData.conform=hit}
 function faceBuild(G,buf){const c=G.userData.ch,o=c.o;return new Promise((ok,no)=>new GLTFLoader().parse(buf,'',gl=>{try{
  let fm=null;gl.scene.traverse(m=>{if(m.isMesh&&!fm)fm=m});if(!fm)return no('مفيش مجسم في الملف');
- const head=headBone(o);if(!head)return no('الشخصية دي مفيهاش عظمة راس (Head)');
+ let head=headBone(o);
  faceRemove(G);
  const saved=[];o.traverse(b=>{if(b.isBone)saved.push([b,b.position.clone(),b.quaternion.clone(),b.scale.clone()])});
+ const bh=()=>{let lo=1e9,hi=-1e9;const t=new THREE.Vector3();o.traverse(b=>{if(b.isBone){t.setFromMatrixPosition(b.matrixWorld);lo=Math.min(lo,t.y);hi=Math.max(hi,t.y)}});return hi-lo};
+ o.updateMatrixWorld(true);const h0=bh();
  o.traverse(m=>m.isSkinnedMesh&&m.skeleton.pose());o.updateMatrixWorld(true);
- const hm=headMetrics(o,head);const hs=hm.box.getSize(new THREE.Vector3()),hc=hm.box.getCenter(new THREE.Vector3());
+ const h1=bh();if(!(h1>.6*h0&&h1<1.7*h0)){ // skeleton.pose() collapses rigs whose root sits under a scaled non-bone node (FBX style): keep the current pose instead
+  saved.forEach(([b,p,q,s])=>{b.position.copy(p);b.quaternion.copy(q);b.scale.copy(s)});o.updateMatrixWorld(true)}
+ const hm=headMetrics(o,head);if(!hm.n||hm.box.isEmpty())return no('الشخصية دي مفيهاش ميش متربط بعظام');const hs=hm.box.getSize(new THREE.Vector3()),hc=hm.box.getCenter(new THREE.Vector3());if(!head)head=nearestBone(o,hc);if(!head)return no('الشخصية دي مفيهاش هيكل عظمي');
  const geo=fm.geometry;geo.computeBoundingBox();const fb=geo.boundingBox,fsz=fb.getSize(new THREE.Vector3()),fc=fb.getCenter(new THREE.Vector3());
- const sAuto=hm.n?(hs.x*1.12/Math.max(.01,fsz.x)):.01;
+ const sAuto=(hm.faceW||hs.x*1.3)/Math.max(.01,fsz.x);
  const pos=new THREE.Vector3(hc.x-sAuto*fc.x,hc.y-sAuto*fc.y+hs.y*.02,hc.z+hs.z*.5-sAuto*(fb.max.z*.7+fb.min.z*.3));
  const holder=new THREE.Group();o.add(holder);holder.position.copy(pos);holder.scale.setScalar(sAuto);holder.updateMatrixWorld(true);
  head.attach(holder);const base=holder.matrix.clone();
  const tex=fm.material.map||null;if(tex)tex.colorSpace=THREE.SRGBColorSpace;
  const mat=new THREE.MeshStandardMaterial({map:tex,color:0xffffff,roughness:.8,metalness:0,transparent:true,vertexColors:true,polygonOffset:true,polygonOffsetFactor:-2,polygonOffsetUnits:-2,side:THREE.DoubleSide});
  fm.material=mat;fm.position.set(0,0,0);fm.rotation.set(0,0,0);fm.scale.set(1,1,1);fm.castShadow=false;holder.add(fm);
+ try{faceConform(o,holder,fm,hm)}catch(e){console.warn('conform',e)}
  if(!geo.attributes.normal)geo.computeVertexNormals();
  saved.forEach(([b,p,q,s])=>{b.position.copy(p);b.quaternion.copy(q);b.scale.copy(s)});o.updateMatrixWorld(true);
  const st={holder,base,mesh:fm,mat,geo,sAuto,head,hs:hs.clone(),demo:false,morph:{}};c.face=st;FCUR.cur=G;
