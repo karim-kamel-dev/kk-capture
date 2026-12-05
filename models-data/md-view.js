@@ -1,29 +1,91 @@
-// v2 only: three viewport modes (like Blender): solid grey @ pixel ratio 1 (default), materials @ 2, render @ highest.
-// Solid grey swaps the materials only for the duration of each render call, so no other module ever sees the grey material.
+// 👁 أوضاع الرؤية: شبكي / عادي / ريندر (زي بليندر). محلي
 (function(){
-if(window.viewApi||typeof R==='undefined'||typeof S==='undefined'||typeof size!=='function')return;
-const DPR=window.devicePixelRatio||1;
-const MODES={solid:{n:'رمادي',pr:1,q:false},mat:{n:'ملوّن',pr:Math.min(DPR,2),q:false},render:{n:'رندر',pr:Math.min(DPR,3),q:true}};
-const GREY={};const grey=side=>GREY[side]||(GREY[side]=new THREE.MeshStandardMaterial({color:0xb9b9bd,roughness:.95,metalness:0,side}));
-let mode='solid';try{const v=localStorage.getItem('rs_view');if(MODES[v])mode=v}catch(e){}
-const eligible=m=>m&&!m.isShaderMaterial&&m.depthTest!==false&&!(m.isMeshBasicMaterial&&!m.map)&&!m.isLineBasicMaterial&&!m.isPointsMaterial&&!m.isSpriteMaterial;
-const saved=[];
-function swap(root){root.traverse(o=>{if(!(o.isMesh||o.isSkinnedMesh)||!o.visible)return;const m=o.material;if(Array.isArray(m)||!eligible(m))return;if(o.userData.marker||o.userData.lit)return;saved.push(o,m);o.material=grey(m.side===THREE.DoubleSide?THREE.DoubleSide:THREE.FrontSide)})}
-function restore(){for(let i=0;i<saved.length;i+=2)saved[i].material=saved[i+1];saved.length=0}
-const orig=R.render.bind(R);
-R.render=function(s,c){let on=false;try{on=mode==='solid'&&!(typeof xBusy!=='undefined'&&xBusy)}catch(e){on=mode==='solid'}
- if(!on)return orig(s,c);swap(s);try{return orig(s,c)}finally{restore()}};
-function setPR(pr){if(Math.abs(R.getPixelRatio()-pr)>.01){R.setPixelRatio(pr);size()}}
-function apply(m,persist){mode=m;const d=MODES[m];
- try{if(d.q){Object.assign(Q,{env:true,ao:true,bloom:true,aa:true,soft:true,hq:true})}else{Object.assign(Q,{env:false,ao:false,bloom:false,aa:false,soft:false,hq:false})}}catch(e){}
- setPR(d.pr);try{compKey='x';applyQ()}catch(e){}
- if(typeof comp!=='undefined'&&comp){try{comp.setPixelRatio(d.pr);comp.setSize(innerWidth,innerHeight)}catch(e){}}
- [...pill.children].forEach(b=>b.classList.toggle('on',b.dataset.k===m));
- if(persist){try{localStorage.setItem('rs_view',m)}catch(e){}}}
-const pill=document.createElement('div');pill.id='rs-vm';
-Object.keys(MODES).forEach(k=>{const b=document.createElement('button');b.dataset.k=k;b.textContent=MODES[k].n;b.onclick=()=>apply(k,true);pill.appendChild(b)});
-const st=document.createElement('style');st.textContent='#rs-vm{position:fixed;left:8px;top:calc(100px + env(safe-area-inset-top));z-index:60;display:flex;gap:2px;padding:3px;border-radius:16px;background:rgba(11,12,14,.72);border:1px solid rgba(255,255,255,.14);direction:rtl}#rs-vm button{min-height:30px;padding:0 11px;border:0;border-radius:13px;background:transparent;color:#dcdee4;font:500 12px "IBM Plex Sans Arabic",sans-serif;text-shadow:0 1px 3px rgba(0,0,0,.75)}#rs-vm button.on{background:#e9e9ec;color:#050506;text-shadow:none}#rs-prog{top:calc(146px + env(safe-area-inset-top))!important}';
-document.head.appendChild(st);document.body.appendChild(pill);
-window.viewApi={set:k=>apply(k,true),get:()=>mode};
-apply(mode,false);
+"use strict";
+if(window.__vw)return;window.__vw=1;
+const $=id=>document.getElementById(id);
+let mode='solid';
+const saved=new Map();
+
+function getR(){try{if(typeof renderer!=='undefined'&&renderer)return renderer}catch(e){}try{if(typeof R!=='undefined'&&R)return R}catch(e){}return null}
+function collect(){
+  const out=[];
+  try{
+    if(typeof S!=='undefined'&&S)S.traverse(o=>{if(o.isMesh&&o.material&&!Array.isArray(o.material))out.push(o)});
+  }catch(e){}
+  return out;
+}
+function setWire(on){
+  collect().forEach(m=>{
+    const mt=m.material;
+    if(!mt)return;
+    if(on){
+      if(!saved.has(mt)){saved.set(mt,{wire:mt.wireframe})}
+      if(mt.wireframe!==true){mt.wireframe=true;mt.needsUpdate=true}
+    }else{
+      const s=saved.get(mt);
+      if(s&&mt.wireframe!==s.wire){mt.wireframe=s.wire;mt.needsUpdate=true}
+    }
+  });
+}
+function apply(m){
+  mode=m;
+  const R=getR();
+  if(m==='wire'){
+    setWire(true);watch();
+    if(R){R.shadowMap.enabled=false;R.toneMapping=THREE.NoToneMapping}
+    try{document.body.style.background='#0b0f14'}catch(e){}
+  }else if(m==='solid'){
+    if(guard){clearInterval(guard);guard=null}
+    setWire(false);
+    if(R){R.shadowMap.enabled=false;R.toneMapping=THREE.NoToneMapping;R.shadowMap.needsUpdate=true}
+  }else{
+    if(guard){clearInterval(guard);guard=null}
+    setWire(false);
+    if(R){
+      R.shadowMap.enabled=true;
+      R.shadowMap.type=THREE.PCFSoftShadowMap;
+      R.toneMapping=THREE.ACESFilmicToneMapping;
+      R.toneMappingExposure=1.05;
+      R.shadowMap.needsUpdate=true;
+    }
+  }
+  paint();
+}
+// أي مجسم بيتضاف بعد التبديل لازم ياخد نفس وضع الرؤية الحالي
+let guard=null;
+function watch(){
+  if(guard){clearInterval(guard);guard=null}
+  if(mode!=='wire')return;
+  guard=setInterval(()=>{
+    if(mode!=='wire'){clearInterval(guard);guard=null;return}
+    collect().forEach(m=>{const mt=m.material;if(!mt)return;if(!saved.has(mt))saved.set(mt,{wire:mt.wireframe});if(mt.wireframe!==true){mt.wireframe=true;mt.needsUpdate=true}});
+  },700);
+}
+let bar=null;
+function paint(){
+  if(!bar)return;
+  [['wire','شبكي'],['solid','عادي'],['rend','ريندر']].forEach(([k,l])=>{
+    const b=$('vw_'+k);if(!b)return;
+    const on=mode===k;
+    b.style.background=on?'#1f5c33':'#141a24';
+    b.style.borderColor=on?'#2f8a4e':'#2a3648';
+    b.style.color=on?'#dfffe9':'#c7d6ea';
+  });
+}
+function ui(){
+  if(bar)return;
+  bar=document.createElement('section');bar.id='vwbar';
+  bar.style.cssText='position:fixed;right:8px;top:54px;left:auto;bottom:auto;z-index:2147482000;display:flex;align-items:center;gap:2px;background:#0e131b;border:1px solid #2a3648;border-radius:10px;padding:4px;direction:rtl';
+  bar.innerHTML='<span style="display:inline-block;color:#8fa3bd;font-size:11px;margin-left:4px">الرؤية:</span>'+
+   '<button id="vw_wire" style="border:1px solid #2a3648;background:#141a24;color:#c7d6ea;border-radius:7px;padding:3px 8px;margin:0 2px;font-size:11px">شبكي</button>'+
+   '<button id="vw_solid" style="border:1px solid #2a3648;background:#141a24;color:#c7d6ea;border-radius:7px;padding:3px 8px;margin:0 2px;font-size:11px">عادي</button>'+
+   '<button id="vw_rend" style="border:1px solid #2a3648;background:#141a24;color:#c7d6ea;border-radius:7px;padding:3px 8px;margin:0 2px;font-size:11px">ريندر</button>';
+  document.documentElement.appendChild(bar);
+  $('vw_wire').onclick=()=>apply('wire');
+  $('vw_solid').onclick=()=>apply('solid');
+  $('vw_rend').onclick=()=>apply('rend');
+  paint();
+}
+if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',ui);else setTimeout(ui,900);
+window.vwApi={apply,get mode(){return mode}};
 })();
