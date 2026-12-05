@@ -198,7 +198,7 @@ const body=$('div','rs-body',sheet);const grid=$('div','rs-grid',body);const ext
 const tabs=$('div','rs-tabs',R);const modesEl=$('div','rs-modes',R);const sug=$('div','rs-sug',R);
 let cur=null,state=0,curMode=null,toolIdx={},stM={};try{const m=JSON.parse(localStorage.getItem('rs_modes')||'{}');toolIdx=m.t||{};stM=m.s||{}}catch(e){}
 const saveM=()=>{try{localStorage.setItem('rs_modes',JSON.stringify({t:toolIdx,s:stM,m:curMode&&curMode.k}))}catch(e){}};
-const H=()=>{const mx=Math.round(innerHeight*.36),c=44+body.scrollHeight-(body.clientHeight>0&&state===0?0:0);return [44,Math.max(150,Math.min(mx,44+(body.firstElementChild?body.scrollHeight:60)+6)),innerHeight-58-96-8]};
+const H=()=>{const mx=Math.round(innerHeight*.27),c=44+body.scrollHeight-(body.clientHeight>0&&state===0?0:0);return [44,Math.max(150,Math.min(mx,44+(body.firstElementChild?body.scrollHeight:60)+6)),innerHeight-58-96-8]};
 let aoT=0;function autoOpen(){setTimeout(()=>{const t=cur;if(!t||t.all||t.room||t.edit||!t.items||t.items.length!==1||state<1||Date.now()-aoT<900||live.querySelector('.rs-cur'))return;aoT=Date.now();const b=grid.querySelector('button');if(b){b.click();setTimeout(()=>{if(state===1)setState(1)},250)}},120)}
 function setState(s,anim){state=Math.max(0,Math.min(2,s));sheet.dataset.s=state;if(state>0)autoOpen();sheet.classList.remove('drag');sheet.style.height=H()[state]+'px';chev.innerHTML=state>0?IC.down:IC.up}
 function closeCards(){[...live.children].forEach(e=>{const open=e.classList.contains('rs-cur')||e.classList.contains('show')||e.style.display!=='none';if(!open)return;const x=e.querySelector('.ku-h button');if(x)try{x.click()}catch(_){}e.classList.remove('show');e.style.display='none';e.classList.remove('rs-cur');if(typeof seen!=='undefined')seen.delete(e)})}
@@ -289,6 +289,11 @@ setInterval(()=>{try{adopt()}catch(e){}
 },250);
 (()=>{let k='create';try{k=JSON.parse(localStorage.getItem('rs_modes')||'{}').m||'create'}catch(e){}setMode(MODES.find(x=>x.k===k)||MODES[0],false)})();setFab('add');
 addEventListener('resize',()=>setState(state));
+// touching the scene collapses the sheet (drag the handle up to get height back)
+{const cv=document.getElementById('c');if(cv)cv.addEventListener('pointerdown',()=>{if(state>0)setState(0)},{passive:true})}
+// plain transparency instead of blur (v2 only)
+{const st=document.createElement('style');st.textContent=`*,*::before,*::after{-webkit-backdrop-filter:none!important;backdrop-filter:none!important}:root{--glass:rgba(14,15,18,.6)}#rs-top,#rs-modes{background:rgba(11,12,14,.78)!important}#rs-tabs{background:rgba(11,12,14,.82)!important}#rs-sheet{background:rgba(16,17,20,.76)!important}#rs-sheet:after{background:linear-gradient(transparent,rgba(16,17,20,.6))!important}#rs-tabs button:not(.on),#rs-modes button:not(.on):not(.all),#rs-top button:not(.on){color:#dcdee4!important}#rs-grid button:not(.on),#rs-title,#rs-grid h4,#rs-sheet h4,#rs-sheet label{color:#e6e8ec!important}#rs-live>*{background:rgba(30,31,37,.42)!important}#rs-grid button{background:rgba(255,255,255,.07)!important}#rs-live button,#rs-view button,#rs-extra button{background:rgba(255,255,255,.1)!important}#rs-tabs button,#rs-modes button{background:rgba(255,255,255,.05)}#rs-top,#rs-modes,#rs-tabs,#rs-sheet,#rs-live{text-shadow:0 1px 3px rgba(0,0,0,.75)}`;document.head.appendChild(st)}
 window.rsShell={setState,renderTab,MODES,setMode,live,suggest};
 {const m=document.createElement('script');m.src='models-data/md-meas.js?v='+Date.now();document.body.appendChild(m)}
+{const m=document.createElement('script');m.src='models-data/md-cache.js?v='+Date.now();document.body.appendChild(m)}
 })();
