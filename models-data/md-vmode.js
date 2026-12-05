@@ -63,7 +63,7 @@ document.head.appendChild(st);document.body.appendChild(strip);
 const fpsChip=document.createElement('div');fpsChip.id='rs-fps';document.body.appendChild(fpsChip);
 {const src=document.getElementById('qfps');const qp=document.getElementById('qp');
  if(src){try{new MutationObserver(()=>{fpsChip.textContent=src.textContent}).observe(src,{childList:true,characterData:true,subtree:true})}catch(e){}
-  setInterval(()=>{fpsChip.textContent=src.textContent;fpsChip.style.display=(qp&&qp.style.display!=='none')?'block':'none';const r=strip.getBoundingClientRect();fpsChip.style.top=Math.round(r.bottom+6)+'px'},400)}}
+  setInterval(()=>{fpsChip.textContent=src.textContent;fpsChip.style.display=(qp&&getComputedStyle(qp).display!=='none')?'block':'none';const r=strip.getBoundingClientRect();fpsChip.style.top=Math.round(r.bottom+6)+'px'},400)}}
 window.viewApi={set:k=>apply(k,true),get:()=>mode,refresh:()=>ref.click(),strip,poke,attachTip};
 apply(mode,false);place();
 })();
