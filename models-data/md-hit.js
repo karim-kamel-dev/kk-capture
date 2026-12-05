@@ -50,7 +50,7 @@ function launch(o,dir,power,isChar,mode){remember(o);const d=dir.clone();d.y=0;i
  const u=H.undo.find(x=>x.o===o);if(u&&!u.bones)u.bones=bones;
  const X=new V3(d.z,0,-d.x).normalize();const hh=1.0;
  const f={o,ch:1,coll,bones,d,X,Fq:new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(X,AY,d)),yaw:o.quaternion.clone(),
-  C:o.position.clone().add(new V3(0,hh,0)),v:coll?new V3(d.x*(.3+power*1.4),1+power*1.2,d.z*(.3+power*1.4)):new V3(d.x*(1.5+power*5.5),2+power*4,d.z*(1.5+power*5.5)),
+  C:o.position.clone().add(new V3(0,hh,0)),v:coll?new V3(d.x*(.3+power*1.4),1+power*1.2,d.z*(.3+power*1.4)):new V3(d.x*Math.min(2.4,.8+power*1.7),1.3+power*1.5,d.z*Math.min(2.4,.8+power*1.7)),
   th:0,w:coll?1.4+power:1+power*1.3,t:0,hh,bounced:0,done:0,land:0,lt:0,hw:0};
  c.frozen=true;H.fly=H.fly.filter(x=>x.o!==o);H.fly.push(f)}
 const tq=new THREE.Quaternion(),tq2=new THREE.Quaternion(),tq3=new THREE.Quaternion(),te=new THREE.Euler(),tv=new V3(),tm=new THREE.Matrix4();
@@ -112,7 +112,7 @@ function stepEmit(dt){H.emit.forEach(e=>{e.t-=dt;e.acc+=dt*(e.wound?9:28);const 
 // ---------- تصنيف الهدف + رد الفعل ----------
 function itemOf(o){while(o){if(items.includes(o))return o;o=o.parent}return null}
 function classify(hit){const it=itemOf(hit.object),u=(it&&it.userData)||{};
- if(it&&u.ch)return{type:'char',it};if(it&&u.car)return{type:'car',it};
+ if(it&&u.ch)return{type:'char',it};if(it&&u.car){const _m=Array.isArray(hit.object.material)?hit.object.material[hit.face?hit.face.materialIndex:0]:hit.object.material;if(_m&&_m.transparent&&_m.opacity<.85)return{type:'carGlass',it};}if(it&&u.car)return{type:'car',it};
  const m=Array.isArray(hit.object.material)?hit.object.material[hit.face?hit.face.materialIndex:0]:hit.object.material;
  if(m&&m.transparent&&m.opacity<.8)return{type:'glass',it};
  if(it&&/زجاج|glass|مراية|mirror|vase|bottle|jar|مزهرية|إزاز|ازاز|قزاز|زجاجة|كباية|كوب|cup|mug|plate|طبق|ceramic/i.test(String(u.name||'')+' '+String(u.key||u.id||u.pm||u.src||'')))return{type:'glass',it};
@@ -123,7 +123,8 @@ const REACT={
   if(H.fall&&!(c.it.userData.ch.downed)){c.it.userData.ch.downed=1;launch(c.it,h.dir,.15+H.power*.25,true,'fall')}},
   car(c,h){launch(c.it,h.dir,h.power,true,'fly');if(H.bleed)bloodBurst(h.point,h.dir,34)},
   blow(c,h){launch(c.it,h.dir,h.power*.6,true,'fly');if(H.bleed)bloodBurst(h.point,h.dir,14)}},
- glass:{bullet(c,h){if(window.fxBreak&&c.it){try{select(c.it);fxBreak()}catch(e){}}},car(c,h){REACT.glass.bullet(c,h)},blow(c,h){REACT.glass.bullet(c,h)}},
+ glass:{bullet(c,h){try{if(window.glassBreak&&window.glassBreak(c.it,h))return}catch(e){}if(window.fxBreak&&c.it){try{select(c.it);fxBreak()}catch(e){}}},car(c,h){REACT.glass.bullet(c,h)},blow(c,h){REACT.glass.bullet(c,h)}},
+ carGlass:{bullet(c,h){window.glassBreak&&window.glassBreak(c.it,h)},car(c,h){window.glassBreak&&window.glassBreak(c.it,h)},blow(c,h){window.glassBreak&&window.glassBreak(c.it,h)}},
  prop:{bullet(c,h){if(H.hole){const b=c.it&&nearestBone(c.it,h.point);addDecal(holeM,h.point,h.normal,.07+rnd()*.03,c.it||root)}dust(h.point,h.normal)},car(c,h){launch(c.it,h.dir,h.power*.8,false)},blow(c,h){launch(c.it,h.dir,h.power*.5,false)}},
  wall:{bullet(c,h){if(H.hole)addDecal(holeM,h.point,h.normal,.07+rnd()*.03,root);dust(h.point,h.normal)},car(){},blow(){}},
  car:{bullet(c,h){if(H.hole)addDecal(holeM,h.point,h.normal,.07+rnd()*.03,c.it);dust(h.point,h.normal)},car(c,h){},blow(c,h){}}};

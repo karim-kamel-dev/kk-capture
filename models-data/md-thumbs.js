@@ -35,3 +35,4 @@ const bt=document.createElement('button');bt.textContent='🖼️ قايمة ا�
 bt.onclick=()=>{build();pd.style.display='flex';fill()};
 window.thumbsApi={entries,cache,fill,build,open:()=>bt.click()};
 })();
+;(function(){var s=document.createElement("script");s.src="models-data/md-small.js";document.body.appendChild(s)})();
