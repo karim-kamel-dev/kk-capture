@@ -98,7 +98,12 @@ async function rigItem(G){
  return {theta:rigInfo.theta,warn,verts:nv,meshes:meshes.length,maxX:maxX/f,ay:ay/f,H:Hm}}
 window.rigApi={rigItem,isStatic};
 // ---- زرار
-const dl=document.getElementById('del'),bt=document.createElement('button');bt.textContent='🦴 ركّب عضم';dl.parentNode.insertBefore(bt,dl);
+const dl=document.getElementById('del'),bt=document.createElement('button');bt.textContent='🦴 عضم';
+bt.id='brig';bt.style.cssText='min-width:36px;padding:8px;font-size:15px';
+(function(){ // الشريط الجديد (#ku-sel) بيظهر لما تحدد عنصر — نحط الزرار فيه، وإلا نرجع للشريط القديم
+  const sb=document.getElementById('ku-sel');
+  if(sb){sb.appendChild(bt);bt.title='ركّب عضم'}else if(dl&&dl.parentNode){dl.parentNode.insertBefore(bt,dl)}
+})();
 bt.onclick=async()=>{const G=(typeof sel!=='undefined'&&sel)||null;if(!G){alert('اختار شخصية ثابتة الأول (دوس عليها)');return}
  if(G.userData.ch){alert('الشخصية دي فيها عضم أصلاً');return}
  let ph=false;G.traverse(m=>{if(m.userData&&m.userData.ph)ph=true});if(ph){alert('الشخصية لسه بتتحمّل، استنى ثانية');return}
