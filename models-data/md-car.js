@@ -46,12 +46,12 @@ let wasOn=false;
  if(on){let t=0;try{t=kfT}catch(e){}cars.forEach(G=>{try{setWheels(G,t)}catch(e){}})}else if(wasOn)cars.forEach(rest);wasOn=on})();
 window.carWheels=true;
 // ---------- واجهة ----------
-const dl=$('del'),pd=document.createElement('div');pd.style.cssText='display:none;position:fixed;top:120px;right:8px;z-index:7;background:#161b24ee;border:1px solid #2a3550;border-radius:10px;padding:8px;flex-direction:column;gap:5px;color:#dde;font-size:13px;width:215px;max-height:70vh;overflow-y:auto';document.body.appendChild(pd);
+const dl=$('del'),pd=document.createElement('div');pd.style.cssText='display:none;position:fixed;top:120px;right:8px;z-index:9001;background:#161b24ee;border:1px solid #2a3550;border-radius:10px;padding:8px;flex-direction:column;gap:5px;color:#dde;font-size:13px;width:215px;max-height:62vh;overflow-y:auto';pd.dataset.kkOut='1';document.body.appendChild(pd);
 const ob=document.createElement('button');ob.textContent='🚗 عربيات';dl.parentNode.insertBefore(ob,dl);
 function build(){pd.innerHTML='<b>🚗 عربيات (Kenney, CC0)</b><div style="font-size:11px;color:#9ab">بالطول الحقيقي بالمتر. العجل بيلف مع المسافة اللي العربية بتمشيها، والعجل الأمامي بيلف يمين وشمال مع انحناء المسار أو مفاتيح الحركة. مفيش تعليق ولا ميلان للجسم.</div>';
  CARS.forEach(c=>{const b=document.createElement('button');b.style.minHeight='36px';b.textContent='+ '+c[1]+' ('+c[2]+' م)';b.onclick=()=>{b.textContent='... تحميل';addCar(c[0],0,0,0,1).then(G=>{if(G)select(G);build()}).catch(e=>{alert('مقدرتش أحمّل: '+e.message);build()})};pd.appendChild(b)});
  const sw=document.createElement('button');sw.textContent=window.carWheels?'🛞 لفّ العجل: شغال':'🛞 لفّ العجل: مقفول';sw.onclick=()=>{window.carWheels=!window.carWheels;items.filter(o=>o.userData.car).forEach(rest);build()};pd.appendChild(sw);
- const x=document.createElement('button');x.textContent='×';x.onclick=()=>pd.style.display='none';pd.appendChild(x)}
+ const x=document.createElement('button');x.textContent='×';x.style.cssText='position:sticky;bottom:0;margin-top:4px;min-height:34px;background:#1d2531;border:1px solid #2a3550;border-radius:8px;color:#dde;font-size:16px';x.onclick=()=>pd.style.display='none';pd.appendChild(x)}
 ob.onclick=()=>{if(pd.style.display==='flex')pd.style.display='none';else{build();pd.style.display='flex'}};
 // ---------- حفظ/تحميل: العربيات + حركة الموديلات الواقعية (مفاتيح/جراف/مسار) ----------
 const isG=o=>o.userData.glb&&(o.userData.car||o.userData.pm);

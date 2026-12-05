@@ -309,3 +309,5 @@ window.vidApi={addCurved,addCube,play,pause,stats,diag,rebuild,useUserFile,fileI
  [...vp.querySelectorAll('label')].forEach(l=>{const t=l.firstChild;if(t&&t.nodeType===3&&/طول الشخص/.test(t.textContent))t.textContent='طول السطح (م)'})})();
 
 ;(function(){if(document.getElementById("kk-item-ld"))return;var s=document.createElement("script");s.id="kk-item-ld";s.src="models-data/md-item.js";document.body.appendChild(s)})();
+
+;(function(){if(document.getElementById("kk-zfix-ld"))return;var s=document.createElement("script");s.id="kk-zfix-ld";s.src="models-data/md-zfix.js";document.body.appendChild(s)})();
