@@ -1500,7 +1500,7 @@ function faceEdgeAlpha(geo,rings){const idx=geo.index?geo.index.array:null,nv=ge
  for(let h=0;h<q.length;h++){const a=q[h];for(const b of adj[a])if(d[b]<0){d[b]=d[a]+1;q.push(b)}}
  const al=new Float32Array(nv);for(let i=0;i<nv;i++){const x=d[i]<0?99:d[i];const t=rings<=0?1:Math.min(1,x/rings);al[i]=t*t*(3-2*t)}return al}
 const FCUR={};
-function faceBuild(G,buf){const c=G.userData.ch,o=c.o;return new Promise((ok,no)=>new GLTFLoader().parse(buf,'',gl=>{
+function faceBuild(G,buf){const c=G.userData.ch,o=c.o;return new Promise((ok,no)=>new GLTFLoader().parse(buf,'',gl=>{try{
  let fm=null;gl.scene.traverse(m=>{if(m.isMesh&&!fm)fm=m});if(!fm)return no('مفيش مجسم في الملف');
  const head=headBone(o);if(!head)return no('الشخصية دي مفيهاش عظمة راس (Head)');
  faceRemove(G);
@@ -1519,7 +1519,7 @@ function faceBuild(G,buf){const c=G.userData.ch,o=c.o;return new Promise((ok,no)
  saved.forEach(([b,p,q,s])=>{b.position.copy(p);b.quaternion.copy(q);b.scale.copy(s)});o.updateMatrixWorld(true);
  const st={holder,base,mesh:fm,mat,geo,sAuto,head,hs:hs.clone(),demo:false,morph:{}};c.face=st;FCUR.cur=G;
  faceEdges();facePlace();faceMorphUI();const _tc=faceTone(st);if(_tc){$('fbc').value='#'+_tc.getHexString();if($('fbody').classList.contains('on'))bodyToneRefresh(G,_tc)}
- $('ftools').style.display='flex';$('finfo').textContent='رأس الشخصية '+(hs.x*100).toFixed(1)+'سم عرض · حجم الوش تلقائي x'+sAuto.toFixed(4)+' · '+(fm.morphTargetInfluences?fm.morphTargetInfluences.length:0)+' تعبير';ok(st)},e=>no(e)))}
+ $('ftools').style.display='flex';$('finfo').textContent='رأس الشخصية '+(hs.x*100).toFixed(1)+'سم عرض · حجم الوش تلقائي x'+sAuto.toFixed(4)+' · '+(fm.morphTargetInfluences?fm.morphTargetInfluences.length:0)+' تعبير';ok(st)}catch(ex){no(ex)}},e=>no(e)))}
 function faceEdges(){const G=FCUR.cur;if(!G||!G.userData.ch.face)return;const st=G.userData.ch.face,al=faceEdgeAlpha(st.geo,+$('fe').value),n=al.length,col=new Float32Array(n*4);for(let i=0;i<n;i++){col[i*4]=col[i*4+1]=col[i*4+2]=1;col[i*4+3]=al[i]}st.geo.setAttribute('color',new THREE.BufferAttribute(col,4));st.mat.needsUpdate=true}
 function facePlace(){const G=FCUR.cur;if(!G||!G.userData.ch.face)return;const st=G.userData.ch.face,d=Math.PI/180;
  const m=new THREE.Matrix4().compose(new THREE.Vector3(+$('fx').value,+$('fy').value,+$('fz').value),new THREE.Quaternion().setFromEuler(new THREE.Euler($('frx').value*d,$('fry').value*d+(st.flip?Math.PI:0),$('frz').value*d,'XYZ')),new THREE.Vector3(+$('fs').value*+$('fsx').value,+$('fs').value*+$('fsy').value,+$('fs').value));
@@ -1537,7 +1537,8 @@ function faceTick(t){for(const G of CHARS){const f=G.userData.ch.face;if(f&&f.de
 $('fimp').onclick=()=>{if(!chSel()){$('finfo').textContent='ضيف شخصية الأول';return}$('fimpf').click()};
 $('scanface').onclick=()=>{const G=chSel();if(!G){$('finfo').textContent='ضيف شخصية الأول';return}
  FCUR.cur=G;const ov=document.createElement('div');ov.id='scanov';ov.style.cssText='position:fixed;inset:0;z-index:99999;background:#07080a';
- const fr=document.createElement('iframe');fr.src='face.html?embed=1';fr.allow='camera';fr.style.cssText='position:absolute;inset:0;width:100%;height:100%;border:0';
+ const fr=document.createElement('iframe');fr.src='face.html?embed=1&v='+Date.now(); // fresh copy every time, never a cached face.html
+ fr.allow='camera';fr.style.cssText='position:absolute;inset:0;width:100%;height:100%;border:0';
  const x=document.createElement('button');x.textContent='×';x.style.cssText='position:absolute;top:10px;left:10px;z-index:2;font-size:20px;padding:4px 14px;border-radius:99px';
  const close=()=>{removeEventListener('message',on);try{fr.src='about:blank'}catch(e){}ov.remove()};
  const on=e=>{if(e.origin!==location.origin||e.source!==fr.contentWindow||!e.data||!e.data.kkFace)return;
