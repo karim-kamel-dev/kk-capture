@@ -5,7 +5,7 @@ if(window.vidApi)return;
 const $=id=>document.getElementById(id);
 const SRC_HD=['models-data/vid-demo.webm','models-data/vid-demo.mp4'];
 const SRC_SD=['models-data/vid-demo-360.webm'];
-let objs=[],panel=null,ready=false,frames=0,swaps=0,manualPause=false;
+let objs=[],panel=null,ready=false,frames=0,swaps=0,manualPause=false,userURL=null,note='';
 const pool={};                 // {hd:{v,tex}, sd:{v,tex}}
 const recs=[];                 // سجلات الحفظ
 const TMP=new THREE.Vector3();
@@ -28,14 +28,16 @@ function makeTex(v){
   return t;
 }
 function getSlot(q){
-  q=(q==='sd'?'sd':'hd');
+  q=(q==='sd')?'sd':((q==='user'&&userURL)?'user':'hd');
   if(pool[q])return pool[q];
   const v=document.createElement('video');
-  (q==='sd'?SRC_SD:SRC_HD).forEach(u=>{const s=document.createElement('source');s.src=u;v.appendChild(s)});
+  const list=(q==='user'&&userURL)?[userURL]:(q==='sd'?SRC_SD:SRC_HD);
+  list.forEach(u=>{const s=document.createElement('source');s.src=u;v.appendChild(s)});
   v.loop=true;v.muted=true;v.playsInline=true;v.setAttribute('playsinline','');v.crossOrigin='anonymous';
   v.style.cssText='position:absolute;width:1px;height:1px;opacity:0;pointer-events:none;left:-10px;top:-10px';
   document.documentElement.appendChild(v);
-  v.addEventListener('loadeddata',()=>{if(q==='hd')ready=true;refresh()});
+  v.addEventListener('loadeddata',()=>{if(q==='hd'||q==='user')ready=true;refresh();
+    if(!manualPause){const p=v.play();if(p&&p.catch)p.catch(()=>{})}});
   const tex=makeTex(v);
   pool[q]={v,tex};
   v.load();
@@ -51,6 +53,7 @@ function place(obj,dist){
   return obj;
 }
 function wantQ(mesh){                     // دقة حسب حجم السطح على الشاشة
+  if(userURL)return 'user';
   try{
     const H=window.innerHeight||844;
     const fov=(cam.fov||60)*Math.PI/180;
@@ -89,13 +92,18 @@ function addCube(q){
   mesh.name='فيديو مكعب';
   mesh.userData.q=q||'hd';
   place(mesh,2.6);
+  try{ // زق المكعب جنب الشاشة عشان الاتنين يبانوا مع بعض
+    const d=cam.getWorldDirection(new THREE.Vector3());
+    const rt=new THREE.Vector3().crossVectors(d,new THREE.Vector3(0,1,0)).normalize();
+    mesh.position.addScaledVector(rt,1.35);
+  }catch(e){}
   S.add(mesh);objs.push(mesh);
   recs.push({k:'cube',obj:mesh});
   return mesh;
 }
 function play(){
   manualPause=false;
-  ['hd','sd'].forEach(q=>{if(pool[q]){const p=pool[q].v.play();if(p&&p.catch)p.catch(()=>{})}});
+  Object.keys(pool).forEach(q=>{const p=pool[q].v.play();if(p&&p.catch)p.catch(()=>{})});
   return true;
 }
 function pause(){manualPause=true;Object.keys(pool).forEach(q=>pool[q].v.pause());return true}
@@ -120,7 +128,7 @@ setInterval(()=>{
     need[o.userData.q]=true;
     if(visible(o))vis[o.userData.q]=true;
   });
-  ['hd','sd'].forEach(q=>{
+  Object.keys(pool).forEach(q=>{
     const s=pool[q];if(!s)return;
     if(need[q]&&vis[q]){if(s.v.paused&&!manualPause){const p=s.v.play();if(p&&p.catch)p.catch(()=>{})}}
     else if(!s.v.paused)s.v.pause();
@@ -128,7 +136,7 @@ setInterval(()=>{
 },700);
 
 function stats(){
-  const s=pool.hd||{},v=s.v;
+  const s=pool.user||pool.hd||{},v=s.v;
   return JSON.stringify({
     ready,rs:v?v.readyState:-1,w:v?v.videoWidth:0,h:v?v.videoHeight:0,
     t:v?+v.currentTime.toFixed(2):-1,paused:v?v.paused:null,
@@ -137,6 +145,32 @@ function stats(){
     canPlayWebm:v?v.canPlayType('video/webm; codecs="vp9"'):'',
     canPlayMp4:v?v.canPlayType('video/mp4; codecs="avc1.42E01E"'):''
   });
+}
+function setNote(t){note=t;const n=document.getElementById('vnote');if(n)n.textContent=t;}
+function useUserFile(file){
+  try{
+    if(!file)return 'nofile';
+    if(userURL)URL.revokeObjectURL(userURL);
+    userURL=URL.createObjectURL(file);
+    if(pool.user){try{pool.user.v.pause();pool.user.v.remove()}catch(e){};delete pool.user}
+    const s=getSlot('user');
+    s.v.muted=true;manualPause=false;
+    if(!objs.length){addCurved('user');addCube('user')}
+    objs.forEach(o=>{o.material.map=s.tex;o.material.needsUpdate=true;o.userData.q='user'});
+    const p=s.v.play();if(p&&p.catch)p.catch(()=>{});
+    note='';
+    return 'ok';
+  }catch(e){return 'ERR '+e.message}
+}
+let finp=null;
+function fileInput(){
+  if(finp)return finp;
+  finp=document.createElement('input');
+  finp.type='file';finp.accept='video/*';finp.id='vidfile';
+  finp.style.cssText='position:fixed;left:-100px;top:-100px;width:1px;height:1px;opacity:0';
+  finp.addEventListener('change',()=>{const f=finp.files&&finp.files[0];if(f)useUserFile(f)});
+  document.documentElement.appendChild(finp);
+  return finp;
 }
 function buildPanel(){
   if(panel)return panel;
@@ -147,12 +181,15 @@ function buildPanel(){
     +'<button id="vcub" style="background:#222c3a;color:#cfe;border:1px solid #33445c;border-radius:8px;padding:6px 10px">مكعب</button>'
     +'<button id="vply" style="background:#222c3a;color:#cfe;border:1px solid #33445c;border-radius:8px;padding:6px 10px">تشغيل</button>'
     +'<button id="vpau" style="background:#222c3a;color:#cfe;border:1px solid #33445c;border-radius:8px;padding:6px 10px">إيقاف</button>'
-    +'</div><div style="margin-top:6px;color:#7b8ba3;font-size:11px">الفيديو صامت تلقائياً (شرط التشغيل التلقائي في المتصفح).</div>';
+    +'<button id="vfilebtn" style="background:#1c3d5c;color:#dff;border:1px solid #2f6ea8;border-radius:8px;padding:6px 10px">فيديو من جهازك</button>'
+    +'</div><div id="vnote" style="margin-top:6px;color:#7b8ba3;font-size:11px">الفيديو صامت تلقائياً (شرط التشغيل التلقائي في المتصفح). اختار أي فيديو من جهازك.</div>';
   document.documentElement.appendChild(panel);
+  if(note)setNote(note);
   $('vcur').onclick=()=>{addCurved('hd');play()};
   $('vcub').onclick=()=>{addCube('hd');play()};
   $('vply').onclick=play;
   $('vpau').onclick=pause;
+  $('vfilebtn').onclick=()=>fileInput().click();
   return panel;
 }
 function snap(r){
@@ -166,7 +203,9 @@ function clearAll(){
   objs=objs.filter(o=>o&&o.parent);
 }
 function rebuild(rec){
-  const o=(rec.k==='cube'?addCube(rec.q):addCurved(rec.q));
+  const qq=(rec.q==='user')?'hd':rec.q;
+  if(rec.q==='user')setNote('الفيديو اللي كان على السطح من جهازك مش محفوظ في ملف الغرفة — اختار نفس الفيديو تاني.');
+  const o=(rec.k==='cube'?addCube(qq):addCurved(qq));
   o.position.set(rec.x||0,rec.y||1,rec.z||0);
   o.rotation.y=rec.ry||0;
   play();
@@ -216,7 +255,10 @@ function hookLoad(){
 function dock(){
   const dl=$('del'),b=document.createElement('button');b.id='vidopen';b.textContent='🎬 فيديو';
   (dl?dl.parentNode:document.body).insertBefore(b,dl);
-  b.onclick=()=>{const p=buildPanel();p.style.display=(p.style.display==='none'?'block':'none')};
+  b.onclick=()=>{
+    if(!panel){const p=buildPanel();p.style.display='block';return}
+    panel.style.display=(getComputedStyle(panel).display==='none'?'block':'none');
+  };
 }
 if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',dock);else setTimeout(dock,700);
 hookSave();
@@ -235,5 +277,5 @@ function diag(){
       dot:+d.dot(to.normalize()).toFixed(2),px};
   }));
 }
-window.vidApi={addCurved,addCube,play,pause,stats,diag,rebuild,get recs(){return recs},get pool(){return pool}};
+window.vidApi={addCurved,addCube,play,pause,stats,diag,rebuild,useUserFile,fileInput,get recs(){return recs},get pool(){return pool}};
 })();
