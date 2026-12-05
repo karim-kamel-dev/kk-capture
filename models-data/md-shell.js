@@ -136,7 +136,7 @@ html,body{background:#0B0C0E!important}
 #rs-fab:active{transform:scale(.94)}
 #rs-body.sw{animation:rsfade .26s ease both}
 @keyframes rsfade{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
-#rs-body{padding:6px 16px 18px}
+#rs-body{padding:6px 16px calc(34px + env(safe-area-inset-bottom))}
 #rs-grid{gap:10px;margin-bottom:14px}
 #rs-grid h4{font-size:10.5px;font-weight:500;letter-spacing:1.4px;text-transform:uppercase;color:var(--mu);margin:8px 2px 0}
 #rs-grid button{min-height:68px;flex-direction:column;display:flex;align-items:center;justify-content:center;gap:6px;padding:10px 6px;border-radius:18px;font-size:11.5px;color:#c9cad0;background:var(--s3)}
@@ -231,6 +231,7 @@ let phase='';
 let fabKey='';
 function fabInfo(){const mk=curMode?curMode.k:'create',tk=cur?cur.k:'';
  if(phase==='done')return {l:'تم',i:IC.ok,a:()=>setState(0)};
+ if(tk==='meas')return {l:'قياس جديد',i:IC.plus,a:()=>{const m=window.measApi;if(m){m.begin&&m.begin()}setState(0)}};
  if(mk==='look')return {l:phase==='edit'?'ظبّط الخامة':'ظبّط الخامة',i:IC.mat,a:()=>{const t=curMode.tools.find(x=>x.k==='mat');renderTab(t);setState(1);runT('#mtopen')}};
  if(mk==='anim')return tk==='out'?{l:'تصدير',i:IC.exp,a:()=>{popClose();popEx.classList.add('show')}}:{l:'معاينة',i:IC.cam,a:()=>{setState(1);runT('🎞 حركة')}};
  if(phase==='edit')return {l:mk==='model'?'عدّل الشبكة':'عدّل',i:IC.pen,a:()=>{renderTab(EDITT);tabs.querySelectorAll('button').forEach(b=>b.classList.remove('on'));setState(1)}};

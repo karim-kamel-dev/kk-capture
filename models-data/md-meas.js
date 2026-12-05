@@ -69,10 +69,11 @@ const sc=new THREE.Vector3();
 (function loop(){requestAnimationFrame(loop);if(!list.length&&!prev&&!firstDot)return;
  const rr=cv.getBoundingClientRect();grp.children.forEach(o=>{if(o.userData.s){const d=cam.position.distanceTo(o.position);o.scale.setScalar(Math.max(.008,d*.0042))}});
  const vis=card.style.display!=='none'||on;list.forEach(m=>{m.d.style.visibility=vis?'visible':'hidden';place(m.d,m.A,m.B)});grp.visible=vis;
+ const ls=list.filter(m=>m.d.style.display!=='none').map(m=>({d:m.d,x:parseFloat(m.d.style.left),y:parseFloat(m.d.style.top)})).sort((a,b)=>a.y-b.y);for(let i=1;i<ls.length;i++){for(let j=0;j<i;j++){if(Math.abs(ls[i].x-ls[j].x)<96&&Math.abs(ls[i].y-ls[j].y)<26){ls[i].y=ls[j].y+27}}ls[i].d.style.top=ls[i].y+'px'}
  if(prev&&prev.d&&prev.d.parentNode&&A)place(prev.d,A,prev.p)})();
 // ---- register as a tool in the shell
 const ic='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="8.5" width="18" height="7" rx="2"/><path d="M7 8.5v3M11 8.5v2M15 8.5v3M19 8.5v2"/></svg>';
 sh.MODES[0].tools.push({k:'meas',n:'قياس',i:ic,items:[['قياس','#measopen']]});
-window.measApi={start,stop,get list(){return list},pickTest:pick};
+window.measApi={begin(){card.style.display='block';start();ui()},start,stop,get list(){return list},pickTest:pick};
 sh.setMode(sh.MODES[0],false);
 })();
