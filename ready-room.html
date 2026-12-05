@@ -1299,7 +1299,7 @@ function addShadow(G){G.updateMatrixWorld(true);const b=new THREE.Box3().setFrom
  m.rotation.x=-Math.PI/2;m.position.y=.006;const inv=1/(G.scale.x||1);m.scale.set((z.x*1.3+.1)*inv,(z.z*1.3+.1)*inv,1);m.position.x=((b.min.x+b.max.x)/2-G.position.x)*inv;m.position.z=((b.min.z+b.max.z)/2-G.position.z)*inv;m.userData.shadow=1;m.raycast=()=>{};G.add(m)}
 function tint(o,c){o.userData.col=c;o.traverse(m=>{if(m.userData.tint)m.material.color.setHex(c)})}
 function select(o){if(sel)sel.traverse(m=>m.material&&m.material.emissive&&m.material.emissive.setHex(0));sel=o;
- if(o)o.traverse(m=>m.material&&m.material.emissive&&m.material.emissive.setHex(0x223355));$('sel').textContent=o?o.userData.name+(o.userData.light?'':' ×'+o.userData.sc.toFixed(2)):'';lightUI()}
+ if(o)o.traverse(m=>m.material&&m.material.emissive&&m.material.emissive.setHex(0x223355));$('sel').textContent=o?o.userData.name+(o.userData.light?'':' ×'+(o.userData.sc==null?1:+o.userData.sc).toFixed(2)):'';lightUI()}
 $('add').onclick=()=>{const v=$('cat').value;if(v[1]==':'&&(v[0]=='k'||v[0]=='p'))addModel(v);else addItem(v)};
 $('glb').onclick=()=>$('glbf').click();
 $('glbf').onchange=e=>{const f=e.target.files[0];if(!f)return;f.arrayBuffer().then(buf=>new GLTFLoader().parse(buf,'',gl=>{
@@ -1768,3 +1768,4 @@ $('shot').onclick=()=>{const ow=innerWidth,oh=innerHeight,pr=R.getPixelRatio();c
 window.Q=Q;window.applyQ=applyQ;
 (function loop(){updCam();kfTick();draw();frames++;const n=performance.now();if(n-t0>1000){$('qfps').textContent='FPS '+Math.round(frames*1000/(n-t0));frames=0;t0=n}requestAnimationFrame(loop)})();
 </script><script src="models-data/md-mdl.js"></script><script src="models-data/md-rlz.js"></script><script src="models-data/md-qed.js"></script></body></html>
+
