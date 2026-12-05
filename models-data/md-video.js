@@ -48,7 +48,7 @@ function getSlot(q){
   v.style.cssText='position:absolute;width:1px;height:1px;opacity:0;pointer-events:none;left:-10px;top:-10px';
   document.documentElement.appendChild(v);
   v.addEventListener('error',()=>{setNote('المتصفح مش قادر يشغّل الفيديو ده — جرّب MP4 (H.264).')});
-  v.addEventListener('loadeddata',()=>{if(q==='hd'||q==='user')ready=true;refresh();try{const a=(v.videoWidth&&v.videoHeight)?v.videoWidth/v.videoHeight:0;if(a)objs.forEach(o=>{if(o.userData.q===q)fitScreen(o,o.userData.kind||'flat',a)})}catch(e){}
+  v.addEventListener('loadeddata',()=>{if(q==='hd'||q==='user')ready=true;refresh();try{const a=(v.videoWidth&&v.videoHeight)?v.videoWidth/v.videoHeight:0;if(a)objs.forEach(o=>{const k=o.userData.kind;if(o.userData.q===q&&(k==='flat'||k==='curved'))fitScreen(o,k,a)})}catch(e){}
     if(!manualPause){const p=v.play();if(p&&p.catch)p.catch(()=>{})}});
   const tex=makeTex(v);
   pool[q]={v,tex};
@@ -101,6 +101,7 @@ function vidAspect(){
 // مقاس السطح على مقاس الفيديو نفسه (عشان الصورة متتقصّش ولا تتمطّ)
 function fitScreen(mesh,kind,aspect){
   if(!mesh||!mesh.geometry)return mesh;
+  if(mesh.userData&&mesh.userData.kind==='cube')return mesh;
   kind=(kind==='curved')?'curved':'flat';
   const a=(isFinite(aspect)&&aspect>0)?aspect:16/9;
   if(mesh.userData.kind===kind&&Math.abs((mesh.userData.asp||0)-a)<0.005)return mesh;
@@ -134,14 +135,19 @@ function addScreen(kind,q){
 function addCurved(q){return addScreen('curved',q)}
 function addFlat(q){return addScreen('flat',q)}
 function setShape(kind){
-  if(kind==='cube'){addCube('hd');play();paintShape();return 'cube'}
-  const screens=objs.filter(o=>o&&o.userData&&o.userData.kind);
-  if(screens.length===1&&objs.length===1){
-    fitScreen(screens[0],kind,vidAspect());
-    screens[0].name=(kind==='curved')?'شاشة منحنية':'شاشة مسطحة';
+  const cur=objs.filter(o=>o&&o.parent);
+  if(kind==='cube'){
+    if(cur.length===1&&cur[0].userData.kind==='cube'){shape='cube';paintShape();return 'same'}
+    clearAll();
+    addCube('hd');shape='cube';play();paintShape();return 'cube';
+  }
+  if(cur.length===1&&cur[0].userData.kind!=='cube'){
+    fitScreen(cur[0],kind,vidAspect());
+    cur[0].name=(kind==='curved')?'شاشة منحنية':'شاشة مسطحة';
     const r=recs.find(x=>x.k==='flat'||x.k==='curved');if(r)r.k=kind;
     shape=kind;paintShape();play();return 'switch';
   }
+  clearAll();
   addScreen(kind,'hd');play();paintShape();return 'add';
 }
 function addCube(q){
@@ -151,6 +157,7 @@ function addCube(q){
   const mesh=new THREE.Mesh(g,m);
   mesh.name='فيديو مكعب';
   mesh.userData.q=q||'hd';
+  mesh.userData.kind='cube';
   place(mesh,2.6);
   try{ // زق المكعب جنب الشاشة عشان الاتنين يبانوا مع بعض
     const d=cam.getWorldDirection(new THREE.Vector3());
@@ -282,7 +289,7 @@ function snap(r){
 function clearAll(){
   recs.slice().forEach(r=>{try{if(r.obj&&r.obj.parent)r.obj.parent.remove(r.obj)}catch(e){}});
   recs.length=0;
-  objs=objs.filter(o=>o&&o.parent);
+  objs=objs.filter(o=>{try{let p=o;while(p){if(p===S||p.isScene)return true;p=p.parent}return false}catch(e){return false}});
 }
 function rebuild(rec){
   const qq=(rec.q==='user')?'hd':rec.q;
