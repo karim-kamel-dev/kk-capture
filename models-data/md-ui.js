@@ -4,6 +4,21 @@ const LS='kk_ui',SW=[['أزرق',220,100],['سماوي',187,90],['أخضر',145,
 let st={mode:'A',sw:0,L:60,grad:false,selbar:true,icons:false,small:false,rec:[]};
 try{Object.assign(st,JSON.parse(localStorage.getItem(LS)||'{}'))}catch(e){}
 const save=()=>{try{localStorage.setItem(LS,JSON.stringify(st))}catch(e){}};
+// ---- الإعدادات الحقيقية: كل مفتاح هنا بيغيّر حاجة على الشاشة ----
+const SL='kk_set',SET={toast:1,hints:1,snap:0,snapStep:0.25};
+try{Object.assign(SET,JSON.parse(localStorage.getItem(SL)||'{}'))}catch(e){}
+const saveSet=()=>{try{localStorage.setItem(SL,JSON.stringify(SET))}catch(e){}};
+function applySet(){
+ window.__hints=SET.hints?1:0;
+ try{if(window.edApi&&edApi.snap)edApi.snap(!!SET.snap,SET.snapStep)}catch(e){}
+}
+function gateToast(){
+ const cur=window.rsToast;
+ if(!cur||cur.__gated)return;
+ const g=function(m,ms){if(!SET.toast)return;return cur(m,ms)};
+ g.__gated=1;window.rsToast=g;
+}
+setInterval(gateToast,400);gateToast();applySet();
 const $=(t,c,p,h)=>{const e=document.createElement(t);if(c)e.className=c;if(h!=null)e.innerHTML=h;if(p)p.appendChild(e);return e};
 const G=[
 ['build','🧱','ابنِ',[['➕','إضافة','#add'],['🏺','واقعي','🏺 واقعي'],['🚗','عربيات','🚗 عربيات'],['📥','استيراد GLB','#glb'],['🔷','مودلينج+','🔷 مودلينج+'],['🧱','خامة فيس','🧱 خامة فيس'],['🔶','محرر الفيسات','#qdopen'],['🗂','طبقات','#lyopen'],['🎨','خامات','#mtopen'],['🧰','أدوات','🧰 أدوات']]],
@@ -94,7 +109,13 @@ q.oninput=()=>draw(q.value.trim());draw('')}
 function mkRoom(){const ids=['W','L','H','rshp','renv'];if(!document.getElementById('W'))return false;[['العرض','W'],['الطول','L'],['الارتفاع','H'],['الشكل','rshp'],['البيئة','renv']].forEach(([l,i])=>{const e=document.getElementById(i);if(!e)return;const lb=$('label',0,room,l+' ');lb.style.cssText='font-size:12px;color:#9aa';lb.appendChild(e)});return true}
 function setUI(){set.innerHTML='<div style="display:flex;justify-content:space-between;align-items:center"><b style="font-size:16px">⚙ الإعدادات</b></div>';
 const x=$('button',0,set,'✕');x.style.cssText='position:absolute;inset-inline-end:10px;top:10px';x.onclick=close;
-$('h3',0,set,'اللغة');const ls=$('select',0,set);ls.style.cssText='width:100%;font-size:15px';(window.kuT?kuT.LANGS:[]).forEach(([c,n])=>{const o=$('option',0,ls);o.value=c;o.textContent=n;o.dataset.noTr=1;if(kuT.cur()===c)o.selected=true});ls.onchange=()=>{kuT.set(ls.value);paint();setUI();set.classList.add('show')};}
+$('h3',0,set,'اللغة');const ls=$('select',0,set);ls.style.cssText='width:100%;font-size:15px';(window.kuT?kuT.LANGS:[]).forEach(([c,n])=>{const o=$('option',0,ls);o.value=c;o.textContent=n;o.dataset.noTr=1;if(kuT.cur()===c)o.selected=true});ls.onchange=()=>{kuT.set(ls.value);paint();setUI();set.classList.add('show')};$('h3',0,set,'التنبيهات');
+[['toast','تنبيهات على الشاشة'],['hints','تلميحات الأزرار']].forEach(([k,l])=>{const c=$('label',0,set,`<input type=checkbox ${SET[k]?'checked':''}> ${l}`);c.firstChild.onchange=e=>{SET[k]=e.target.checked?1:0;saveSet();applySet()}});
+$('h3',0,set,'السناب');
+{const c=$('label',0,set,`<input type=checkbox ${SET.snap?'checked':''}> السناب شغال`);c.firstChild.onchange=e=>{SET.snap=e.target.checked?1:0;saveSet();applySet()};
+ const r=$('label',0,set,'الخطوة <select style="flex:1"><option>0.1</option><option>0.25</option><option>0.5</option><option>1</option></select>');
+ const sel=r.querySelector('select');sel.value=String(SET.snapStep);sel.onchange=()=>{SET.snapStep=+sel.value;saveSet();applySet()}}
+}
 bs.onclick=()=>{const w=set.classList.contains('show');close();if(!w){setUI();set.classList.add('show')}};
 // selection bar
 function cur(){try{return typeof sel!=='undefined'&&sel&&sel.parent?sel:null}catch(e){return null}}

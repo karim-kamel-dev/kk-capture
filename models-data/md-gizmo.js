@@ -155,6 +155,7 @@ function xoClick(){try{if(window.setOutside)window.setOutside(!xoOn())}catch(e){
 // gizmo is hidden on purpose, so say what happened instead of leaving the button looking dead
 const NM={move:'نقل',rot:'تدوير',scl:'تحجيم',none:'المحاور مخفية'};
 function fb(attr){
+ if(window.__hints===0)return; // تلميحات الأزرار مقفولة من الإعدادات
  let m=attr==='g'?('الأداة: '+NM[mode]):('المحور: '+(axes==='local'?'محلي':'عام'));
  let why='';
  try{if(window.__edOn)why=' · المحاور مخفية في وضع التعديل، بترجع لما تخرج'}catch(e){}
