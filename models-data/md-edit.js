@@ -1894,6 +1894,15 @@ function bevelSel(){
     const col=stripEnd.get(ei+'|'+vi);if(!col||col.length<2)return;
     cols.push(col);
    });
+   // Two strips can end on the SAME column: at a face corner where both offsets meet at one point
+   // the face keeps a single point, and both strips run from it to the same cut point on the edge
+   // that was not beveled. There is no hole there - the two strips already share that column edge
+   // for edge - and a patch would only fold back over it, which is the crease and the dent.
+   if(cols.length>1){
+    const c0=cols[0];
+    const sameCol=c=>c.length===c0.length&&(c.every((q,i)=>q.distanceToSquared(c0[i])<1e-18)||c.every((q,i)=>q.distanceToSquared(c0[c0.length-1-i])<1e-18));
+    if(cols.every(sameCol))return;
+   }
    const fpts=[];
    fs.forEach(fi=>{
     const out=facePts.get(fi);if(!out)return;
@@ -1986,6 +1995,7 @@ function bevelSel(){
     if(fwd===(e.a===vi))want++;else want--;
    });
    if(want<0)ring.reverse();
+   if(window.BEVEL_DEBUG_SRC)(window.__rings=window.__rings||{})[vi]=ring.map(q=>[+q.x.toFixed(4),+q.y.toFixed(4),+q.z.toFixed(4)]);
    let mm=null,mt=-1;
    fs.forEach(fi=>{if(!mm&&facePts.has(fi)){mt=core.F[fi].t[0];mm=core.T[mt].m}});
    if(!mm){DBG.miss.push([vi,'nomat']);return}
