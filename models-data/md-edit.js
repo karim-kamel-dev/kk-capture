@@ -1659,39 +1659,67 @@ function bevelSel(){
     }
    });
   });
-  // the corner patch: the ring of points this vertex now owns, in angular order
+  // the corner patch: walk the hole this vertex owns. Its boundary is made of the cut segment of
+  // each face and the end of each strip, so the ring is the cycle those segments form - not a sort
+  // by angle, which self-intersects once three beveled edges meet at one corner
   let patchN=0;
+  const pk=q=>Math.round(q.x*1e4)+','+Math.round(q.y*1e4)+','+Math.round(q.z*1e4);
   touchedV.forEach(vi=>{
-   const fs=fv.get(vi)||[];const pts=[];
-   fs.forEach(fi=>{const out=facePts.get(fi);if(!out)return;out.forEach(o=>{if(o.vi===vi)o.pts.forEach(p=>pts.push(p))})});
-   if(!pts.length){DBG.miss.push([vi,'nopts']);return}
-   const uniq=[];
-   pts.forEach(q=>{if(!uniq.some(z=>z.distanceToSquared(q)<1e-12))uniq.push(q)});
-   const n=new THREE.Vector3();fs.forEach(fi=>{if(core.F[fi])n.add(core.F[fi].n)});
-   if(n.lengthSq()<1e-12)return;n.normalize();
-   const vp=core.V[vi].p;
-   const u=new THREE.Vector3(Math.abs(n.x)>.9?0:1,Math.abs(n.x)>.9?1:0,0);
-   u.crossVectors(n,u).normalize();
-   const w2=new THREE.Vector3().crossVectors(n,u);
-   const ang=q=>Math.atan2(q.clone().sub(vp).dot(w2),q.clone().sub(vp).dot(u));
-   uniq.sort((a2,b2)=>ang(a2)-ang(b2));
-   let area=0;
-   for(let i=0;i<uniq.length;i++){const a2=uniq[i].clone().sub(vp),b2=uniq[(i+1)%uniq.length].clone().sub(vp);area+=new THREE.Vector3().crossVectors(a2,b2).dot(n)}
-   if(area<0)uniq.reverse();
-   // the strip end at this vertex runs from one face's cell to the other's; its interior points
-   // belong to the ring too, or seg > 1 leaves a gap at every corner
-   const ring=[...uniq];
+   const fs=fv.get(vi)||[];
+   const node=new Map(),seg=new Map();
+   const addNode=q=>{const k=pk(q);if(!node.has(k))node.set(k,q.clone());return k};
+   const mark=(a2,b2)=>{const ka=addNode(a2),kb=addNode(b2);if(ka===kb)return;
+    const kk=ka<kb?ka+'~'+kb:kb+'~'+ka;seg.set(kk,(seg.get(kk)||0)+1)};
+   fs.forEach(fi=>{
+    const out=facePts.get(fi);if(!out)return;
+    const o=out.find(z=>z.vi===vi);if(!o||o.pts.length<2)return;
+    for(let i=0;i+1<o.pts.length;i++)mark(o.pts[i],o.pts[i+1]);
+   });
    core.E.forEach((e,ei)=>{
     if(!bev.has(ek2(e.a,e.b)))return;
     if(e.a!==vi&&e.b!==vi)return;
-    const col=stripEnd.get(ei+'|'+vi);if(!col||col.length<3)return;
-    const i0=ring.findIndex(q=>q.distanceToSquared(col[0])<1e-12);
-    const i1=ring.findIndex(q=>q.distanceToSquared(col[col.length-1])<1e-12);
-    if(i0<0||i1<0)return;
-    const ins=col.slice(1,-1).reverse();
-    ring.splice(i0+1,0,...ins);
+    const col=stripEnd.get(ei+'|'+vi);if(!col)return;
+    for(let i=0;i+1<col.length;i++)mark(col[i],col[i+1]);
    });
-   if(ring.length<3){DBG.miss.push([vi,'ring'+ring.length]);return}
+   // a segment two pieces already share is not a hole: the chamfer strip and the face's cut
+   // coincide at a corner where every edge is beveled, and that corner needs no patch at all
+   const adj=new Map();
+   seg.forEach((c,kk)=>{if(c!==1)return;const [ka,kb]=kk.split('~');
+    if(!adj.has(ka))adj.set(ka,[]);if(!adj.has(kb))adj.set(kb,[]);
+    adj.get(ka).push(kb);adj.get(kb).push(ka)});
+   if(!adj.size)return;
+   let bad=0;adj.forEach(a2=>{if(a2.length!==2)bad++});
+   if(bad){DBG.miss.push([vi,'deg'+bad]);return}
+   const keys=[...adj.keys()];
+   if(keys.length<3){DBG.miss.push([vi,'n'+keys.length]);return}
+   const ring=[];const seen=new Set();
+   let cur=keys[0],prev=null;
+   for(let g=0;g<keys.length+2;g++){
+    if(seen.has(cur))break;
+    seen.add(cur);ring.push(node.get(cur));
+    const nb=adj.get(cur);
+    const nx3=nb[0]===prev?nb[1]:nb[0];
+    prev=cur;cur=nx3;
+    if(cur===keys[0])break;
+   }
+   if(ring.length<3||seen.size!==keys.length){DBG.miss.push([vi,'walk'+ring.length+'/'+keys.length]);return}
+   const n=new THREE.Vector3();fs.forEach(fi=>{if(core.F[fi])n.add(core.F[fi].n)});
+   if(n.lengthSq()<1e-12)return;n.normalize();
+   // the patch must run against the strips it meets: a strip end at the edge's first vertex goes
+   // from the first face to the second, so the patch has to go the other way or the two triangles
+   // sharing that edge would both run the same way round
+   let want=0;
+   core.E.forEach((e,ei)=>{
+    if(!bev.has(ek2(e.a,e.b)))return;
+    if(e.a!==vi&&e.b!==vi)return;
+    const col=stripEnd.get(ei+'|'+vi);if(!col||col.length<2)return;
+    const k0=pk(col[0]),k1=pk(col[col.length-1]);
+    const i0=ring.findIndex(q=>pk(q)===k0),i1=ring.findIndex(q=>pk(q)===k1);
+    if(i0<0||i1<0)return;
+    const fwd=((i1-i0+ring.length)%ring.length)===1;
+    if(fwd===(e.a===vi))want++;else want--;
+   });
+   if(want<0)ring.reverse();
    let mm=null,mt=-1;
    fs.forEach(fi=>{if(!mm&&facePts.has(fi)){mt=core.F[fi].t[0];mm=core.T[mt].m}});
    if(!mm){DBG.miss.push([vi,'nomat']);return}
