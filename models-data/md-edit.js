@@ -787,10 +787,40 @@ function deleteSel(kind){
 // ---- dissolve: fold the selected faces into one face ----
 function dissolveFaces(){
  if(!selF.size){if(window.alert)alert('اختار وش الأول (وضع الوش) وبعدين حل');return false}
- const BK=(a,b)=>a<b?a+'_'+b:b+'_'+a;
+ const groups=[];
+ const vset=fi=>{const q=new Set();core.F[fi].t.forEach(ti=>core.T[ti].v.forEach(v=>q.add(v)));return q};
+ const used=new Set();
+ selF.forEach(fi=>{
+  if(used.has(fi)||!core.F[fi])return;
+  const g=[fi];used.add(fi);
+  const n0=core.F[fi].n;
+  let grew=true;
+  while(grew){grew=false;
+   selF.forEach(fj=>{
+    if(used.has(fj)||!core.F[fj])return;
+    if(core.F[fj].n.dot(n0)<0.9995)return;
+    const vs=vset(fj);
+    const touch=g.some(gf=>{const gv=vset(gf);let hit=false;vs.forEach(v=>{if(gv.has(v))hit=true});return hit});
+    if(!touch)return;
+    g.push(fj);used.add(fj);grew=true;
+   });
+  }
+  groups.push(g);
+ });
  core.meshes.forEach(m=>m.updateWorldMatrix(true,false));
  const perMesh=new Map();
  core.meshes.forEach(m=>perMesh.set(m,{verts:[],tris:[],vmap:new Map(),inv:new THREE.Matrix4().copy(m.matrixWorld).invert(),skip:new Set()}));
+ let did=false;
+ groups.forEach(g=>{if(dissolveGroup(g,perMesh))did=true});
+ if(!did)return false;
+ perMesh.forEach((rec,m)=>{if(rec.skip.size)commitMesh(m,rec.verts,rec.tris,rec.skip)});
+ core=buildCore(core.meshes);paintBase();clearSel();hud();
+ if(obj)obj.userData.edited=true;
+ return true;
+}
+function dissolveGroup(selG,perMesh){
+ const selF={size:selG.length,forEach:fn=>selG.forEach(fn)};
+ const BK=(a,b)=>a<b?a+'_'+b:b+'_'+a;
  const selT=new Set();
  selF.forEach(fi=>{const F=core.F[fi];if(!F)return;F.t.forEach(ti=>selT.add(ti))});
  if(!selT.size)return false;
@@ -825,11 +855,7 @@ function dissolveFaces(){
    did=true;
   });
  });
- if(!did)return false;
- perMesh.forEach((rec,m)=>{if(rec.skip.size)commitMesh(m,rec.verts,rec.tris,rec.skip)});
- core=buildCore(core.meshes);paintBase();clearSel();hud();
- if(obj)obj.userData.edited=true;
- return true;
+ return did;
 }
 
 // ---- weld T-junctions: a vertex standing in the middle of an edge gets that edge
