@@ -180,6 +180,10 @@ function bar_(){
 #ed-bar button#ed-in{background:rgba(150,124,240,.16);border-color:rgba(150,124,240,.45);color:#d9ccff}
 #ed-bar button#ed-bv{background:rgba(120,200,140,.16);border-color:rgba(120,200,140,.45);color:#c8f0d4}
 #ed-bar button#ed-x{background:rgba(224,86,86,.14);border-color:rgba(224,86,86,.4);color:#ffb4b4;font-size:13px}
+#ed-bar .num{display:flex;align-items:center;gap:4px;flex:0 0 auto;padding:0 8px;height:36px;border-radius:10px;background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.1)}
+#ed-bar .num span{font:600 11px system-ui,sans-serif;color:#cfd6e0;white-space:nowrap}
+#ed-bar .num input{width:52px;height:26px;padding:0 6px;border-radius:7px;background:rgba(0,0,0,.45);border:1px solid rgba(255,255,255,.16);color:#e6eaf0;font:600 12px system-ui,sans-serif;text-align:center;direction:ltr}
+#ed-bar .num input::placeholder{color:#7d8794}
 #ed-bar #ed-cnt{flex:1 1 auto;min-width:80px;text-align:center;font:600 11px system-ui,sans-serif;color:#cfd6e0;white-space:nowrap}`;
  document.head.appendChild(st);
  bar=document.createElement('div');bar.id='ed-bar';
@@ -218,6 +222,21 @@ function bar_(){
  ins.addEventListener('pointercancel',()=>{ipx=null;ipd=false});
  r2.appendChild(ins);
  const bv=document.createElement('button');bv.id='ed-bv';bv.textContent='شطف';bv.onclick=()=>bevelSel();r2.appendChild(bv);
+ // the bevel's numbers, set before شطف is pressed: width (blank = automatic), segments, profile.
+ const r3=document.createElement('div');r3.className='row';
+ const mkNum=(label,val,step,min,max,ph,set)=>{
+  const wrap=document.createElement('label');wrap.className='num';
+  const sp=document.createElement('span');sp.textContent=label;
+  const inp=document.createElement('input');inp.type='number';inp.inputMode='decimal';inp.step=String(step);inp.min=String(min);inp.max=String(max);
+  if(ph)inp.placeholder=ph;
+  inp.value=val===null?'':String(val);
+  inp.oninput=()=>{if(inp.value===''){set(null);return}const v=+inp.value;if(!isFinite(v))return;set(Math.max(min,Math.min(max,v)))};
+  wrap.appendChild(sp);wrap.appendChild(inp);return wrap;
+ };
+ r3.appendChild(mkNum('العرض',window.BEVEL_D===undefined?null:+window.BEVEL_D,0.01,0.001,10,'تلقائي',v=>{if(v===null)delete window.BEVEL_D;else window.BEVEL_D=v}));
+ r3.appendChild(mkNum('القطع',(window.BEVEL_SEG|0)||1,1,1,8,'',v=>{window.BEVEL_SEG=Math.max(1,Math.round(v===null?1:v))}));
+ r3.appendChild(mkNum('البروفايل',window.BEVEL_PROF===undefined?0.5:+window.BEVEL_PROF,0.05,0,1,'',v=>{window.BEVEL_PROF=v===null?0.5:v}));
+ bar.appendChild(r3);
  const lp=document.createElement('button');lp.id='ed-lc';lp.textContent='حلقة';
  let lpx=null,lpd=false;
  lp.addEventListener('pointerdown',ev=>{if(!lcSnap||lcObj!==obj){loopCutSel(.5)}lpx=ev.clientX;lpd=false;try{lp.setPointerCapture(ev.pointerId)}catch(e){}});
