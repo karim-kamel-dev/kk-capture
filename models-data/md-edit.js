@@ -149,7 +149,8 @@ function hud(){
 function bar_(){
  if(bar)return bar;
  const st=document.createElement('style');st.textContent=`#ed-bar{position:fixed;left:8px;right:8px;bottom:calc(var(--rsH,122px) + env(safe-area-inset-bottom));z-index:79;display:none;flex-direction:column;gap:5px;direction:rtl;padding:5px;border-radius:14px;background:rgba(10,11,13,.93);border:1px solid rgba(255,255,255,.13);box-shadow:0 6px 22px rgba(0,0,0,.45)}
-#ed-bar .row{display:flex;align-items:center;gap:5px;flex-wrap:nowrap}
+#ed-bar .row{display:flex;align-items:center;gap:5px;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;-webkit-overflow-scrolling:touch}
+#ed-bar .row::-webkit-scrollbar{display:none}
 #ed-bar button[data-m]{min-width:46px;padding:0 8px;display:flex;align-items:center;justify-content:center}
 #ed-bar button svg{width:17px;height:17px;display:block}
 #ed-bar #ed-tip{position:absolute;top:-27px;right:50%;transform:translateX(50%);background:rgba(10,11,13,.97);border:1px solid rgba(255,255,255,.18);border-radius:8px;padding:3px 10px;font:600 11px system-ui,sans-serif;color:#e6eaf0;opacity:0;transition:opacity .12s;pointer-events:none}
@@ -201,6 +202,9 @@ function bar_(){
  lp.addEventListener('pointerup',()=>{if(lpx===null)return;const mv=lpd;lpx=null;lpd=false;if(!mv)loopCutSel(.5)});
  lp.addEventListener('pointercancel',()=>{lpx=null;lpd=false});
  r2.appendChild(lp);
+ const mg=document.createElement('button');mg.id='ed-mg';mg.textContent='دمج';mg.onclick=()=>{const n=mergeByDistance();if(!n&&window.alert)alert('مفيش نقط قريبة تندمج')};r2.appendChild(mg);
+ const dl=document.createElement('button');dl.id='ed-dl';dl.textContent='مسح';dl.onclick=()=>deleteSel(mode==='v'?'v':mode==='e'?'e':'f');r2.appendChild(dl);
+ const ds=document.createElement('button');ds.id='ed-ds';ds.textContent='حل';ds.onclick=()=>dissolveFaces();r2.appendChild(ds);
  [['','حر'],['x','X'],['y','Y'],['z','Z']].forEach(([k,n])=>{const b=document.createElement('button');b.dataset.ax=k;b.textContent=n;b.className='ax';b.onclick=()=>{lockAxis=k||null;paintBar()};r2.appendChild(b)});
  bar.appendChild(r1);bar.appendChild(r2);
  document.body.appendChild(bar);
@@ -655,6 +659,141 @@ function insetRegion(fct){
  if(obj)obj.userData.edited=true;
  return true;
 }
+// ---- merge by distance: weld vertices closer than a threshold, inside each mesh ----
+function mergeByDistance(t){
+ if(!core)return 0;
+ const th=Math.max(1e-5,(t===undefined||t===null)?0.002:t);
+ let total=0;
+ core.meshes.forEach(m=>{
+  m.updateWorldMatrix(true,false);
+  const g=m.geometry,pos=g.attributes.position;
+  if(!pos||pos.count<2)return;
+  const idx=g.index?Array.from(g.index.array):[...Array(pos.count).keys()];
+  const gs=(g.groups&&g.groups.length)?g.groups:[{start:0,count:idx.length,materialIndex:0}];
+  const triMat=new Array(Math.floor(idx.length/3)).fill(0);
+  gs.forEach(gr=>{for(let i=gr.start;i<gr.start+gr.count;i+=3)triMat[i/3]=gr.materialIndex});
+  const v=new THREE.Vector3(),W=[];
+  for(let i=0;i<pos.count;i++){v.fromBufferAttribute(pos,i).applyMatrix4(m.matrixWorld);W.push(v.clone())}
+  const grid=new Map(),map=new Int32Array(pos.count).fill(-1),reps=[];
+  let local=0;
+  for(let i=0;i<pos.count;i++){
+   const q=W[i],cx=Math.floor(q.x/th),cy=Math.floor(q.y/th),cz=Math.floor(q.z/th);
+   let hit=-1;
+   for(let dx=-1;dx<=1&&hit<0;dx++)for(let dy=-1;dy<=1&&hit<0;dy++)for(let dz=-1;dz<=1&&hit<0;dz++){
+    const arr=grid.get((cx+dx)+','+(cy+dy)+','+(cz+dz));
+    if(!arr)continue;
+    for(let j=0;j<arr.length;j++){if(W[arr[j]].distanceTo(q)<=th){hit=arr[j];break}}
+   }
+   if(hit>=0){map[i]=hit;local++}
+   else{map[i]=i;reps.push(i);const k=cx+','+cy+','+cz;const arr=grid.get(k);if(arr)arr.push(i);else grid.set(k,[i])}
+  }
+  if(!local)return;
+  const slot=new Int32Array(pos.count).fill(-1);
+  reps.forEach((src,i)=>{slot[src]=i});
+  const newIdx=[],newMat=[];
+  for(let i=0;i+2<idx.length;i+=3){
+   const a=slot[map[idx[i]]],b=slot[map[idx[i+1]]],c=slot[map[idx[i+2]]];
+   if(a===b||b===c||a===c)continue;
+   newIdx.push(a,b,c);newMat.push(triMat[i/3]);
+  }
+  if(!newIdx.length)return;
+  const P=new Float32Array(reps.length*3),N=new Float32Array(reps.length*3);
+  const uvA=g.attributes.uv,U=uvA?new Float32Array(reps.length*2):null;
+  const norA=g.attributes.normal;
+  reps.forEach((src,i)=>{const k=i*3,s3=src*3;
+   P[k]=pos.array[s3];P[k+1]=pos.array[s3+1];P[k+2]=pos.array[s3+2];
+   if(norA){N[k]=norA.array[s3];N[k+1]=norA.array[s3+1];N[k+2]=norA.array[s3+2]}
+   if(U){const u=i*2,s2=src*2;U[u]=uvA.array[s2];U[u+1]=uvA.array[s2+1]}});
+  const ng=new THREE.BufferGeometry();
+  ng.setAttribute('position',new THREE.BufferAttribute(P,3));
+  if(norA)ng.setAttribute('normal',new THREE.BufferAttribute(N,3));
+  if(U)ng.setAttribute('uv',new THREE.BufferAttribute(U,2));
+  ng.setIndex(new THREE.BufferAttribute(new Uint32Array(newIdx),1));
+  const byMat=new Map();
+  newMat.forEach((mi,t)=>{const arr=byMat.get(mi)||[];arr.push(t);byMat.set(mi,arr)});
+  let o=0;
+  [...byMat.keys()].sort((a,b)=>a-b).forEach(mi=>{const arr=byMat.get(mi);ng.addGroup(o*3,arr.length*3,mi);o+=arr.length});
+  ng.computeVertexNormals();
+  try{ng.computeBoundingSphere();ng.computeBoundingBox()}catch(e){}
+  if(m.geometry&&m.geometry!==ng)m.geometry.dispose();
+  m.geometry=ng;
+  total+=local;
+ });
+ if(!total)return 0;
+ core=buildCore(core.meshes);paintBase();clearSel();hud();
+ if(obj)obj.userData.edited=true;
+ return total;
+}
+
+// ---- delete: faces, edges or vertices, leaving the mesh open where they were ----
+function deleteSel(kind){
+ if(!core)return false;
+ const k=kind||'f';
+ let n=0;
+ const perMesh=new Map();
+ core.meshes.forEach(m=>perMesh.set(m,{skip:new Set()}));
+ const addFace=fi=>{const F=core.F[fi];if(!F)return;F.t.forEach(ti=>{const t=core.T[ti];const r=perMesh.get(t.m);if(r)r.skip.add(t.g)})};
+ if(k==='f'){if(!selF.size){if(window.alert)alert('اختار وش الأول');return false}selF.forEach(addFace)}
+ else if(k==='e'){if(!selE.size){if(window.alert)alert('اختار ضلع الأول');return false}
+  selE.forEach(ei=>{const e=core.E[ei];if(!e)return;e.t.forEach(ti=>{const r=perMesh.get(core.T[ti].m);if(r)r.skip.add(core.T[ti].g)})})}
+ else{if(!selV.size){if(window.alert)alert('اختار نقطة الأول');return false}
+  core.T.forEach(t=>{if(t.v.some(vi=>selV.has(vi))){const r=perMesh.get(t.m);if(r)r.skip.add(t.g)}})}
+ perMesh.forEach(rec=>{n+=rec.skip.size});
+ if(!n)return false;
+ perMesh.forEach((rec,m)=>{if(rec.skip.size)commitMesh(m,[],[],rec.skip)});
+ core=buildCore(core.meshes);paintBase();clearSel();hud();
+ if(obj)obj.userData.edited=true;
+ return true;
+}
+
+// ---- dissolve: fold the selected faces into one face ----
+function dissolveFaces(){
+ if(!selF.size){if(window.alert)alert('اختار وش الأول (وضع الوش) وبعدين حل');return false}
+ const BK=(a,b)=>a<b?a+'_'+b:b+'_'+a;
+ core.meshes.forEach(m=>m.updateWorldMatrix(true,false));
+ const perMesh=new Map();
+ core.meshes.forEach(m=>perMesh.set(m,{verts:[],tris:[],vmap:new Map(),inv:new THREE.Matrix4().copy(m.matrixWorld).invert(),skip:new Set()}));
+ const selT=new Set();
+ selF.forEach(fi=>{const F=core.F[fi];if(!F)return;F.t.forEach(ti=>selT.add(ti))});
+ if(!selT.size)return false;
+ const byMesh=new Map();
+ selT.forEach(ti=>{const t=core.T[ti];const arr=byMesh.get(t.m);if(arr)arr.push(ti);else byMesh.set(t.m,[ti])});
+ let did=false;
+ byMesh.forEach((tis,m)=>{
+  const rec=perMesh.get(m);if(!rec)return;
+  const em=new Map();
+  tis.forEach(ti=>{const t=core.T[ti];for(let q=0;q<3;q++){const a2=t.v[q],b2=t.v[(q+1)%3],kk=BK(a2,b2);
+   const r=em.get(kk);if(r)r.n++;else em.set(kk,{a:a2,b:b2,n:1})}});
+  const bd=[];em.forEach(r=>{if(r.n===1)bd.push(r)});
+  if(bd.length<3)return;
+  const next=new Map();bd.forEach(r=>next.set(r.a,r.b));
+  const loops=[],seen=new Set();
+  bd.forEach(r=>{
+   if(seen.has(r.a))return;
+   const loop=[];let cur=r.a,guard=0,ok=true;
+   while(guard++<6000){seen.add(cur);loop.push(cur);const nx=next.get(cur);
+    if(nx===undefined){ok=false;break}
+    if(nx===r.a)break;
+    cur=nx}
+   if(ok&&loop.length>=3)loops.push(loop);
+  });
+  if(!loops.length)return;
+  const t0=core.T[tis[0]],mat=matOf(m,t0.g);
+  tis.forEach(ti=>rec.skip.add(core.T[ti].g));
+  loops.forEach(loop=>{
+   const ids=loop.map(vi=>localIdx(m,vi));
+   if(ids.some(i=>i<0))return;
+   for(let i=1;i+1<ids.length;i++)rec.tris.push({a:ids[0],b:ids[i],c:ids[i+1],mat});
+   did=true;
+  });
+ });
+ if(!did)return false;
+ perMesh.forEach((rec,m)=>{if(rec.skip.size)commitMesh(m,rec.verts,rec.tris,rec.skip)});
+ core=buildCore(core.meshes);paintBase();clearSel();hud();
+ if(obj)obj.userData.edited=true;
+ return true;
+}
+
 function doInset(fct){
  if(!selF.size){if(window.alert)alert('اختار وش الأول (وضع الوش) وبعدين إنسِت');return false}
  const F=(fct===undefined||fct===null)?.24:Math.max(.05,Math.min(.6,fct));
@@ -920,7 +1059,7 @@ function bevelSel(){
  return true;
 }
 
-window.edApi={enter,exit,isOn:()=>on,mode:()=>mode,setMode,tapAt,extrude:extrudeSel,inset:insetSel,inseteach:insetEach,insetregion:insetRegion,insetslide:insetSlide,bevel:bevelSel,loopcut:loopCutSel,loopslide:loopSlide,lock:(a)=>{lockAxis=a||null;paintBar();return lockAxis},lockAxis:()=>lockAxis,screen:()=>core?core.V.map(v=>{const s=scr(v.p);return [Math.round(s.x),Math.round(s.y)]}):[],pts:()=>selVerts().map(i=>({i,p:core.V[i].p.toArray().map(v=>+v.toFixed(3))})),moves:()=>window.__edMoves||0,state:()=>({on,mode,obj:obj&&obj.userData&&obj.userData.name,v:selV.size,e:selE.size,f:selF.size,V:core?core.V.length:0,E:core?core.E.length:0,F:core?core.F.length:0,T:core?core.T.length:0}),clearSel};
+window.edApi={enter,exit,isOn:()=>on,mode:()=>mode,setMode,tapAt,extrude:extrudeSel,inset:insetSel,inseteach:insetEach,insetregion:insetRegion,merge:mergeByDistance,del:deleteSel,dissolve:dissolveFaces,insetslide:insetSlide,bevel:bevelSel,loopcut:loopCutSel,loopslide:loopSlide,lock:(a)=>{lockAxis=a||null;paintBar();return lockAxis},lockAxis:()=>lockAxis,screen:()=>core?core.V.map(v=>{const s=scr(v.p);return [Math.round(s.x),Math.round(s.y)]}):[],pts:()=>selVerts().map(i=>({i,p:core.V[i].p.toArray().map(v=>+v.toFixed(3))})),moves:()=>window.__edMoves||0,faces:()=>core?core.F.map((f,i)=>({i,n:f.n.toArray().map(v=>+v.toFixed(2))})):[],selFset:(arr)=>{selF.clear();(arr||[]).forEach(i=>{if(core&&core.F[i])selF.add(i)});paintSel();hud();return selF.size},state:()=>({on,mode,obj:obj&&obj.userData&&obj.userData.name,v:selV.size,e:selE.size,f:selF.size,V:core?core.V.length:0,E:core?core.E.length:0,F:core?core.F.length:0,T:core?core.T.length:0}),clearSel};
 })();
 
 // hidden hook so the sheet can reach the loop cut from anywhere
@@ -963,3 +1102,15 @@ try{const eh=document.createElement('button');eh.id='inseteach';eh.style.display
   insetEach();
  }catch(e){}};
  document.body.appendChild(eh)}catch(e){}
+
+// hidden hooks so the sheet reaches merge / delete / dissolve from anywhere
+try{const mk=(id,fn)=>{const b=document.createElement('button');b.id=id;b.style.display='none';b.onclick=()=>{try{
+ const o=(on&&obj)?obj:((typeof items!=='undefined'&&items&&items.length)?items[0]:null);
+ if(!o){if(window.alert)alert('ضيف مجسم الأول');return}
+ if(!on){enter(o);if(window.alert)alert('دخل وضع التعديل وحدد الأول');return}
+ fn();
+}catch(e){}};document.body.appendChild(b)};
+ mk('merge',()=>{const n=mergeByDistance();if(!n&&window.alert)alert('مفيش نقط قريبة تندمج')});
+ mk('delfaces',()=>{if(!selF.size&&window.alert)alert('اختار وش الأول (وضع الوش)');else deleteSel('f')});
+ mk('dissolve',()=>dissolveFaces());
+}catch(e){}
