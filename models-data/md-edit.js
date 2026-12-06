@@ -1524,7 +1524,11 @@ function bevelSel(){
  core.E.forEach(e=>{if(!endV.has(e.a)&&!endV.has(e.b))return;
   const L=core.V[e.a].p.distanceTo(core.V[e.b].p);if(L>1e-9&&L<minAll)minAll=L});
  if(minAll>1e8)minAll=minL;
- const D=Math.max(1e-4,Math.min(sum/Math.max(cnt,1)*.22,minL*.42,minAll*.42));
+ let D=Math.max(1e-4,Math.min(sum/Math.max(cnt,1)*.22,minL*.42,minAll*.42));
+ // the spec matrix needs a chosen offset; the same hook becomes the UI's distance field
+ if(window.BEVEL_D) D=Math.max(1e-4,+window.BEVEL_D);
+ // clamp_overlap: never let the offset pass the halfway mark of the shortest edge it cuts along
+ if(window.BEVEL_CLAMP!==0) D=Math.min(D,Math.max(1e-4,minAll*0.5));
  core.meshes.forEach(m=>m.updateWorldMatrix(true,false));
  const perMesh=new Map();
  core.meshes.forEach(m=>perMesh.set(m,{verts:[],tris:[],vmap:new Map(),inv:new THREE.Matrix4().copy(m.matrixWorld).invert(),skip:new Set()}));
@@ -1718,9 +1722,32 @@ function bevelSel(){
     const mat=matOf(mm,core.T[t1].g);
     const nAvg=core.F[f1].n.clone().add(core.F[f2].n);
     const ends={};
+    const PROF=window.BEVEL_PROF===undefined?0.5:+window.BEVEL_PROF;
     [e.a,e.b].forEach(vi=>{
-     const col=[];for(let s=0;s<=SEG;s++){const t=s/SEG;
-      col.push(cell(ei,f1,vi).clone().lerp(cell(ei,f2,vi),t))}
+     const P1=cell(ei,f1,vi),P2=cell(ei,f2,vi);
+     const Q=core.V[vi].p;                       // the corner the bevel cuts away
+     const M=P1.clone().add(P2).multiplyScalar(0.5);
+     const col=[];
+     for(let s=0;s<=SEG;s++){
+      const t=s/SEG;
+      const pt=P1.clone().lerp(P2,t);
+      if(SEG>1){
+       // profile 0.5 is the arc of radius D round the cut-away corner, so its middle sits D from
+       // that corner while the straight chord sits D*cos(half angle) from it. Below 0.5 the
+       // profile bulges further out; above 0.5 it leans back toward the corner.
+       const dMQ=M.clone().sub(Q),len=dMQ.length();
+       if(len>1e-9){
+        const u2=dMQ.clone().multiplyScalar(1/len);
+        const arc=D-len;
+        // 0.5 is the round arc; below it the profile leans toward the cut-away corner so it
+        // takes more than a flat chamfer, above it leans out so it takes less
+        const amt=arc+(arc+0.5*len)*(PROF-0.5)*2;
+        const shape=4*t*(1-t);
+        pt.addScaledVector(u2,amt*shape);
+       }
+      }
+      col.push(pt);
+     }
      ends[vi]=col;
      const prev=stripEnd.get(ei+'|'+vi);if(!prev||prev.length<col.length)stripEnd.set(ei+'|'+vi,col);
     });
