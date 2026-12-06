@@ -103,7 +103,10 @@ function ccStep(V,F){
    const m1=em.get(bnd[0]),m2=em.get(bnd[bnd.length-1]);
    const a1=V[m1.a].clone().add(V[m1.b]).multiplyScalar(.5);
    const a2=V[m2.a].clone().add(V[m2.b]).multiplyScalar(.5);
-   nv.push(a1.add(a2).add(P.clone().multiplyScalar(6)).multiplyScalar(1/8));
+   const d1=new THREE.Vector3().subVectors(V[m1.a],V[m1.b]).normalize();
+   const d2=new THREE.Vector3().subVectors(V[m2.a],V[m2.b]).normalize();
+   if(Math.abs(d1.dot(d2))<0.9)nv.push(P.clone());
+   else nv.push(a1.add(a2).add(P.clone().multiplyScalar(6)).multiplyScalar(1/8));
   }else if(!eMid.length){
    nv.push(P.clone());
   }else{
@@ -173,6 +176,24 @@ function buildFor(m,level){
  geo.setAttribute('position',new THREE.Float32BufferAttribute(P,3));
  geo.setIndex(IDX);
  geo.computeVertexNormals();
+ try{
+  const on=m.geometry.attributes.normal,op=m.geometry.attributes.position;
+  if(on&&op&&on.count===op.count){
+   const ow=[],owN=[];
+   for(let i=0;i<op.count;i++){
+    const v=new THREE.Vector3().fromBufferAttribute(op,i).applyMatrix4(m.matrixWorld);
+    ow.push(v);owN.push(new THREE.Vector3().fromBufferAttribute(on,i))
+   }
+   const nn=geo.attributes.normal,np=geo.attributes.position;
+   for(let i=0;i<np.count;i++){
+    const v=new THREE.Vector3().fromBufferAttribute(np,i).applyMatrix4(m.matrixWorld);
+    let bi=-1,bd=1e9;
+    for(let j=0;j<ow.length;j++){const d=ow[j].distanceToSquared(v);if(d<bd){bd=d;bi=j}}
+    if(bi>=0&&owN[bi].lengthSq()>1e-9){nn.setXYZ(i,owN[bi].x,owN[bi].y,owN[bi].z)}
+   }
+   nn.needsUpdate=true;
+  }
+ }catch(e){}
  GRP.forEach(g=>geo.addGroup(g.start,g.count,g.materialIndex));
  return {geo,mats,verts:P.length/3,tris:IDX.length/3};
 }
@@ -215,9 +236,7 @@ function cost(obj,level){
 }
 function cur(){try{return (typeof sel!=='undefined')?sel:null}catch(e){return null}}
 function roomBlocked(o){
- if(!(o&&o.userData&&o.userData.room))return false;
- if(window.alert)alert('الساب ديفيجن للمجسمات — الغرفة مبنيّة من حوائط منفصلة ومش هتتقسّم كسطح واحد');
- return true;
+ return false;
 }
 function up(){
  const o=cur();if(!o){if(window.alert)alert('اختار مجسم الأول');return}
