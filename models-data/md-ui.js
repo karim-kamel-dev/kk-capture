@@ -5,11 +5,13 @@ let st={mode:'A',sw:0,L:60,grad:false,selbar:true,icons:false,small:false,rec:[]
 try{Object.assign(st,JSON.parse(localStorage.getItem(LS)||'{}'))}catch(e){}
 const save=()=>{try{localStorage.setItem(LS,JSON.stringify(st))}catch(e){}};
 // ---- الإعدادات الحقيقية: كل مفتاح هنا بيغيّر حاجة على الشاشة ----
-const SL='kk_set',SET={toast:1,hints:1,snap:0,snapStep:0.25};
+const SL='kk_set',SET={toast:1,hints:1,snap:0,snapStep:0.25,giz:1,undo:80,heal:1};
 try{Object.assign(SET,JSON.parse(localStorage.getItem(SL)||'{}'))}catch(e){}
 const saveSet=()=>{try{localStorage.setItem(SL,JSON.stringify(SET))}catch(e){}};
 function applySet(){
  window.__hints=SET.hints?1:0;
+ window.__gizK=+SET.giz||1;window.__undoMax=+SET.undo||80;window.__healOn=SET.heal?1:0;
+ try{if(window.gizApi&&gizApi.size)gizApi.size(window.__gizK)}catch(e){}
  try{if(window.edApi&&edApi.snap)edApi.snap(!!SET.snap,SET.snapStep)}catch(e){}
 }
 function gateToast(){
@@ -115,6 +117,12 @@ $('h3',0,set,'السناب');
 {const c=$('label',0,set,`<input type=checkbox ${SET.snap?'checked':''}> السناب شغال`);c.firstChild.onchange=e=>{SET.snap=e.target.checked?1:0;saveSet();applySet()};
  const r=$('label',0,set,'الخطوة <select style="flex:1"><option>0.1</option><option>0.25</option><option>0.5</option><option>1</option></select>');
  const sel=r.querySelector('select');sel.value=String(SET.snapStep);sel.onchange=()=>{SET.snapStep=+sel.value;saveSet();applySet()}}
+$('h3',0,set,'المحاور والتراجع');
+{const r3=$('label',0,set,'حجم المحاور <select style="flex:1"><option value="0.7">صغير</option><option value="1">وسط</option><option value="1.5">كبير</option></select>');
+ const g3=r3.querySelector('select');g3.value=String(SET.giz||1);g3.onchange=()=>{SET.giz=+g3.value;saveSet();applySet()};
+ const r4=$('label',0,set,'خطوات التراجع <select style="flex:1"><option>20</option><option>40</option><option>80</option></select>');
+ const u4=r4.querySelector('select');u4.value=String(SET.undo||80);u4.onchange=()=>{SET.undo=+u4.value;saveSet();applySet()};
+ const c5=$('label',0,set,`<input type=checkbox ${SET.heal!==0?'checked':''}> تصليح الخامة تلقائيًا`);c5.firstChild.onchange=e=>{SET.heal=e.target.checked?1:0;saveSet();applySet()}}
 }
 bs.onclick=()=>{const w=set.classList.contains('show');close();if(!w){setUI();set.classList.add('show')}};
 // selection bar

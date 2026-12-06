@@ -58,7 +58,7 @@ function place(){
  G.position.copy(p);
  if(axes==='local')G.quaternion.copy(q);else G.quaternion.identity();
  const d=cam.position.distanceTo(p);
- G.scale.setScalar(Math.max(.05,d*.14));
+ G.scale.setScalar(Math.max(.05,d*.14)*(window.__gizK||1)); // حجم المحاور من الإعدادات
  GM.visible=mode==='move';GR.visible=mode==='rot';GS.visible=mode==='scl';
 }
 // ---- interaction
@@ -200,5 +200,5 @@ if(shot)window.addEventListener('pointerdown',e=>{const t=e.target;if(t&&t.close
 const uc=window.updCam;
 if(typeof uc==='function')window.updCam=function(){uc.apply(this,arguments);place()};
 place();paint();
-window.gizApi={mode:()=>mode,axes:()=>axes,fb:fb,set(m){mode=m;save();paint()},setAxes(a){axes=a;save();paint()},show(){place();return G.visible}};
+window.gizApi={mode:()=>mode,axes:()=>axes,fb:fb,size:k=>{window.__gizK=+k||1;place();return window.__gizK},set(m){mode=m;save();paint()},setAxes(a){axes=a;save();paint()},show(){place();return G.visible}};
 })();

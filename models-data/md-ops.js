@@ -34,7 +34,7 @@ function setSt(o,s){const u=o.userData;if(s.gs)gset(o,s.gs);if(s.ak!==undefined)
  if(u.pl&&s.li!==undefined){if(u.base!==undefined)u.base=s.li;u.pl.intensity=s.li;u.pl.color.setHex(s.lc)}}
 function tick(){if(busy||down)return;const cur=snap(),cj=J([...cur.values()])+items.length;
  const cmp=J([...cur.keys()].map(o=>o.uuid));
- const key=cj+cmp;if(key===prevTick){if(key!==lastJ){const d=diff(last,cur);if(d.added.length||d.removed.length||d.ch.length){U.push(d);if(U.length>80)U.shift();R=[];}last=cur;lastJ=key;ui()}}prevTick=key}
+ const key=cj+cmp;if(key===prevTick){if(key!==lastJ){const d=diff(last,cur);if(d.added.length||d.removed.length||d.ch.length){U.push(d);if(U.length>(window.__undoMax||80))U.shift();R=[];}last=cur;lastJ=key;ui()}}prevTick=key}
 setInterval(tick,450);
 function resync(){last=snap();lastJ=J([...last.values()])+items.length+J([...last.keys()].map(o=>o.uuid));prevTick=lastJ}
 function apply(d,rev){busy=1;try{

@@ -440,7 +440,7 @@ function boxUVat(x,y,z,nx,ny,nz){
  return [x,y];
 }
 function healUVs(m,force){
- if(!HEAL_UV)return 0;
+ if(!HEAL_UV||window.__healOn===0)return 0; // مفتاح الإعدادات
  if(!m||!m.geometry)return 0;
  if(!force&&m.userData&&m.userData._uvh)return 0;
  const g=m.geometry;if(!g.attributes||!g.attributes.uv)return 0;
