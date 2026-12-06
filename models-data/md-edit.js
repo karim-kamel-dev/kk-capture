@@ -1916,81 +1916,46 @@ function bevelSel(){
  return true;
 }
 
-window.edApi={enter,exit,isOn:()=>on,mode:()=>mode,setMode,tapAt,extrude:extrudeSel,extrudeslide:extrudeSlide,inset:insetSel,inseteach:insetEach,insetregion:insetRegion,merge:mergeByDistance,shade:shadeSel,weld:weldTJunctions,del:deleteSel,dissolve:dissolveFaces,insetslide:insetSlide,bevel:bevelSel,loopcut:loopCutSel,loopslide:loopSlide,lock:(a)=>{lockAxis=a||null;paintBar();return lockAxis},lockAxis:()=>lockAxis,screen:()=>core?core.V.map(v=>{const s=scr(v.p);return [Math.round(s.x),Math.round(s.y)]}):[],pts:()=>selVerts().map(i=>({i,p:core.V[i].p.toArray().map(v=>+v.toFixed(3))})),moves:()=>window.__edMoves||0,tj:()=>{if(!core)return 0;let n=0;const ab=new THREE.Vector3(),ap=new THREE.Vector3();core.E.forEach(e=>{const A=core.V[e.a].p,B=core.V[e.b].p;ab.subVectors(B,A);const L2=ab.lengthSq();if(L2<1e-12)return;core.V.forEach((v,i)=>{if(i===e.a||i===e.b)return;const t=ap.subVectors(v.p,A).dot(ab)/L2;if(t<=.02||t>=.98)return;const q=A.clone().addScaledVector(ab,t);if(q.distanceTo(v.p)<1.5e-3)n++})});return n},dragpx:()=>({loop:(lcSnap&&lcSnap.px)||0,inset:(inSnap&&inSnap.px)||0}),faces:()=>core?core.F.map((f,i)=>({i,n:f.n.toArray().map(v=>+v.toFixed(2))})):[],selFset:(arr)=>{selF.clear();(arr||[]).forEach(i=>{if(core&&core.F[i])selF.add(i)});paintSel();hud();return selF.size},selEset:(arr)=>{selE.clear();(arr||[]).forEach(i=>{if(core&&core.E[i])selE.add(i)});paintSel();hud();return selE.size},edges:()=>core?core.E.map(e=>({a:e.a,b:e.b})):[],state:()=>({on,mode,obj:obj&&obj.userData&&obj.userData.name,v:selV.size,e:selE.size,f:selF.size,V:core?core.V.length:0,E:core?core.E.length:0,F:core?core.F.length:0,T:core?core.T.length:0}),clearSel,snap:(on_,fix)=>{if(on_!==undefined)snapOn=!!on_;if(fix!==undefined)snapFix=+fix||0;paintSnap();return {on:snapOn,step:snapStep()}},snapState:()=>({on:snapOn,fix:snapFix,step:snapStep(),last:window.__snapLast||null}),cursor:()=>({on:window.cur3.on,p:window.cur3.p.toArray().map(v=>+v.toFixed(3)),armed:curArm}),arm:(v)=>{curArm=!!v;paintCur();return curArm},place:(x,y)=>{const r=placeCursor(x,y);if(r)curArm=false;paintCur();return {ok:r,p:window.cur3.p.toArray().map(v=>+v.toFixed(3))}},dragTest:(sx,sy,tx,ty)=>{if(!hitSel(sx,sy)||!startMove(sx,sy))return null;applyMove(tx,ty);const p=selVerts().map(i=>core.V[i].p.toArray().map(v=>+v.toFixed(3)));const l=window.__snapLast||null;dragMv=null;return {p,last:l}}};
+window.edApi={enter,exit,isOn:()=>on,cur:()=>obj,mode:()=>mode,setMode,tapAt,extrude:extrudeSel,extrudeslide:extrudeSlide,inset:insetSel,inseteach:insetEach,insetregion:insetRegion,merge:mergeByDistance,shade:shadeSel,weld:weldTJunctions,del:deleteSel,dissolve:dissolveFaces,insetslide:insetSlide,bevel:bevelSel,loopcut:loopCutSel,loopslide:loopSlide,lock:(a)=>{lockAxis=a||null;paintBar();return lockAxis},lockAxis:()=>lockAxis,screen:()=>core?core.V.map(v=>{const s=scr(v.p);return [Math.round(s.x),Math.round(s.y)]}):[],pts:()=>selVerts().map(i=>({i,p:core.V[i].p.toArray().map(v=>+v.toFixed(3))})),moves:()=>window.__edMoves||0,tj:()=>{if(!core)return 0;let n=0;const ab=new THREE.Vector3(),ap=new THREE.Vector3();core.E.forEach(e=>{const A=core.V[e.a].p,B=core.V[e.b].p;ab.subVectors(B,A);const L2=ab.lengthSq();if(L2<1e-12)return;core.V.forEach((v,i)=>{if(i===e.a||i===e.b)return;const t=ap.subVectors(v.p,A).dot(ab)/L2;if(t<=.02||t>=.98)return;const q=A.clone().addScaledVector(ab,t);if(q.distanceTo(v.p)<1.5e-3)n++})});return n},dragpx:()=>({loop:(lcSnap&&lcSnap.px)||0,inset:(inSnap&&inSnap.px)||0}),faces:()=>core?core.F.map((f,i)=>({i,n:f.n.toArray().map(v=>+v.toFixed(2))})):[],selFset:(arr)=>{selF.clear();(arr||[]).forEach(i=>{if(core&&core.F[i])selF.add(i)});paintSel();hud();return selF.size},selEset:(arr)=>{selE.clear();(arr||[]).forEach(i=>{if(core&&core.E[i])selE.add(i)});paintSel();hud();return selE.size},edges:()=>core?core.E.map(e=>({a:e.a,b:e.b})):[],state:()=>({on,mode,obj:obj&&obj.userData&&obj.userData.name,v:selV.size,e:selE.size,f:selF.size,V:core?core.V.length:0,E:core?core.E.length:0,F:core?core.F.length:0,T:core?core.T.length:0}),clearSel,snap:(on_,fix)=>{if(on_!==undefined)snapOn=!!on_;if(fix!==undefined)snapFix=+fix||0;paintSnap();return {on:snapOn,step:snapStep()}},snapState:()=>({on:snapOn,fix:snapFix,step:snapStep(),last:window.__snapLast||null}),cursor:()=>({on:window.cur3.on,p:window.cur3.p.toArray().map(v=>+v.toFixed(3)),armed:curArm}),arm:(v)=>{curArm=!!v;paintCur();return curArm},place:(x,y)=>{const r=placeCursor(x,y);if(r)curArm=false;paintCur();return {ok:r,p:window.cur3.p.toArray().map(v=>+v.toFixed(3))}},dragTest:(sx,sy,tx,ty)=>{if(!hitSel(sx,sy)||!startMove(sx,sy))return null;applyMove(tx,ty);const p=selVerts().map(i=>core.V[i].p.toArray().map(v=>+v.toFixed(3)));const l=window.__snapLast||null;dragMv=null;return {p,last:l}}};
 })();
 
-// hidden hook so the sheet can reach the loop cut from anywhere
-try{const lh=document.createElement('button');lh.id='loopcut';lh.style.display='none';
- lh.onclick=()=>{try{
-  const o=(on&&obj)?obj:((typeof items!=='undefined'&&items&&items.length)?items[0]:null);
-  if(!o){if(window.alert)alert('ضيف مجسم الأول وبعدين اختار ضلع');return}
-  if(!on)enter(o);
-  if(!selE.size&&window.alert)alert('اختار ضلع الأول (وضع الضلع) وبعدها حلقة');
-  loopCutSel(.5);
- }catch(e){}};
- document.body.appendChild(lh)}catch(e){}
-
-// hidden hook so the sheet can reach inset from anywhere
-try{const ih=document.createElement('button');ih.id='inset';ih.style.display='none';
- ih.onclick=()=>{try{
-  const o=(on&&obj)?obj:((typeof items!=='undefined'&&items&&items.length)?items[0]:null);
-  if(!o){if(window.alert)alert('ضيف مجسم الأول');return}
-  if(!on){enter(o);if(window.alert)alert('اختار وش (وضع الوش) وبعدين إنسِت');return}
-  insetSel();
- }catch(e){}};
- document.body.appendChild(ih)}catch(e){}
-
-// hidden hook so the sheet can reach region inset from anywhere
-try{const rh=document.createElement('button');rh.id='insetregion';rh.style.display='none';
- rh.onclick=()=>{try{
-  const o=(on&&obj)?obj:((typeof items!=='undefined'&&items&&items.length)?items[0]:null);
-  if(!o){if(window.alert)alert('ضيف مجسم الأول');return}
-  if(!on){enter(o);if(window.alert)alert('اختار وش أو أكتر (وضع الوش) وبعدين إنسِت');return}
-  insetSel();
- }catch(e){}};
- document.body.appendChild(rh)}catch(e){}
-
-// hidden hook for the individual inset
-try{const eh=document.createElement('button');eh.id='inseteach';eh.style.display='none';
- eh.onclick=()=>{try{
-  const o=(on&&obj)?obj:((typeof items!=='undefined'&&items&&items.length)?items[0]:null);
-  if(!o){if(window.alert)alert('ضيف مجسم الأول');return}
-  if(!on){enter(o);if(window.alert)alert('اختار وش (وضع الوش) وبعدين إنسِت فردي');return}
-  insetEach();
- }catch(e){}};
- document.body.appendChild(eh)}catch(e){}
-
-// hidden hooks so the sheet reaches merge / delete / dissolve from anywhere
-try{const mk=(id,fn)=>{const b=document.createElement('button');b.id=id;b.style.display='none';b.onclick=()=>{try{
- const o=(on&&obj)?obj:((typeof items!=='undefined'&&items&&items.length)?items[0]:null);
- if(!o){if(window.alert)alert('ضيف مجسم الأول');return}
- if(!on){enter(o);if(window.alert)alert('دخل وضع التعديل وحدد الأول');return}
- fn();
-}catch(e){}};document.body.appendChild(b)};
- mk('merge',()=>{const n=mergeByDistance();if(!n&&window.alert)alert('مفيش نقط قريبة تندمج')});
- mk('delfaces',()=>{if(!selF.size&&window.alert)alert('اختار وش الأول (وضع الوش)');else deleteSel('f')});
- mk('dissolve',()=>dissolveFaces());
-}catch(e){}
-
-// hidden hook: weld T-junctions by hand
-try{const wh=document.createElement('button');wh.id='weld';wh.style.display='none';
- wh.onclick=()=>{try{
-  const o=(on&&obj)?obj:((typeof items!=='undefined'&&items&&items.length)?items[0]:null);
-  if(!o){if(window.alert)alert('ضيف مجسم الأول');return}
-  if(!on){enter(o);if(window.alert)alert('دخل وضع التعديل الأول');return}
-  const n=weldTJunctions();
-  if(!n&&window.alert)alert('مفيش نقط واقفة في نص ضلع محتاجة لحام');
- }catch(e){}};
- document.body.appendChild(wh)}catch(e){}
-
-// hidden hooks: shading
-try{const mk=(id,fn)=>{const b=document.createElement('button');b.id=id;b.style.display='none';b.onclick=()=>{try{
- const o=(on&&obj)?obj:((typeof items!=='undefined'&&items&&items.length)?items[0]:null);
- if(!o){if(window.alert)alert('ضيف مجسم الأول');return}
- if(!on){enter(o);if(window.alert)alert('دخل وضع التعديل الأول');return}
- fn();
-}catch(e){}};document.body.appendChild(b)};
- mk('shsmooth',()=>shadeSel('smooth'));
- mk('shflat',()=>shadeSel('flat'));
- mk('shauto',()=>shadeSel('auto',30));
-}catch(e){}
+// hidden hooks the sheet clicks. They live outside the edit-mode closure, so everything they use
+// has to come through edApi: reaching for `on`, `obj` or the tools directly throws a
+// ReferenceError out here, and an empty catch turns that into a button that does nothing at all.
+const edFail=(where,e)=>{
+ const msg='محرر الشبكة'+(where?' · '+where:'')+(e&&e.message?' — '+e.message:'');
+ try{console.error('[ed]',msg,e)}catch(_){}
+ try{if(window.rsToast)window.rsToast(msg);else if(window.alert)window.alert(msg)}catch(_){}
+};
+const edTarget=()=>{
+ try{if(window.edApi&&edApi.isOn()){const o=edApi.cur();if(o)return o}}catch(e){edFail('الحالة',e)}
+ // md-shell's selected() is private to that file, so read the scene selection directly
+ try{if(typeof sel!=='undefined'&&sel&&sel.parent)return sel}catch(e){edFail('الاختيار',e)}
+ return null;
+};
+const edHook=(id,label,fn)=>{
+ try{
+  const b=document.createElement('button');b.id=id;b.style.display='none';
+  b.onclick=()=>{
+   try{
+    const o=edTarget();
+    if(!o){if(window.alert)alert('ضيف مجسم الأول وبعدين اختاره من المشهد');return}
+    if(!edApi.isOn())edApi.enter(o);
+    fn();
+   }catch(e){edFail(label,e)}
+  };
+  document.body.appendChild(b);
+ }catch(e){edFail(label+' · زر',e)}
+};
+const edNeed=(what,msg)=>{const st=edApi.state();if(!st[what]){if(window.alert)alert(msg);return false}return true};
+edHook('loopcut','حلقة',()=>{if(!edNeed('e','اختار ضلع الأول (وضع الضلع) وبعدها حلقة'))return;edApi.loopcut(.5)});
+edHook('inset','إنسِت',()=>{if(!edNeed('f','اختار وش (وضع الوش) وبعدين إنسِت'))return;edApi.inset()});
+edHook('insetregion','إنسِت منطقة',()=>{if(!edNeed('f','اختار وش أو أكتر (وضع الوش) وبعدين إنسِت'))return;edApi.insetregion()});
+edHook('inseteach','إنسِت فردي',()=>{if(!edNeed('f','اختار وش (وضع الوش) وبعدين إنسِت فردي'))return;edApi.inseteach()});
+edHook('merge','دمج',()=>{const n=edApi.merge();if(!n&&window.alert)alert('مفيش نقط قريبة تندمج')});
+edHook('delfaces','حذف أوش',()=>{if(!edNeed('f','اختار وش الأول (وضع الوش)'))return;edApi.del('f')});
+edHook('dissolve','دوبان',()=>{edApi.dissolve()});
+edHook('weld','لحام',()=>{const n=edApi.weld();if(!n&&window.alert)alert('مفيش نقط واقفة في نص ضلع محتاجة لحام')});
+edHook('shsmooth','تنعيم',()=>edApi.shade('smooth'));
+edHook('shflat','تسطيح',()=>edApi.shade('flat'));
+edHook('shauto','تنعيم تلقائي',()=>edApi.shade('auto',30));
