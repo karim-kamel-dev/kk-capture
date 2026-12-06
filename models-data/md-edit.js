@@ -184,6 +184,7 @@ function bar_(){
  const ex=document.createElement('button');ex.id='ed-ex';ex.textContent='سحب +';ex.onclick=()=>extrudeSel();r2.appendChild(ex);
  const ins=document.createElement('button');ins.id='ed-in';ins.textContent='إنسِت';ins.onclick=()=>insetSel();r2.appendChild(ins);
  const bv=document.createElement('button');bv.id='ed-bv';bv.textContent='شطف';bv.onclick=()=>bevelSel();r2.appendChild(bv);
+ const lp=document.createElement('button');lp.id='ed-lc';lp.textContent='حلقة';lp.onclick=()=>loopCutSel(.5);r2.appendChild(lp);
  [['','حر'],['x','X'],['y','Y'],['z','Z']].forEach(([k,n])=>{const b=document.createElement('button');b.dataset.ax=k;b.textContent=n;b.className='ax';b.onclick=()=>{lockAxis=k||null;paintBar()};r2.appendChild(b)});
  bar.appendChild(r1);bar.appendChild(r2);
  document.body.appendChild(bar);
@@ -395,6 +396,121 @@ function extrudeSel(){
  return true;
 }
 
+// ---- loop cut: insert a ring of points through the selected edge ----
+function loopVerts(fi){
+ const F=core.F[fi];if(!F||!F.t.length)return null;
+ const cnt=new Map(),dir=new Map();
+ F.t.forEach(ti=>{const t=core.T[ti];for(let k=0;k<3;k++){const a=t.v[k],b=t.v[(k+1)%3];const key=a<b?a+'_'+b:b+'_'+a;cnt.set(key,(cnt.get(key)||0)+1);dir.set(key,[a,b])}});
+ const next=new Map();let start=null;
+ cnt.forEach((n,key)=>{if(n!==1)return;const d=dir.get(key);next.set(d[0],d[1]);if(start===null)start=d[0]});
+ if(start===null)return null;
+ const loop=[];let cur=start,guard=0;
+ while(guard++<4000){loop.push(cur);const nx=next.get(cur);if(nx===undefined)return null;if(nx===start)break;cur=nx}
+ return loop.length>=3?loop:null;
+}
+function loopRing(ei){
+ const start=core.E[ei];if(!start)return null;
+ const ring=[start],seenE=new Set([ei]),seenF=new Set();
+ let curEi=ei;
+ for(let guard=0;guard<500;guard++){
+  const e=core.E[curEi];let next=-1;
+  for(const ti of e.t){
+   const fi=core.fOf[ti];
+   if(seenF.has(fi))continue;
+   const loop=loopVerts(fi);
+   if(!loop||loop.length!==4){seenF.add(fi);continue}
+   let pos=-1;
+   for(let i=0;i<4;i++){const a2=loop[i],b2=loop[(i+1)%4];
+    if((a2===e.a&&b2===e.b)||(a2===e.b&&b2===e.a)){pos=i;break}}
+   if(pos<0){seenF.add(fi);continue}
+   const oa=loop[(pos+2)%4],ob=loop[(pos+3)%4];
+   for(let i=0;i<core.E.length;i++){const x=core.E[i];
+    if(seenE.has(i))continue;
+    if((x.a===oa&&x.b===ob)||(x.a===ob&&x.b===oa)){next=i;break}}
+   seenF.add(fi);
+   if(next>=0)break;
+  }
+  if(next<0)break;
+  seenE.add(next);ring.push(core.E[next]);curEi=next;
+ }
+ return ring;
+}
+function loopCutSel(t){
+ if(!selE.size){if(window.alert)alert('اختار ضلع الأول (وضع الضلع) وبعدها حلقة');return false}
+ if(t===undefined||t===null)t=.5;
+ t=Math.max(.05,Math.min(.95,t));
+ const ei=[...selE][0];
+ const ring=loopRing(ei);
+ if(!ring||!ring.length){if(window.alert)alert('مفيش حلقة تعدي على الضلع ده');return false}
+ const BK=(a,b)=>a<b?a+'_'+b:b+'_'+a;
+ const ringKeys=new Set(ring.map(e=>BK(e.a,e.b)));
+ const ptOf=new Map();
+ ring.forEach(e=>{const A=core.V[e.a].p,B=core.V[e.b].p;
+  ptOf.set(BK(e.a,e.b),A.clone().lerp(B,t))});
+ core.meshes.forEach(m=>m.updateWorldMatrix(true,false));
+ const perMesh=new Map();
+ core.meshes.forEach(m=>perMesh.set(m,{verts:[],tris:[],vmap:new Map(),inv:new THREE.Matrix4().copy(m.matrixWorld).invert(),skip:new Set()}));
+ const addV=(m,wp)=>{
+  const rec=perMesh.get(m);if(!rec)return -1;
+  const k=Math.round(wp.x*1e4)+','+Math.round(wp.y*1e4)+','+Math.round(wp.z*1e4);
+  let ni=rec.vmap.get(k);if(ni!==undefined)return ni;
+  const lp=wp.clone().applyMatrix4(rec.inv);
+  rec.verts.push({p:[lp.x,lp.y,lp.z],uv:[0,0],n:[0,1,0]});
+  ni=rec.verts.length-1;rec.vmap.set(k,ni);return ni;
+ };
+ const cut=new Set();
+ core.F.forEach((F,fi)=>{
+  const loop=loopVerts(fi);if(!loop||loop.length!==4)return;
+  const hit=[];
+  for(let i=0;i<4;i++){const a=loop[i],b=loop[(i+1)%4];if(ringKeys.has(BK(a,b)))hit.push(i)}
+  if(hit.length!==2)return;
+  if((hit[0]+2)%4!==hit[1])return;
+  cut.add(fi);
+ });
+ if(!cut.size){if(window.alert)alert('الحلقة لازم تعدي على أوجه مربعة');return false}
+ const newSeams=[];
+ cut.forEach(fi=>{
+  const F=core.F[fi],loop=loopVerts(fi);
+  const t0=core.T[F.t[0]],mm=t0.m,rec=perMesh.get(mm);
+  if(!rec)return;
+  const mat=matOf(mm,t0.g);
+  const V=i=>core.V[i].p;
+  const Pk=k=>ptOf.get(BK(loop[k],loop[(k+1)%4]));
+  let cut0=-1,cut1=-1;
+  for(let i=0;i<4;i++)if(ringKeys.has(BK(loop[i],loop[(i+1)%4]))){if(cut0<0)cut0=i;else cut1=i}
+  if(cut0<0||cut1<0)return;
+  const p0=Pk(cut0),p1=Pk(cut1);
+  if(!p0||!p1)return;
+  const emitQuad=(a0,b0,c0,d0)=>{
+   const ids=[a0,b0,c0,d0].map(q=>addV(mm,q));
+   if(ids.some(i=>i<0))return;
+   seams.add(skey(b0,c0));newSeams.push([b0.clone(),c0.clone()]);
+   rec.tris.push({a:-1-ids[0],b:-1-ids[1],c:-1-ids[2],mat,top:1});
+   rec.tris.push({a:-1-ids[0],b:-1-ids[2],c:-1-ids[3],mat,top:1});
+  };
+  emitQuad(V(loop[cut0]),p0,p1,V(loop[(cut1+1)%4]));
+  emitQuad(p0,V(loop[(cut0+1)%4]),V(loop[cut1]),p1);
+  F.t.forEach(ti=>{const r2=perMesh.get(core.T[ti].m);if(r2)r2.skip.add(core.T[ti].g)});
+ });
+ const tops=[];
+ perMesh.forEach((rec,m)=>{if(!rec.tris.length)return;commitMesh(m,rec.verts,rec.tris,rec.skip.size?rec.skip:null).forEach(t=>tops.push(t))});
+ if(!tops.length)return false;
+ core=buildCore(core.meshes);
+ paintBase();
+ const want=new Set();
+ tops.forEach(t=>{const ti=core.T.findIndex(x=>x.m===t.m&&x.g===t.fi);if(ti>=0)want.add(core.fOf[ti])});
+ selF.clear();selE.clear();selV.clear();want.forEach(f=>selF.add(f));
+ paintSel();hud();
+ if(obj){obj.userData.edited=true;
+  try{const mm=core.meshes[0];if(mm&&newSeams.length){mm.updateWorldMatrix(true,false);
+   const inv=new THREE.Matrix4().copy(mm.matrixWorld).invert();
+   const arr=obj.userData.edSeams||(obj.userData.edSeams=[]);
+   newSeams.forEach(pr=>{const a2=pr[0].clone().applyMatrix4(inv),b2=pr[1].clone().applyMatrix4(inv);
+    arr.push([a2.x,a2.y,a2.z,b2.x,b2.y,b2.z])});
+  }}catch(e){}
+ }
+ return true;
+}
 // ---- inset: shrink the selected faces and bridge the gap with a ring ----
 function insetSel(){
  if(!selF.size){if(window.alert)alert('اختار وش الأول (وضع الوش) وبعدين إنسِت');return false}
@@ -661,5 +777,16 @@ function bevelSel(){
  return true;
 }
 
-window.edApi={enter,exit,isOn:()=>on,mode:()=>mode,setMode,tapAt,extrude:extrudeSel,inset:insetSel,bevel:bevelSel,lock:(a)=>{lockAxis=a||null;paintBar();return lockAxis},lockAxis:()=>lockAxis,screen:()=>core?core.V.map(v=>{const s=scr(v.p);return [Math.round(s.x),Math.round(s.y)]}):[],pts:()=>selVerts().map(i=>({i,p:core.V[i].p.toArray().map(v=>+v.toFixed(3))})),moves:()=>window.__edMoves||0,state:()=>({on,mode,obj:obj&&obj.userData&&obj.userData.name,v:selV.size,e:selE.size,f:selF.size,V:core?core.V.length:0,E:core?core.E.length:0,F:core?core.F.length:0,T:core?core.T.length:0}),clearSel};
+window.edApi={enter,exit,isOn:()=>on,mode:()=>mode,setMode,tapAt,extrude:extrudeSel,inset:insetSel,bevel:bevelSel,loopcut:loopCutSel,lock:(a)=>{lockAxis=a||null;paintBar();return lockAxis},lockAxis:()=>lockAxis,screen:()=>core?core.V.map(v=>{const s=scr(v.p);return [Math.round(s.x),Math.round(s.y)]}):[],pts:()=>selVerts().map(i=>({i,p:core.V[i].p.toArray().map(v=>+v.toFixed(3))})),moves:()=>window.__edMoves||0,state:()=>({on,mode,obj:obj&&obj.userData&&obj.userData.name,v:selV.size,e:selE.size,f:selF.size,V:core?core.V.length:0,E:core?core.E.length:0,F:core?core.F.length:0,T:core?core.T.length:0}),clearSel};
 })();
+
+// hidden hook so the sheet can reach the loop cut from anywhere
+try{const lh=document.createElement('button');lh.id='loopcut';lh.style.display='none';
+ lh.onclick=()=>{try{
+  const o=(on&&obj)?obj:((typeof items!=='undefined'&&items&&items.length)?items[0]:null);
+  if(!o){if(window.alert)alert('ضيف مجسم الأول وبعدين اختار ضلع');return}
+  if(!on)enter(o);
+  if(!selE.size&&window.alert)alert('اختار ضلع الأول (وضع الضلع) وبعدها حلقة');
+  loopCutSel(.5);
+ }catch(e){}};
+ document.body.appendChild(lh)}catch(e){}
