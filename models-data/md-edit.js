@@ -668,8 +668,10 @@ function doExtrude(frac){
  const dir=core.F[[...sel0][0]].n.clone().normalize();
  let lo=new THREE.Vector3(1e9,1e9,1e9),hi=new THREE.Vector3(-1e9,-1e9,-1e9);
  selTri.forEach(ti=>core.T[ti].v.forEach(vi=>{const p=core.V[vi].p;lo.min(p);hi.max(p)}));
- const f0=(frac===undefined||frac===null)?.12:Math.max(.01,Math.min(.9,frac));
- const step=Math.max(.01,lo.distanceTo(hi)*f0);
+ // keep the sign: a negative fraction has to pull the face inward, and clamping it to .01 made
+ // an inward extrude impossible
+ const f0=(frac===undefined||frac===null)?.12:(frac<0?-1:1)*Math.max(.01,Math.min(.9,Math.abs(frac)));
+ const step=(f0<0?-1:1)*Math.max(.01,lo.distanceTo(hi)*Math.abs(f0));
  const off=dir.clone().multiplyScalar(step);
  core.meshes.forEach(m=>m.updateWorldMatrix(true,false));
  const perMesh=new Map();
@@ -999,6 +1001,13 @@ function insetRegion(fct){
  const loops=new Map(),cnt=new Map();
  selF.forEach(fi=>{const l=loopVerts(fi);if(l)loops.set(fi,l)});
  if(!loops.size){if(window.alert)alert('التحديد مش أوجه مربعة');return false}
+ // selected faces on different planes have no single inward direction: one 3D boundary pushed
+ // through both folds over itself, which is the folded triangles and the lost volume. inset each
+ // of those faces on its own plane instead
+ let coplanar=true,n0=null;
+ loops.forEach((l,fi)=>{const nn=core.F[fi]&&core.F[fi].n;if(!nn)return;
+  if(!n0){n0=nn.clone();return}if(nn.dot(n0)<0.999)coplanar=false});
+ if(!coplanar)return doInset(fct);
  loops.forEach(l=>{for(let i=0;i<l.length;i++){const a=l[i],b=l[(i+1)%l.length],k=BK(a,b);
   const r=cnt.get(k);if(r)r.n++;else cnt.set(k,{a,b,n:1})}});
  const bEdges=[];cnt.forEach(r=>{if(r.n===1)bEdges.push(r)});
