@@ -568,6 +568,11 @@ function commitMesh(m,verts,tris,skip){
  mats.forEach(k=>{const arr=byMat.get(k);const start=IDX.length;
   arr.forEach(rec=>{const a=addCorner(rec.c[0]),b=addCorner(rec.c[1]),c=addCorner(rec.c[2]);
    if(a===b||b===c||a===c)return;
+   // an edge split can leave a triangle with no area: it covers nothing, so drop it instead of drawing a sliver
+   const q0=rec.c[0].p,q1=rec.c[1].p,q2=rec.c[2].p;
+   const ax=q1.x-q0.x,ay=q1.y-q0.y,az=q1.z-q0.z,bx=q2.x-q0.x,by=q2.y-q0.y,bz=q2.z-q0.z;
+   const cx=ay*bz-az*by,cy=az*bx-ax*bz,cz=ax*by-ay*bx;
+   if(cx*cx+cy*cy+cz*cz<1e-16)return;
    IDX.push(a,b,c);if(rec.top)tops.push({m,fi:tri});tri++});
   if(IDX.length>start)ng0.push({start,count:IDX.length-start,mat:k===undefined?0:k});
  });
@@ -1460,9 +1465,10 @@ function bevelSel(){
   rec.verts.push({p:[LP.x,LP.y,LP.z],uv:[u0,v0],n:[0,1,0]});
   ni=rec.verts.length-1;rec.vmap.set(k,ni);return ni;
  };
- const tri=(rec,x,y,z,mat,nRef,top)=>{
+ const tri=(rec,x,y,z,mat,nRef,top,src)=>{
   const A=rec.verts[x].p,B=rec.verts[y].p,Cc=rec.verts[z].p;
   const n=new THREE.Vector3(B[0]-A[0],B[1]-A[1],B[2]-A[2]).cross(new THREE.Vector3(Cc[0]-A[0],Cc[1]-A[1],Cc[2]-A[2]));
+  if(n.length()/2<1e-9){window.__bz=window.__bz||[];window.__bz.push({src:src||'?',a:A.map(v=>+v.toFixed(3)),b:B.map(v=>+v.toFixed(3)),c:Cc.map(v=>+v.toFixed(3))})}
   const flip=nRef&&n.dot(nRef)<0;
   if(flip)rec.tris.push({a:-1-x,b:-1-z,c:-1-y,mat,top});else rec.tris.push({a:-1-x,b:-1-y,c:-1-z,mat,top});
  };
@@ -1517,7 +1523,7 @@ function bevelSel(){
   const cen=addV(mm,C,localIdx(mm,loop[0]));
   const ids=loop.map(vi=>addV(mm,m.get(vi),localIdx(mm,vi)));
   if(cen<0||ids.some(i=>i<0))continue;
-  for(let i=0;i<ids.length;i++)tri(rec,cen,ids[i],ids[(i+1)%ids.length],mat,N,0);
+  for(let i=0;i<ids.length;i++)tri(rec,cen,ids[i],ids[(i+1)%ids.length],mat,N,0,'shrink');
   F.t.forEach(ti=>{const r2=perMesh.get(core.T[ti].m);if(r2)r2.skip.add(core.T[ti].g)});
  }
  if(!cpF.size)return false;
@@ -1545,8 +1551,8 @@ function bevelSel(){
   const nAvg=core.F[arr[0]].n.clone().add(core.F[arr[1]].n);
   const iA1=addV(mm,A1,localIdx(mm,e.a)),iB1=addV(mm,B1,localIdx(mm,e.b)),iA2=addV(mm,A2,localIdx(mm,e.a)),iB2=addV(mm,B2,localIdx(mm,e.b));
   if([iA1,iB1,iA2,iB2].some(i=>i<0))return;
-  tri(rec,iA1,iB1,iB2,mat,nAvg,1);
-  tri(rec,iA1,iB2,iA2,mat,nAvg,1);
+  tri(rec,iA1,iB1,iB2,mat,nAvg,1,'chamfer');
+  tri(rec,iA1,iB2,iA2,mat,nAvg,1,'chamfer');
   });
  });
  // 3) cap the hole at every vertex the bevel touched
@@ -1578,7 +1584,7 @@ function bevelSel(){
   const ci=addV(mm,cen,gi),ring=uniq.map(q=>addV(mm,q,gi));
   if(ci<0||ring.some(i=>i<0))return;
   const mat=matOf(mm,core.T[mt].g);
-  for(let i=0;i<ring.length;i++)tri(rec,ci,ring[i],ring[(i+1)%ring.length],mat,n,1);
+  for(let i=0;i<ring.length;i++)tri(rec,ci,ring[i],ring[(i+1)%ring.length],mat,n,1,'cap');
  });
  const tops=[];
  perMesh.forEach((rec,m)=>{if(!rec.tris.length)return;commitMesh(m,rec.verts,rec.tris,rec.skip).forEach(t=>tops.push(t))});
@@ -1594,7 +1600,7 @@ function bevelSel(){
  return true;
 }
 
-window.edApi={enter,exit,isOn:()=>on,mode:()=>mode,setMode,tapAt,extrude:extrudeSel,extrudeslide:extrudeSlide,inset:insetSel,inseteach:insetEach,insetregion:insetRegion,merge:mergeByDistance,shade:shadeSel,weld:weldTJunctions,del:deleteSel,dissolve:dissolveFaces,insetslide:insetSlide,bevel:bevelSel,loopcut:loopCutSel,loopslide:loopSlide,lock:(a)=>{lockAxis=a||null;paintBar();return lockAxis},lockAxis:()=>lockAxis,screen:()=>core?core.V.map(v=>{const s=scr(v.p);return [Math.round(s.x),Math.round(s.y)]}):[],pts:()=>selVerts().map(i=>({i,p:core.V[i].p.toArray().map(v=>+v.toFixed(3))})),moves:()=>window.__edMoves||0,tj:()=>{if(!core)return 0;let n=0;const ab=new THREE.Vector3(),ap=new THREE.Vector3();core.E.forEach(e=>{const A=core.V[e.a].p,B=core.V[e.b].p;ab.subVectors(B,A);const L2=ab.lengthSq();if(L2<1e-12)return;core.V.forEach((v,i)=>{if(i===e.a||i===e.b)return;const t=ap.subVectors(v.p,A).dot(ab)/L2;if(t<=.02||t>=.98)return;const q=A.clone().addScaledVector(ab,t);if(q.distanceTo(v.p)<1.5e-3)n++})});return n},dragpx:()=>({loop:(lcSnap&&lcSnap.px)||0,inset:(inSnap&&inSnap.px)||0}),faces:()=>core?core.F.map((f,i)=>({i,n:f.n.toArray().map(v=>+v.toFixed(2))})):[],selFset:(arr)=>{selF.clear();(arr||[]).forEach(i=>{if(core&&core.F[i])selF.add(i)});paintSel();hud();return selF.size},state:()=>({on,mode,obj:obj&&obj.userData&&obj.userData.name,v:selV.size,e:selE.size,f:selF.size,V:core?core.V.length:0,E:core?core.E.length:0,F:core?core.F.length:0,T:core?core.T.length:0}),clearSel,snap:(on_,fix)=>{if(on_!==undefined)snapOn=!!on_;if(fix!==undefined)snapFix=+fix||0;paintSnap();return {on:snapOn,step:snapStep()}},snapState:()=>({on:snapOn,fix:snapFix,step:snapStep(),last:window.__snapLast||null}),cursor:()=>({on:window.cur3.on,p:window.cur3.p.toArray().map(v=>+v.toFixed(3)),armed:curArm}),arm:(v)=>{curArm=!!v;paintCur();return curArm},place:(x,y)=>{const r=placeCursor(x,y);if(r)curArm=false;paintCur();return {ok:r,p:window.cur3.p.toArray().map(v=>+v.toFixed(3))}},dragTest:(sx,sy,tx,ty)=>{if(!hitSel(sx,sy)||!startMove(sx,sy))return null;applyMove(tx,ty);const p=selVerts().map(i=>core.V[i].p.toArray().map(v=>+v.toFixed(3)));const l=window.__snapLast||null;dragMv=null;return {p,last:l}}};
+window.edApi={enter,exit,isOn:()=>on,mode:()=>mode,setMode,tapAt,extrude:extrudeSel,extrudeslide:extrudeSlide,inset:insetSel,inseteach:insetEach,insetregion:insetRegion,merge:mergeByDistance,shade:shadeSel,weld:weldTJunctions,del:deleteSel,dissolve:dissolveFaces,insetslide:insetSlide,bevel:bevelSel,loopcut:loopCutSel,loopslide:loopSlide,lock:(a)=>{lockAxis=a||null;paintBar();return lockAxis},lockAxis:()=>lockAxis,screen:()=>core?core.V.map(v=>{const s=scr(v.p);return [Math.round(s.x),Math.round(s.y)]}):[],pts:()=>selVerts().map(i=>({i,p:core.V[i].p.toArray().map(v=>+v.toFixed(3))})),moves:()=>window.__edMoves||0,tj:()=>{if(!core)return 0;let n=0;const ab=new THREE.Vector3(),ap=new THREE.Vector3();core.E.forEach(e=>{const A=core.V[e.a].p,B=core.V[e.b].p;ab.subVectors(B,A);const L2=ab.lengthSq();if(L2<1e-12)return;core.V.forEach((v,i)=>{if(i===e.a||i===e.b)return;const t=ap.subVectors(v.p,A).dot(ab)/L2;if(t<=.02||t>=.98)return;const q=A.clone().addScaledVector(ab,t);if(q.distanceTo(v.p)<1.5e-3)n++})});return n},dragpx:()=>({loop:(lcSnap&&lcSnap.px)||0,inset:(inSnap&&inSnap.px)||0}),faces:()=>core?core.F.map((f,i)=>({i,n:f.n.toArray().map(v=>+v.toFixed(2))})):[],selFset:(arr)=>{selF.clear();(arr||[]).forEach(i=>{if(core&&core.F[i])selF.add(i)});paintSel();hud();return selF.size},selEset:(arr)=>{selE.clear();(arr||[]).forEach(i=>{if(core&&core.E[i])selE.add(i)});paintSel();hud();return selE.size},edges:()=>core?core.E.map(e=>({a:e.a,b:e.b})):[],state:()=>({on,mode,obj:obj&&obj.userData&&obj.userData.name,v:selV.size,e:selE.size,f:selF.size,V:core?core.V.length:0,E:core?core.E.length:0,F:core?core.F.length:0,T:core?core.T.length:0}),clearSel,snap:(on_,fix)=>{if(on_!==undefined)snapOn=!!on_;if(fix!==undefined)snapFix=+fix||0;paintSnap();return {on:snapOn,step:snapStep()}},snapState:()=>({on:snapOn,fix:snapFix,step:snapStep(),last:window.__snapLast||null}),cursor:()=>({on:window.cur3.on,p:window.cur3.p.toArray().map(v=>+v.toFixed(3)),armed:curArm}),arm:(v)=>{curArm=!!v;paintCur();return curArm},place:(x,y)=>{const r=placeCursor(x,y);if(r)curArm=false;paintCur();return {ok:r,p:window.cur3.p.toArray().map(v=>+v.toFixed(3))}},dragTest:(sx,sy,tx,ty)=>{if(!hitSel(sx,sy)||!startMove(sx,sy))return null;applyMove(tx,ty);const p=selVerts().map(i=>core.V[i].p.toArray().map(v=>+v.toFixed(3)));const l=window.__snapLast||null;dragMv=null;return {p,last:l}}};
 })();
 
 // hidden hook so the sheet can reach the loop cut from anywhere
