@@ -1598,7 +1598,13 @@ function bevelSel(){
     const pts=[];
     if(b1)pts.push(cell(e1,fi,vi));else if(b2)pts.push(cutPt(vi,pr));
     if(b2)pts.push(cell(e2,fi,vi));else if(b1)pts.push(cutPt(vi,nx2));
-    if(!pts.length)pts.push(core.V[vi].p.clone());
+    if(!pts.length){
+     // the bevel does not run along either edge of this face at this vertex, but the vertex is
+     // touched by a bevel elsewhere: the square corner here would stay under the chamfer, and the
+     // split points the neighbouring faces put on its edges would have nothing to meet
+     if(touchedV.has(vi)){pts.push(cutPt(vi,pr));pts.push(cutPt(vi,nx2))}
+     else pts.push(core.V[vi].p.clone());
+    }
     out.push({vi,pts});
    }
    facePts.set(fi,out);
