@@ -1708,6 +1708,27 @@ function bevelSel(){
    core.F[fi].t.forEach(ti=>{const r2=perMesh.get(core.T[ti].m);if(r2){r2.skip.add(core.T[ti].g);DBG.skipT++}});
   });
   // one chamfer strip per beveled edge, a grid over the profile (seg 1 is the plain chamfer)
+  // The point D inside every face plane that meets at a corner. The profile of a rounded chamfer is
+  // the arc of radius D round THIS point, not round the corner vertex: it is the only point the
+  // strip and the corner patch can both be measured from, so the two meet on the same surface.
+  const c0map=new Map();
+  const c0At=vi=>{
+   if(c0map.has(vi))return c0map.get(vi);
+   const fs=(fv.get(vi)||[]).filter(fi=>core.F[fi]);
+   let a00=0,a01=0,a02=0,a11=0,a12=0,a22=0,b0=0,b1=0,b2=0;
+   fs.forEach(fi=>{const n2=core.F[fi].n;const l=n2.length()||1;const x=n2.x/l,y=n2.y/l,z=n2.z/l;
+    a00+=x*x;a01+=x*y;a02+=x*z;a11+=y*y;a12+=y*z;a22+=z*z;b0-=D*x;b1-=D*y;b2-=D*z});
+   a00+=1e-7;a11+=1e-7;a22+=1e-7;
+   const det=a00*(a11*a22-a12*a12)-a01*(a01*a22-a12*a02)+a02*(a01*a12-a11*a02);
+   let out=null;
+   if(Math.abs(det)>1e-12){
+    const xx=(b0*(a11*a22-a12*a12)-a01*(b1*a22-a12*b2)+a02*(b1*a12-a11*b2))/det;
+    const yy=(a00*(b1*a22-a12*b2)-b0*(a01*a22-a12*a02)+a02*(a01*b2-b1*a02))/det;
+    const zz=(a00*(a11*b2-b1*a12)-a01*(a01*b2-b1*a02)+b0*(a01*a12-a11*a02))/det;
+    out=core.V[vi].p.clone().add(new THREE.Vector3(xx,yy,zz));
+   } else out=core.V[vi].p.clone();
+   c0map.set(vi,out);return out;
+  };
   const stripEnd=new Map();   // ei|vi -> [Vector3] across the profile, face 1 to face 2
   core.E.forEach((e,ei)=>{
    if(!bev.has(ek2(e.a,e.b)))return;
@@ -1728,27 +1749,24 @@ function bevelSel(){
     const nAvg=core.F[f1].n.clone().add(core.F[f2].n);
     const ends={};
     const PROF=window.BEVEL_PROF===undefined?0.5:+window.BEVEL_PROF;
+    const Rm=D*(1+(PROF-0.5)*0.8);               // radius the profile asks for at its middle
     [e.a,e.b].forEach(vi=>{
      const P1=cell(ei,f1,vi),P2=cell(ei,f2,vi);
-     const Q=core.V[vi].p;                       // the corner the bevel cuts away
-     const M=P1.clone().add(P2).multiplyScalar(0.5);
+     const C0=c0At(vi);                          // D inside every face plane at this corner
      const col=[];
      for(let s=0;s<=SEG;s++){
       const t=s/SEG;
       const pt=P1.clone().lerp(P2,t);
       if(SEG>1){
-       // profile 0.5 is the arc of radius D round the cut-away corner, so its middle sits D from
-       // that corner while the straight chord sits D*cos(half angle) from it. Below 0.5 the
-       // profile bulges further out; above 0.5 it leans back toward the corner.
-       const dMQ=M.clone().sub(Q),len=dMQ.length();
+       // the profile is radial about C0: at 0.5 every point of the middle sits exactly D from C0,
+       // which is the round arc; below 0.5 the radius shrinks toward C0 and takes more material,
+       // above 0.5 it grows and takes less. Measuring from C0 (not from the corner vertex) is what
+       // makes the strip and the corner patch describe the same surface.
+       const v=pt.clone().sub(C0),len=v.length();
        if(len>1e-9){
-        const u2=dMQ.clone().multiplyScalar(1/len);
-        const arc=D-len;
-        // 0.5 is the round arc; below it the profile leans toward the cut-away corner so it
-        // takes more than a flat chamfer, above it leans out so it takes less
-        const amt=arc+(arc+0.5*len)*(0.5-PROF)*2;
         const shape=4*t*(1-t);
-        pt.addScaledVector(u2,amt*shape);
+        const rad=len+(Rm-len)*shape;
+        pt.copy(C0).addScaledVector(v,rad/len);
        }
       }
       col.push(pt);
@@ -1827,13 +1845,13 @@ function bevelSel(){
    // profile describes, at the distance from the corner that the profile asks for, so the corner's
    // volume follows the profile instead of climbing with the segment count
    if(SEG>1){
-    const u3=C.clone().sub(core.V[vi].p);
-    const L3=u3.length();
-    if(L3>1e-9){
-     const PROF2=window.BEVEL_PROF===undefined?0.5:+window.BEVEL_PROF;
-     u3.multiplyScalar(1/L3);
-     C.copy(core.V[vi].p).addScaledVector(u3,D*(1+(PROF2-0.5)*0.8));
-    }
+    // the cap centre goes on the same surface the strips use: radius Rm about C0, so the fan bulges
+    // out like a round corner instead of folding into a crease in the middle
+    const PROF2=window.BEVEL_PROF===undefined?0.5:+window.BEVEL_PROF;
+    const Rm2=D*(1+(PROF2-0.5)*0.8);
+    const C0=c0At(vi);
+    const v3=C.clone().sub(C0);const L3=v3.length();
+    if(L3>1e-9)C.copy(C0).addScaledVector(v3,Rm2/L3);
    }
    const ci=addV(mm,C,gi);if(ci<0)return;
    const ids=ring.map(q=>addV(mm,q,gi));
