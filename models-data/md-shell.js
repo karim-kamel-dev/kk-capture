@@ -35,7 +35,7 @@ const MODES=[
   {k:'mdl',n:'مودلينج',i:IC.mesh,items:[['مودلينج+','🔷 مودلينج+']]},
   {k:'faces',n:'الفيسات',i:IC.layers,items:[['محرر الفيسات','#qdopen'],['خامة فيس','🧱 خامة فيس']]},EDITT]},
  {k:'look',n:'خامات',i:IC.look,pat:/خامة|خامات|إضاءة|لمب|بيئة|ظلال|سماء|ضباب/,tools:[
-  {k:'room',n:'الغرفة',i:IC.room,room:true,items:[['صور الوجوه','#bf'],['منظور داخلي','#bv'],['حرّر الغرفة','#redit']]},
+  {k:'room',n:'الغرفة',i:IC.room,room:true,items:[['وش خارجي','#xout'],['صور الوجوه','#bf'],['منظور داخلي','#bv'],['حرّر الغرفة','#redit']]},
   {k:'mat',n:'الخامات',i:IC.mat,items:[['خامات','#mtopen'],['لون','#col']]},
   {k:'light',n:'الإضاءة',i:IC.light,items:[['إضاءة','#bli'],['بيئة','#enopen'],['نجوم','⭐ نجوم*']]},
   {k:'qual',n:'الجودة',i:IC.quality,items:[['جودة','#bq'],['أداء','⚙ أداء']]}]},
@@ -212,7 +212,9 @@ const iconOf=l=>{const m=IL.find(x=>x[0].test(l));return S(m?m[1]:'<rect x="5" y
 const REQSEL=new Set(['كسر','قماش','غطّي المحدد','محرر الفيسات','لف شمال','لف يمين','كبّر','صغّر','لون','حذف']);
 let toastT=0;function toast(m){let t=document.getElementById('rs-toast');if(!t){t=$('div','rs-toast',R)}t.textContent=m;t.classList.add('show');clearTimeout(toastT);toastT=setTimeout(()=>t.classList.remove('show'),2600)}
 window.alert=m=>toast(String(m));
-function itemBtn(p,l,tg,mk){const b=$('button',null,p,iconOf(l)+'<span>'+l+'</span>');b.onclick=()=>{if(REQSEL.has(l)&&!selected()){toast('اختار مجسم من المشهد الأول');return}runT(tg);if(state<1)setState(1);if(mk&&curMode&&mk!==curMode.k)suggest(mk)};return b}
+const XOBLOCK=new Set(['مجسم جديد','واقعي','عربيات','استيراد GLB','مصابيح','شخصية','ركّب في عربية','قماش','غطّي المحدد','طبقات','أدوات']);
+function itemBtn(p,l,tg,mk){const b=$('button',null,p,iconOf(l)+'<span>'+l+'</span>');b.onclick=()=>{if(REQSEL.has(l)&&!selected()){toast('اختار مجسم من المشهد الأول');return}
+ if(window.getOutside&&window.getOutside()&&XOBLOCK.has(l)){toast('الوش الخارجي مفتوح — اقفله الأول عشان تضيف حاجات جوه');return}runT(tg);if(state<1)setState(1);if(mk&&curMode&&mk!==curMode.k)suggest(mk)};return b}
 function renderTab(t){cur=t;title.textContent=t.n;grid.innerHTML='';body.classList.remove('sw');void body.offsetWidth;body.classList.add('sw');
  if(t.all){const q=$('input','rs-srch',grid);q.placeholder='ابحث عن أداة';q.type='search';const box=$('div',null,grid);box.style.cssText='display:contents';
   const draw=f=>{[...grid.children].forEach(c=>{if(c!==q)c.remove()});
@@ -254,7 +256,7 @@ function setFab(p){if(p)phase=p;const f=fabInfo(),k=phase+f.l;if(k===fabKey)retu
 let fabAct=()=>{};
 fab.onclick=e=>{e.stopPropagation();fabAct()};
 // adoption of floating panels into the sheet
-const SKIP=new Set(['rs','ku','top','bot','kksvtoast','kksvbar','vwbar','kk-tlg','ku-set','scanov','rs-vm','rs-prog','lkp','kp','lp','cp']);
+const SKIP=new Set(['rs','ku','top','bot','kksvtoast','kksvbar','vwbar','kk-tlg','ku-set','scanov','rs-vm','rs-prog','lkp','kp','lp','cp','xout','xo-chip']);
 const seen=new WeakSet();
 function adopt(){
  const v=document.getElementById('vwbar');if(v&&v.parentElement!==vw)vw.appendChild(v);
