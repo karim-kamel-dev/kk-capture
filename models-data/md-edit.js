@@ -172,7 +172,7 @@ function bar_(){
 #ed-bar button svg{width:17px;height:17px;display:block}
 #ed-bar #ed-tip{position:absolute;top:-27px;right:50%;transform:translateX(50%);background:rgba(10,11,13,.97);border:1px solid rgba(255,255,255,.18);border-radius:8px;padding:3px 10px;font:600 11px system-ui,sans-serif;color:#e6eaf0;opacity:0;transition:opacity .12s;pointer-events:none}
 #ed-bar #ed-tip.on{opacity:1}
-#ed-bar button{flex:0 0 auto;min-height:36px;padding:0 11px;border-radius:10px;background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.12);color:#e6eaf0;font:600 12px system-ui,sans-serif}
+#ed-bar button{touch-action:none;flex:0 0 auto;min-height:36px;padding:0 11px;border-radius:10px;background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.12);color:#e6eaf0;font:600 12px system-ui,sans-serif}
 #ed-bar button.on{background:rgba(76,201,240,.22);border-color:rgba(76,201,240,.65);color:#bfe8ff}
 #ed-bar button.ax{min-width:34px;padding:0 8px;font-size:11px;opacity:.6}
 #ed-bar button.ax.on{opacity:1}
@@ -221,7 +221,54 @@ function bar_(){
  ins.addEventListener('pointerup',()=>{if(ipx===null)return;const mv=ipd;ipx=null;ipd=false;if(!mv)insetSel()});
  ins.addEventListener('pointercancel',()=>{ipx=null;ipd=false});
  r2.appendChild(ins);
- const bv=document.createElement('button');bv.id='ed-bv';bv.textContent='شطف';bv.onclick=()=>bevelSel();r2.appendChild(bv);
+ const bv=document.createElement('button');bv.id='ed-bv';bv.textContent='شطف';r2.appendChild(bv);
+ // modal bevel, the way Blender does it: pressing شطف bevels with the width it would take anyway,
+ // then dragging sideways scrubs that width live and letting go keeps it. A plain tap is the plain
+ // bevel, unchanged. The drag starts on the button, so the camera never sees a pointerdown on the
+ // canvas and the two gestures cannot fight.
+ let bvPx=null,bvSnap=null,bvMoved=false,bvBase=0,bvLast=0,bvDid=false;
+ const bvSave=()=>{
+  const s={g:[],mode,sv:[...selV],se:[...selE],sf:[...selF]};
+  core.meshes.forEach(m=>s.g.push([m,m.geometry.clone()]));
+  return s;
+ };
+ const bvLoad=s=>{
+  s.g.forEach(g=>{try{g[0].geometry.dispose()}catch(e){}g[0].geometry=g[1].clone()});
+  core=buildCore(core.meshes);
+  selV.clear();selE.clear();selF.clear();
+  s.sv.forEach(i=>selV.add(i));s.se.forEach(i=>selE.add(i));s.sf.forEach(i=>selF.add(i));
+  setMode(s.mode);paintBase();paintSel();hud();
+ };
+ bv.addEventListener('pointerdown',ev=>{
+  if(!obj)return;
+  ev.preventDefault();ev.stopPropagation();
+  bvPx=ev.clientX;bvMoved=false;bvDid=false;bvSnap=bvSave();
+  if(window.BEVEL_D>0)bvBase=+window.BEVEL_D;
+  else{bevelSel();bvDid=true;bvBase=(window.__vmD>0?window.__vmD:0.1)}
+  bvLast=bvBase;
+  try{bv.setPointerCapture(ev.pointerId)}catch(e){}
+ });
+ bv.addEventListener('pointermove',ev=>{
+  if(bvPx===null||!bvSnap)return;
+  const dx=ev.clientX-bvPx;
+  if(!bvMoved&&Math.abs(dx)<6)return;
+  bvMoved=true;
+  const d=Math.max(1e-4,bvBase*(1+dx/220));
+  window.BEVEL_D=d;
+  bvLoad(bvSnap);
+  bevelSel();bvDid=true;
+  bvLast=(window.__vmD>0?window.__vmD:d);
+  tip.textContent='العرض '+bvLast.toFixed(3);tip.classList.add('on');
+ });
+ const bvEnd=()=>{
+  if(bvPx===null)return;
+  const moved=bvMoved,did=bvDid;
+  bvPx=null;bvSnap=null;bvMoved=false;bvDid=false;
+  if(!moved&&!did)bevelSel();          // a plain tap is the plain bevel, at the field values
+  setTimeout(()=>tip.classList.remove('on'),800);
+ };
+ bv.addEventListener('pointerup',bvEnd);
+ bv.addEventListener('pointercancel',bvEnd);
  // the bevel's numbers, set before شطف is pressed: width (blank = automatic), segments, profile.
  const r3=document.createElement('div');r3.className='row';
  const mkNum=(label,val,step,min,max,ph,set)=>{
@@ -1553,6 +1600,7 @@ function bevelSel(){
  if(window.BEVEL_D) D=Math.max(1e-4,+window.BEVEL_D);
  // clamp_overlap: never let the offset pass the halfway mark of the shortest edge it cuts along
  if(window.BEVEL_CLAMP!==0) D=Math.min(D,Math.max(1e-4,minAll*0.5));
+ window.__vmD=D;   // the width this bevel used, so the drag can start from it
  core.meshes.forEach(m=>m.updateWorldMatrix(true,false));
  const perMesh=new Map();
  core.meshes.forEach(m=>perMesh.set(m,{verts:[],tris:[],vmap:new Map(),inv:new THREE.Matrix4().copy(m.matrixWorld).invert(),skip:new Set()}));
