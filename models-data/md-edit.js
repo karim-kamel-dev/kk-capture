@@ -254,7 +254,9 @@ function enter(o,meshHint){
  if(!ms.length){if(window.alert)alert('المجسم ده مفيهوش شبكة قابلة للتعديل');return false}
  let tot=0;ms.forEach(m=>{tot+=(m.geometry.index?m.geometry.index.count:m.geometry.attributes.position.count)});
  if(tot>240000){const big=bigMesh(o);ms=big?[big]:ms.slice(0,1)}
- obj=o;meshes=ms;mesh=ms[0];core=buildCore(ms);
+ obj=o;meshes=ms;mesh=ms[0];
+ try{ms.forEach(m=>{try{healUVs(m)}catch(e){}})}catch(e){}
+ core=buildCore(ms);
  if(!core.T.length){if(window.alert)alert('الشبكة دي مش قابلة للتعديل');obj=mesh=null;meshes=[];core=null;return false}
  on=true;selV.clear();selE.clear();selF.clear();seams.clear();
  try{if(o.userData&&o.userData.edSeams&&o.userData.edSeams.length&&ms.length){const mm=ms[0];mm.updateWorldMatrix(true,false);const A=new THREE.Vector3(),B=new THREE.Vector3();o.userData.edSeams.forEach(sg=>{A.set(sg[0],sg[1],sg[2]).applyMatrix4(mm.matrixWorld);B.set(sg[3],sg[4],sg[5]).applyMatrix4(mm.matrixWorld);seams.add(skey(A,B))})}}catch(e){}
@@ -426,6 +428,73 @@ function planeUV(P,UV,q){
  const s=(b1*a22-b2*a12)/det,t=(a11*b2-a12*b1)/det;
  return [UV[0][0]+s*(UV[1][0]-UV[0][0])+t*(UV[2][0]-UV[0][0]),
          UV[0][1]+s*(UV[1][1]-UV[0][1])+t*(UV[2][1]-UV[0][1])];
+}
+// ---- uv self-heal: an old extrude left faces whose corners share one uv (a flat colour) ----
+// switch it off here, one line: false
+const HEAL_UV=true;
+function boxUVat(x,y,z,nx,ny,nz){
+ const ax=Math.abs(nx),ay=Math.abs(ny),az=Math.abs(nz);
+ if(ay>=ax&&ay>=az)return [x,z];
+ if(ax>=az)return [z,y];
+ return [x,y];
+}
+function healUVs(m){
+ if(!HEAL_UV)return 0;
+ const g=m&&m.geometry;if(!g||!g.attributes||!g.attributes.uv)return 0;
+ const mat=m.material;const textured=Array.isArray(mat)?mat.some(x=>x&&x.map):!!(mat&&mat.map);
+ if(!textured)return 0; // a flat colour on an untextured material is a look, not a defect
+ const pos=g.attributes.position,uv=g.attributes.uv,nor=g.attributes.normal;
+ const idx=g.index?g.index.array:null;
+ const n=idx?idx.length:pos.count,tri=[];
+ for(let i=0;i+2<n;i+=3)tri.push([idx?idx[i]:i,idx?idx[i+1]:i+1,idx?idx[i+2]:i+2]);
+ if(!tri.length)return 0;
+ const P=i=>new THREE.Vector3().fromBufferAttribute(pos,i);
+ const eq=(i,j)=>Math.abs(uv.getX(i)-uv.getX(j))<1e-6&&Math.abs(uv.getY(i)-uv.getY(j))<1e-6;
+ const bad=tri.map(t=>eq(t[0],t[1])||eq(t[1],t[2])||eq(t[0],t[2]));
+ if(!bad.some(x=>x))return 0;
+ // a face that leans on a collapsed corner is broken too, so the damage spreads over the patch
+ for(let pass=0;pass<3;pass++){
+  const dirty=new Set();
+  tri.forEach((t,ti)=>{if(bad[ti])t.forEach(ci=>dirty.add(ci))});
+  let grew=0;
+  tri.forEach((t,ti)=>{if(bad[ti])return;if(t.some(ci=>dirty.has(ci))){bad[ti]=true;grew++}});
+  if(!grew)break;
+ }
+ const V=tri.map(t=>[P(t[0]),P(t[1]),P(t[2])]);
+ const N=V.map(v=>new THREE.Vector3().subVectors(v[1],v[0]).cross(new THREE.Vector3().subVectors(v[2],v[0])).normalize());
+ const boxOf=(ti,k,NN2)=>{const p=V[ti][k];return boxUVat(p.x,p.y,p.z,NN2.x,NN2.y,NN2.z)};
+ // where the object's healthy faces sit in uv, so a healed face lines up with them
+ let ou=0,ov=0,on=0;
+ tri.forEach((t,ti)=>{if(bad[ti])return;for(let k=0;k<3;k++){const b2=boxOf(ti,k,N[ti]);ou+=uv.getX(t[k])-b2[0];ov+=uv.getY(t[k])-b2[1];on++}});
+ if(!on)return 0;
+ ou/=on;ov/=on;
+ const NP=[],NU=[],NN=[],NI=[],map=new Map();
+ const addCorner=(ci,u,v2)=>{
+  const key=ci+'|'+u.toFixed(5)+'|'+v2.toFixed(5);
+  let id=map.get(key);if(id!==undefined)return id;
+  id=NP.length/3;NP.push(pos.getX(ci),pos.getY(ci),pos.getZ(ci));NU.push(u,v2);
+  if(nor)NN.push(nor.getX(ci),nor.getY(ci),nor.getZ(ci));
+  map.set(key,id);return id;
+ };
+ let healed=0;
+ tri.forEach((t,ti)=>{
+  for(let k=0;k<3;k++){
+   const ci=t[k];let u=uv.getX(ci),v2=uv.getY(ci);
+   if(bad[ti]){const b2=boxOf(ti,k,N[ti]);u=b2[0]+ou;v2=b2[1]+ov;healed++}
+   NI.push(addCorner(ci,u,v2));
+  }
+ });
+ if(!healed)return 0;
+ const ng=new THREE.BufferGeometry();
+ ng.setAttribute('position',new THREE.Float32BufferAttribute(NP,3));
+ ng.setAttribute('uv',new THREE.Float32BufferAttribute(NU,2));
+ if(NN.length===NP.length)ng.setAttribute('normal',new THREE.Float32BufferAttribute(NN,3));
+ ng.setIndex(NI);
+ (g.groups||[]).forEach(gr=>ng.addGroup(gr.start,gr.count,gr.materialIndex));
+ try{ng.computeBoundingSphere();ng.computeBoundingBox()}catch(e){}
+ if(m.geometry!==ng)m.geometry.dispose();
+ m.geometry=ng;
+ return healed;
 }
 function commitMesh(m,verts,tris,skip){
  const g=m.geometry,pos=g.attributes.position,uvA=g.attributes.uv,norA=g.attributes.normal;
