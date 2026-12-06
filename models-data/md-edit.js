@@ -160,6 +160,7 @@ function bar_(){
 #ed-bar button.ax.on{opacity:1}
 #ed-bar button#ed-ex{background:rgba(76,201,240,.16);border-color:rgba(76,201,240,.45);color:#bfe8ff}
 #ed-bar button#ed-in{background:rgba(150,124,240,.16);border-color:rgba(150,124,240,.45);color:#d9ccff}
+#ed-bar button#ed-bv{background:rgba(120,200,140,.16);border-color:rgba(120,200,140,.45);color:#c8f0d4}
 #ed-bar button#ed-x{background:rgba(224,86,86,.14);border-color:rgba(224,86,86,.4);color:#ffb4b4;font-size:13px}
 #ed-bar #ed-cnt{flex:1 1 auto;min-width:80px;text-align:center;font:600 11px system-ui,sans-serif;color:#cfd6e0;white-space:nowrap}`;
  document.head.appendChild(st);
@@ -182,6 +183,7 @@ function bar_(){
  const r2=document.createElement('div');r2.className='row';
  const ex=document.createElement('button');ex.id='ed-ex';ex.textContent='سحب +';ex.onclick=()=>extrudeSel();r2.appendChild(ex);
  const ins=document.createElement('button');ins.id='ed-in';ins.textContent='إنسِت';ins.onclick=()=>insetSel();r2.appendChild(ins);
+ const bv=document.createElement('button');bv.id='ed-bv';bv.textContent='شطف';bv.onclick=()=>bevelSel();r2.appendChild(bv);
  [['','حر'],['x','X'],['y','Y'],['z','Z']].forEach(([k,n])=>{const b=document.createElement('button');b.dataset.ax=k;b.textContent=n;b.className='ax';b.onclick=()=>{lockAxis=k||null;paintBar()};r2.appendChild(b)});
  bar.appendChild(r1);bar.appendChild(r2);
  document.body.appendChild(bar);
@@ -502,5 +504,162 @@ const _sel=window.select;
 if(typeof _sel==='function')window.select=function(o){if(on&&o&&o!==obj)return;return _sel.apply(this,arguments)};
 // hidden trigger for the v2 shell
 {const b=document.createElement('button');b.id='edopen';b.style.display='none';b.onclick=()=>{if(on)exit();else enter()};document.body.appendChild(b)}
-window.edApi={enter,exit,isOn:()=>on,mode:()=>mode,setMode,tapAt,extrude:extrudeSel,inset:insetSel,lock:(a)=>{lockAxis=a||null;paintBar();return lockAxis},lockAxis:()=>lockAxis,screen:()=>core?core.V.map(v=>{const s=scr(v.p);return [Math.round(s.x),Math.round(s.y)]}):[],pts:()=>selVerts().map(i=>({i,p:core.V[i].p.toArray().map(v=>+v.toFixed(3))})),moves:()=>window.__edMoves||0,state:()=>({on,mode,obj:obj&&obj.userData&&obj.userData.name,v:selV.size,e:selE.size,f:selF.size,V:core?core.V.length:0,E:core?core.E.length:0,F:core?core.F.length:0,T:core?core.T.length:0}),clearSel};
+
+// ---- شطف (bevel): cut the selected edges. Work is per FACE (a merged coplanar face moves as one),
+//      and every corner becomes one point per adjacent face, so the chamfer closes instead of tearing.
+function bevelSel(){
+ if(!selE.size){if(window.alert)alert('اختار ضلع أو أكتر (وضع الضلع) وبعدها شطف');return false}
+ const BK=(a,b)=>a<b?a+'_'+b:b+'_'+a;
+ const bev=new Set();let sum=0,cnt=0,minL=1e9;
+ selE.forEach(ei=>{const e=core.E[ei];if(!e)return;bev.add(BK(e.a,e.b));const L=core.V[e.a].p.distanceTo(core.V[e.b].p);sum+=L;cnt++;if(L<minL)minL=L});
+ if(!bev.size)return false;
+ const D=Math.max(1e-4,Math.min(sum/Math.max(cnt,1)*.22,minL*.42));
+ core.meshes.forEach(m=>m.updateWorldMatrix(true,false));
+ const perMesh=new Map();
+ core.meshes.forEach(m=>perMesh.set(m,{verts:[],tris:[],vmap:new Map(),inv:new THREE.Matrix4().copy(m.matrixWorld).invert(),skip:new Set()}));
+ const LP=new THREE.Vector3();
+ const addV=(m,wp,gi)=>{
+  const rec=perMesh.get(m);if(!rec)return -1;
+  const k=Math.round(wp.x*1e4)+','+Math.round(wp.y*1e4)+','+Math.round(wp.z*1e4);
+  let ni=rec.vmap.get(k);if(ni!==undefined)return ni;
+  LP.copy(wp).applyMatrix4(rec.inv);
+  const uv=m.geometry.attributes.uv;
+  let u0=0,v0=0;if(uv&&gi>=0&&gi<uv.count){u0=uv.getX(gi);v0=uv.getY(gi)}
+  rec.verts.push({p:[LP.x,LP.y,LP.z],uv:[u0,v0],n:[0,1,0]});
+  ni=rec.verts.length-1;rec.vmap.set(k,ni);return ni;
+ };
+ const tri=(rec,x,y,z,mat,nRef,top)=>{
+  const A=rec.verts[x].p,B=rec.verts[y].p,Cc=rec.verts[z].p;
+  const n=new THREE.Vector3(B[0]-A[0],B[1]-A[1],B[2]-A[2]).cross(new THREE.Vector3(Cc[0]-A[0],Cc[1]-A[1],Cc[2]-A[2]));
+  const flip=nRef&&n.dot(nRef)<0;
+  if(flip)rec.tris.push({a:-1-x,b:-1-z,c:-1-y,mat,top});else rec.tris.push({a:-1-x,b:-1-y,c:-1-z,mat,top});
+ };
+ // boundary loop of a merged face
+ const faceLoop=fi=>{
+  const F=core.F[fi],cn=new Map(),dir=new Map();
+  F.t.forEach(ti=>{const t=core.T[ti];for(let k=0;k<3;k++){const a=t.v[k],b=t.v[(k+1)%3],kk=a<b?a+'_'+b:b+'_'+a;
+   cn.set(kk,(cn.get(kk)||0)+1);if(!dir.has(kk))dir.set(kk,[a,b])}});
+  const nx=new Map();let st=null;
+  cn.forEach((n,kk)=>{if(n!==1)return;const d=dir.get(kk);nx.set(d[0],d[1]);if(st===null)st=d[0]});
+  if(st===null)return null;
+  const loop=[];let cur=st,g=0;
+  while(g++<20000){loop.push(cur);const n2=nx.get(cur);if(n2===undefined)return null;if(n2===st)break;cur=n2}
+  return loop.length>=3?loop:null;
+ };
+ // 1) every face that touches a selected edge shrinks along that edge, as one piece
+ const cpF=new Map(),shrunkF=new Set(),F0=core.F;
+ for(let fi=0;fi<F0.length;fi++){
+  const F=F0[fi],loop=faceLoop(fi);if(!loop)continue;
+  let any=false;
+  for(let i=0;i<loop.length;i++)if(bev.has(BK(loop[i],loop[(i+1)%loop.length]))){any=true;break}
+  if(!any)continue;
+  shrunkF.add(fi);
+  const N=F.n,C=new THREE.Vector3();
+  loop.forEach(vi=>C.add(core.V[vi].p));C.multiplyScalar(1/loop.length);
+  const m=new Map(),n=loop.length;
+  for(let i=0;i<n;i++){
+   const vi=loop[i],pv=core.V[vi].p,pr=core.V[loop[(i-1+n)%n]].p,nx2=core.V[loop[(i+1)%n]].p;
+   const d1=new THREE.Vector3().subVectors(pr,pv),d2=new THREE.Vector3().subVectors(nx2,pv);
+   const l1=d1.length(),l2=d2.length();
+   if(l1<1e-9||l2<1e-9){m.set(vi,pv.clone());continue}
+   d1.multiplyScalar(1/l1);d2.multiplyScalar(1/l2);
+   const in1=new THREE.Vector3().crossVectors(N,d1);if(in1.dot(C.clone().sub(pv))<0)in1.negate();in1.normalize();
+   const in2=new THREE.Vector3().crossVectors(N,d2);if(in2.dot(C.clone().sub(pv))<0)in2.negate();in2.normalize();
+   const o1=bev.has(BK(vi,loop[(i-1+n)%n]))?D:0;
+   const o2=bev.has(BK(vi,loop[(i+1)%n]))?D:0;
+   const A1=pv.clone().addScaledVector(in1,o1),A2=pv.clone().addScaledVector(in2,o2);
+   let pt=pv.clone();
+   const den=new THREE.Vector3().crossVectors(d1,d2).dot(N);
+   if(Math.abs(den)>1e-7){
+    const w=new THREE.Vector3().subVectors(A2,A1);
+    const sc=new THREE.Vector3().crossVectors(w,d2).dot(N)/den;
+    pt=A1.clone().addScaledVector(d1,sc);
+   }
+   m.set(vi,pt);
+  }
+  cpF.set(fi,m);
+  // emit the shrunk polygon
+  const t0=core.T[F.t[0]],mm=t0.m,rec=perMesh.get(mm);
+  if(!rec)continue;
+  const mat=matOf(mm,t0.g);
+  const cen=addV(mm,C,localIdx(mm,loop[0]));
+  const ids=loop.map(vi=>addV(mm,m.get(vi),localIdx(mm,vi)));
+  if(cen<0||ids.some(i=>i<0))continue;
+  for(let i=0;i<ids.length;i++)tri(rec,cen,ids[i],ids[(i+1)%ids.length],mat,N,0);
+  F.t.forEach(ti=>{const r2=perMesh.get(core.T[ti].m);if(r2)r2.skip.add(core.T[ti].g)});
+ }
+ if(!cpF.size)return false;
+ // 2) one chamfer quad per selected edge, between its two faces
+ core.E.forEach(e=>{
+  if(!bev.has(BK(e.a,e.b)))return;
+  const fs=[...new Set(e.t.map(ti=>core.fOf[ti]))];
+  // a room wall is stored twice (inside and outside copy): chamfer each side on its own,
+  // pairing the faces that carry the same material
+  const byMat=new Map();
+  fs.forEach(fi=>{const t0=e.t.find(t=>core.fOf[t]===fi);if(t0===undefined)return;
+   const T0=core.T[t0],mm0=T0.m,mi=matOf(mm0,T0.g);
+   const multi=Array.isArray(mm0.material)&&mm0.material.length>1;
+   const key=multi?mi:0;
+   const arr=byMat.get(key)||[];arr.push(fi);byMat.set(key,arr)});
+  byMat.forEach(arr=>{
+  if(arr.length!==2)return;
+  const m1=cpF.get(arr[0]),m2=cpF.get(arr[1]);
+  if(!m1||!m2)return;
+  const A1=m1.get(e.a),B1=m1.get(e.b),A2=m2.get(e.a),B2=m2.get(e.b);
+  if(!A1||!B1||!A2||!B2)return;
+  const t1=e.t.find(ti=>core.fOf[ti]===arr[0]);
+  const mm=core.T[t1].m,rec=perMesh.get(mm);if(!rec)return;
+  const mat=matOf(mm,core.T[t1].g);
+  const nAvg=core.F[arr[0]].n.clone().add(core.F[arr[1]].n);
+  const iA1=addV(mm,A1,localIdx(mm,e.a)),iB1=addV(mm,B1,localIdx(mm,e.b)),iA2=addV(mm,A2,localIdx(mm,e.a)),iB2=addV(mm,B2,localIdx(mm,e.b));
+  if([iA1,iB1,iA2,iB2].some(i=>i<0))return;
+  tri(rec,iA1,iB1,iB2,mat,nAvg,1);
+  tri(rec,iA1,iB2,iA2,mat,nAvg,1);
+  });
+ });
+ // 3) cap the hole at every vertex the bevel touched
+ const touched=new Set();
+ core.E.forEach(e=>{if(bev.has(BK(e.a,e.b))){touched.add(e.a);touched.add(e.b)}});
+ touched.forEach(vi=>{
+  const vp=core.V[vi].p,tris=core.vf[vi]||[],pts=[];let keepV=false;
+  tris.forEach(ti=>{
+   const fi=core.fOf[ti],m=cpF.get(fi);
+   if(m&&m.has(vi))pts.push(m.get(vi));else keepV=true;
+  });
+  if(keepV)pts.push(vp.clone());
+  const uniq=[];pts.forEach(q=>{if(!uniq.some(z=>z.distanceToSquared(q)<1e-12))uniq.push(q)});
+  if(uniq.length<3)return;
+  const n=new THREE.Vector3();tris.forEach(ti=>n.add(core.T[ti].n));
+  if(n.lengthSq()<1e-12)return;n.normalize();
+  const u=new THREE.Vector3(Math.abs(n.x)>.9?0:1,Math.abs(n.x)>.9?1:0,0);
+  u.crossVectors(n,u).normalize();
+  const w2=new THREE.Vector3().crossVectors(n,u);
+  const ang=q=>Math.atan2(q.clone().sub(vp).dot(w2),q.clone().sub(vp).dot(u));
+  uniq.sort((a,b)=>ang(a)-ang(b));
+  let area=0;for(let i=0;i<uniq.length;i++){const a=uniq[i].clone().sub(vp),b=uniq[(i+1)%uniq.length].clone().sub(vp);area+=new THREE.Vector3().crossVectors(a,b).dot(n)}
+  if(area<0)uniq.reverse();
+  let mm=null,mt=-1;tris.forEach(ti=>{if(!mm&&cpF.has(core.fOf[ti])){mm=core.T[ti].m;mt=ti}});
+  if(!mm)return;
+  const rec=perMesh.get(mm);if(!rec)return;
+  const gi=localIdx(mm,vi);
+  const cen=new THREE.Vector3();uniq.forEach(q=>cen.add(q));cen.multiplyScalar(1/uniq.length);
+  const ci=addV(mm,cen,gi),ring=uniq.map(q=>addV(mm,q,gi));
+  if(ci<0||ring.some(i=>i<0))return;
+  const mat=matOf(mm,core.T[mt].g);
+  for(let i=0;i<ring.length;i++)tri(rec,ci,ring[i],ring[(i+1)%ring.length],mat,n,1);
+ });
+ const tops=[];
+ perMesh.forEach((rec,m)=>{if(!rec.tris.length)return;commitMesh(m,rec.verts,rec.tris,rec.skip).forEach(t=>tops.push(t))});
+ if(!tops.length)return false;
+ core=buildCore(core.meshes);
+ paintBase();
+ const want=new Set();
+ tops.forEach(t=>{const ti=core.T.findIndex(x=>x.m===t.m&&x.g===t.fi);if(ti>=0)want.add(core.fOf[ti])});
+ selV.clear();selE.clear();selF.clear();want.forEach(f=>selF.add(f));
+ setMode('f');paintSel();hud();
+ if(obj)obj.userData.edited=true;
+ return true;
+}
+
+window.edApi={enter,exit,isOn:()=>on,mode:()=>mode,setMode,tapAt,extrude:extrudeSel,inset:insetSel,bevel:bevelSel,lock:(a)=>{lockAxis=a||null;paintBar();return lockAxis},lockAxis:()=>lockAxis,screen:()=>core?core.V.map(v=>{const s=scr(v.p);return [Math.round(s.x),Math.round(s.y)]}):[],pts:()=>selVerts().map(i=>({i,p:core.V[i].p.toArray().map(v=>+v.toFixed(3))})),moves:()=>window.__edMoves||0,state:()=>({on,mode,obj:obj&&obj.userData&&obj.userData.name,v:selV.size,e:selE.size,f:selF.size,V:core?core.V.length:0,E:core?core.E.length:0,F:core?core.F.length:0,T:core?core.T.length:0}),clearSel};
 })();
