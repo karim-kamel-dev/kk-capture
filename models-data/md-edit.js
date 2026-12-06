@@ -1741,7 +1741,7 @@ function bevelSel(){
         const arc=D-len;
         // 0.5 is the round arc; below it the profile leans toward the cut-away corner so it
         // takes more than a flat chamfer, above it leans out so it takes less
-        const amt=arc+(arc+0.5*len)*(PROF-0.5)*2;
+        const amt=arc+(arc+0.5*len)*(0.5-PROF)*2;
         const shape=4*t*(1-t);
         pt.addScaledVector(u2,amt*shape);
        }
@@ -1818,6 +1818,18 @@ function bevelSel(){
    DBG.rings.push([vi,ring.length]);
    const gi=localIdx(mm,vi);
    const C=new THREE.Vector3();ring.forEach(q=>C.add(q));C.multiplyScalar(1/ring.length);
+   // with segments the corner is a rounded cap, not a flat fan: its centre sits on the surface the
+   // profile describes, at the distance from the corner that the profile asks for, so the corner's
+   // volume follows the profile instead of climbing with the segment count
+   if(SEG>1){
+    const u3=C.clone().sub(core.V[vi].p);
+    const L3=u3.length();
+    if(L3>1e-9){
+     const PROF2=window.BEVEL_PROF===undefined?0.5:+window.BEVEL_PROF;
+     u3.multiplyScalar(1/L3);
+     C.copy(core.V[vi].p).addScaledVector(u3,D*(1+(PROF2-0.5)*0.8));
+    }
+   }
    const ci=addV(mm,C,gi);if(ci<0)return;
    const ids=ring.map(q=>addV(mm,q,gi));
    if(ids.some(i=>i<0))return;
