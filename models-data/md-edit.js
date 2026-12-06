@@ -1649,12 +1649,53 @@ function bevelSel(){
    const mat=matOf(mm,t0.g),N=core.F[fi].n;
    const flat=[];out.forEach(o=>o.pts.forEach(p=>flat.push(p)));
    DBG.faceOut.push([fi,out.length,flat.length]);DBG.rebuiltT+=core.F[fi].t.length;
-   const C=new THREE.Vector3();flat.forEach(p=>C.add(p));C.multiplyScalar(1/flat.length);
    const gi=localIdx(mm,out[0].vi);
-   const ci=addV(mm,C,gi);if(ci<0)return;
-   const ids=flat.map(p=>addV(mm,p,gi));
+   // the face is rebuilt from its own boundary, not a fan from a centre point: the loop keeps the
+   // face a real n-gon, so its shape survives and no extra vertex appears in the middle
+   const Q=[];
+   flat.forEach(p=>{if(!Q.length||Q[Q.length-1].distanceToSquared(p)>1e-16)Q.push(p)});
+   if(Q.length>1&&Q[0].distanceToSquared(Q[Q.length-1])<1e-16)Q.pop();
+   if(Q.length<3)return;
+   const uu2=new THREE.Vector3(Math.abs(N.x)>.9?0:1,Math.abs(N.x)>.9?1:0,0);
+   uu2.crossVectors(N,uu2).normalize();
+   const ww2=new THREE.Vector3().crossVectors(N,uu2);
+   const prj=Q.map(p=>[p.dot(uu2),p.dot(ww2)]);
+   let ar=0;
+   for(let i=0;i<Q.length;i++){const a2=prj[i],b2=prj[(i+1)%Q.length];ar+=a2[0]*b2[1]-a2[1]*b2[0]}
+   if(ar<0){Q.reverse();prj.reverse()}
+   const ids=Q.map(p=>addV(mm,p,gi));
    if(ids.some(i=>i<0))return;
-   for(let i=0;i<ids.length;i++){const a2=ids[i],b2=ids[(i+1)%ids.length];if(a2===b2)continue;tri(rec,ci,a2,b2,mat,N,0,'face')}
+   const idx=[...Q.keys()];
+   let guard=0;
+   while(idx.length>3&&guard++<400){
+    let cut=false;
+    for(let i=0;i<idx.length;i++){
+     const i0=idx[(i-1+idx.length)%idx.length],i1=idx[i],i2=idx[(i+1)%idx.length];
+     const a2=prj[i0],b2=prj[i1],c2=prj[i2];
+     const cr=(b2[0]-a2[0])*(c2[1]-a2[1])-(b2[1]-a2[1])*(c2[0]-a2[0]);
+     if(cr<=1e-12)continue;
+     let inside=false;
+     for(const j of idx){
+      if(j===i0||j===i1||j===i2)continue;
+      const q=prj[j];
+      const d1=(b2[0]-a2[0])*(q[1]-a2[1])-(b2[1]-a2[1])*(q[0]-a2[0]);
+      const d2=(c2[0]-b2[0])*(q[1]-b2[1])-(c2[1]-b2[1])*(q[0]-b2[0]);
+      const d3=(a2[0]-c2[0])*(q[1]-c2[1])-(a2[1]-c2[1])*(q[0]-c2[0]);
+      if(d1>=0&&d2>=0&&d3>=0){inside=true;break}
+     }
+     if(inside)continue;
+     if(ids[i0]!==ids[i1]&&ids[i1]!==ids[i2]&&ids[i0]!==ids[i2])tri(rec,ids[i0],ids[i1],ids[i2],mat,N,0,'face');
+     idx.splice(i,1);cut=true;break;
+    }
+    if(!cut)break;
+   }
+   if(idx.length===3&&ids[idx[0]]!==ids[idx[1]]&&ids[idx[1]]!==ids[idx[2]]&&ids[idx[0]]!==ids[idx[2]])
+    tri(rec,ids[idx[0]],ids[idx[1]],ids[idx[2]],mat,N,0,'face');
+   else if(idx.length>3){
+    const C=new THREE.Vector3();Q.forEach(p=>C.add(p));C.multiplyScalar(1/Q.length);
+    const ci=addV(mm,C,gi);
+    if(ci>=0)for(let i=0;i<ids.length;i++){const a2=ids[i],b2=ids[(i+1)%ids.length];if(a2!==b2)tri(rec,ci,a2,b2,mat,N,0,'face')}
+   }
    core.F[fi].t.forEach(ti=>{const r2=perMesh.get(core.T[ti].m);if(r2){r2.skip.add(core.T[ti].g);DBG.skipT++}});
   });
   // one chamfer strip per beveled edge, a grid over the profile (seg 1 is the plain chamfer)
