@@ -492,9 +492,53 @@ function healUVs(m,force){
  const N=V.map(v=>new THREE.Vector3().subVectors(v[1],v[0]).cross(new THREE.Vector3().subVectors(v[2],v[0])).normalize());
  const boxOf=(ti,k,NN2)=>{const p=V[ti][k];return boxUVat(p.x,p.y,p.z,NN2.x,NN2.y,NN2.z)};
  // where the object's healthy faces sit in uv, so a healed face lines up with them
- let ou=0,ov=0,on=0;
- tri.forEach((t,ti)=>{if(bad[ti])return;for(let k=0;k<3;k++){const b2=boxOf(ti,k,N[ti]);ou+=uv.getX(t[k])-b2[0];ov+=uv.getY(t[k])-b2[1];on++}});
- if(!on){ou=0;ov=0}else{ou/=on;ov/=on} // a whole patch can be dirty; then the plain box mapping is the reference
+ // fit the healthy faces' own mapping: uv = s*box + o. A legacy patch can carry its own scale,
+ // so a fixed 1:1 box projection stretches the healed faces against the ones that survived
+ let su=1,sv=1,ou=0,ov=0,on=0,mbx=0,mby=0,mau=0,mav=0;
+ const smp=[];
+ tri.forEach((t,ti)=>{if(bad[ti])return;for(let k=0;k<3;k++){const b2=boxOf(ti,k,N[ti]);
+  smp.push([b2[0],b2[1],uv.getX(t[k]),uv.getY(t[k])]);
+  mbx+=b2[0];mby+=b2[1];mau+=uv.getX(t[k]);mav+=uv.getY(t[k]);on++}});
+ const fitOn=arr=>{
+  let n2=arr.length;if(!n2)return null;
+  let bx=0,by=0,au=0,av=0;
+  arr.forEach(q=>{bx+=q[0];by+=q[1];au+=q[2];av+=q[3]});
+  bx/=n2;by/=n2;au/=n2;av/=n2;
+  let vx=0,cx=0,vy=0,cy=0;
+  arr.forEach(q=>{const dx=q[0]-bx,dy=q[1]-by;vx+=dx*dx;cx+=dx*(q[2]-au);vy+=dy*dy;cy+=dy*(q[3]-av)});
+  let a=vx>1e-9?cx/vx:1,b=vy>1e-9?cy/vy:1;
+  if(!isFinite(a)||Math.abs(a)<1e-6)a=1;
+  if(!isFinite(b)||Math.abs(b)<1e-6)b=1;
+  return {sx:a,sy:b,ox:au-a*bx,oy:av-b*by,n:n2};
+ };
+ if(on){
+  // one pass to drop samples that disagree with the rest (a half-broken face can still look clean),
+  // then fit again on what is left
+  const p1=fitOn(smp);
+  if(p1){
+   const res=q=>Math.abs(q[2]-(p1.sx*q[0]+p1.ox))+Math.abs(q[3]-(p1.sy*q[1]+p1.oy));
+   const rs=smp.map(res).sort((a,b)=>a-b);
+   const cut=Math.max(1e-4,rs[Math.floor(rs.length*.6)]*2);
+   const keep=smp.filter(q=>res(q)<=cut);
+   const p2=fitOn(keep.length>=6?keep:smp)||p1;
+   su=p2.sx;sv=p2.sy;ou=p2.ox;ov=p2.oy;on=p2.n;
+  }
+ }
+ // the first pass can miss a face that only lost one corner: once the object's own mapping is
+ // known, anything that does not sit on it is broken too
+ if(on>=6){
+  let grew=0;
+  tri.forEach((t,ti)=>{for(let k=0;k<3;k++){const b2=boxOf(ti,k,N[ti]);
+   if(Math.abs(su*b2[0]+ou-uv.getX(t[k]))>2e-3||Math.abs(sv*b2[1]+ov-uv.getY(t[k]))>2e-3){if(!bad[ti]){bad[ti]=true;grew++}break}}});
+  if(grew)for(let pass=0;pass<3;pass++){
+   const dirty=new Set();
+   tri.forEach((t,ti)=>{if(bad[ti])t.forEach(ci=>dirty.add(ci))});
+   let g2=0;
+   tri.forEach((t,ti)=>{if(bad[ti])return;if(t.some(ci=>dirty.has(ci))){bad[ti]=true;g2++}});
+   if(!g2)break;
+  }
+ }
+ window.__fit={on:+on,su:+su.toFixed(4),sv:+sv.toFixed(4),ou:+ou.toFixed(4),ov:+ov.toFixed(4),bad:bad.filter(x=>x).length,tris:tri.length};
  const NP=[],NU=[],NN=[],NI=[],map=new Map();
  const addCorner=(ci,u,v2)=>{
   const key=ci+'|'+u.toFixed(5)+'|'+v2.toFixed(5);
@@ -508,7 +552,7 @@ function healUVs(m,force){
   if(bad[ti])hf++;
   for(let k=0;k<3;k++){
    const ci=t[k];let u=uv.getX(ci),v2=uv.getY(ci);
-   if(bad[ti]){const b2=boxOf(ti,k,N[ti]);u=b2[0]+ou;v2=b2[1]+ov;healed++}
+   if(bad[ti]){const b2=boxOf(ti,k,N[ti]);u=su*b2[0]+ou;v2=sv*b2[1]+ov;healed++}
    NI.push(addCorner(ci,u,v2));
   }
  });
