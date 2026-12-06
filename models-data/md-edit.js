@@ -406,9 +406,11 @@ function matOf(m,fi){const gs=m.geometry&&m.geometry.groups;if(!gs||!gs.length)r
 function localIdx(m,cv){const r=core.V[cv].refs.find(r=>r.m===m);return r?r.gi:-1}
 // ---- uv continuation: a new corner takes the uv the source face's own mapping gives it ----
 function triUVof(m,g){
- const u=m.geometry&&m.geometry.attributes&&m.geometry.attributes.uv;if(!u)return null;
- const i=g*3;if(i+2>=u.count)return null;
- return [[u.getX(i),u.getY(i)],[u.getX(i+1),u.getY(i+1)],[u.getX(i+2),u.getY(i+2)]];
+ const g0=m.geometry,u=g0&&g0.attributes&&g0.attributes.uv;if(!u)return null;
+ const ix=g0.index?g0.index.array:null;
+ const a=ix?ix[g*3]:g*3,b=ix?ix[g*3+1]:g*3+1,c=ix?ix[g*3+2]:g*3+2;
+ if(a>=u.count||b>=u.count||c>=u.count)return null;
+ return [[u.getX(a),u.getY(a)],[u.getX(b),u.getY(b)],[u.getX(c),u.getY(c)]];
 }
 // the source triangle's corners (world) and uvs define a plane-to-uv map; any point on that
 // plane, or the same point pushed off it, continues the texture at the same scale
