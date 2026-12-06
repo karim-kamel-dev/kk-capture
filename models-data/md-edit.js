@@ -1546,6 +1546,173 @@ function bevelSel(){
   while(g++<20000){loop.push(cur);const n2=nx.get(cur);if(n2===undefined)return null;if(n2===st)break;cur=n2}
   return loop.length>=3?loop:null;
  };
+ // ===== VMesh port (Blender bmesh bevel, flat profile) =====
+ // Every point the bevel creates is stored once, keyed by the edge, the face and the vertex it
+ // belongs to. The shrunk faces, the chamfer strips and the corner patch all read the same cell,
+ // so they cannot disagree about where a point is - that disagreement is what tore the rim.
+ if(window.BEVEL_VM){
+  const SEG=Math.max(1,Math.min(8,(window.BEVEL_SEG|0)||1));
+  const ek2=(a,b)=>a<b?a+'_'+b:b+'_'+a;
+  const eiOf=new Map();core.E.forEach((e,i)=>eiOf.set(ek2(e.a,e.b),i));
+  const loops=new Map();
+  core.F.forEach((f,fi)=>{const l=faceLoop(fi);if(l)loops.set(fi,l)});
+  const cenF=new Map(),fv=new Map();
+  loops.forEach((l,fi)=>{
+   const c=new THREE.Vector3();l.forEach(vi=>c.add(core.V[vi].p));c.multiplyScalar(1/l.length);cenF.set(fi,c);
+   l.forEach(vi=>{const a=fv.get(vi)||[];a.push(fi);fv.set(vi,a)});
+  });
+  const touchedV=new Set();
+  core.E.forEach(e=>{if(bev.has(ek2(e.a,e.b))){touchedV.add(e.a);touchedV.add(e.b)}});
+  const vmP=new Map();
+  const cell=(ei,fi,vi)=>{
+   const k=ei+'|'+fi+'|'+vi;
+   let p=vmP.get(k);if(p)return p;
+   const e=core.E[ei],v=core.V[vi].p,o=core.V[e.a===vi?e.b:e.a].p;
+   const dir=new THREE.Vector3().subVectors(o,v);
+   const L=dir.length();dir.multiplyScalar(1/Math.max(L,1e-9));
+   const N=core.F[fi].n;
+   const inF=new THREE.Vector3().crossVectors(N,dir);
+   if(inF.dot(cenF.get(fi).clone().sub(v))<0)inF.negate();
+   inF.normalize();
+   const d=Math.min(D,L*0.42);
+   p=v.clone().addScaledVector(inF,d);
+   vmP.set(k,p);return p;
+  };
+  const dirTo=(vi,wi)=>{const d=new THREE.Vector3().subVectors(core.V[wi].p,core.V[vi].p);const L=d.length();if(L<1e-9)return d.set(0,0,0);return d.multiplyScalar(1/L)};
+  const cutPt=(vi,wi)=>core.V[vi].p.clone().addScaledVector(dirTo(vi,wi),Math.min(D,core.V[wi].p.distanceTo(core.V[vi].p)*0.42));
+  const facePts=new Map(),rebuilt=new Set();
+  const DBG=window.__vmdbg={F:core.F.length,loops:loops.size,noLoop:[],miss:[],rings:[],strips:0,skipT:0,rebuiltT:0,faceOut:[]};
+  core.F.forEach((f,fi)=>{
+   const l=loops.get(fi);if(!l){DBG.noLoop.push(fi);return;}
+   let want=false;
+   for(let i=0;i<l.length;i++){if(bev.has(ek2(l[i],l[(i+1)%l.length]))){want=true;break}}
+   if(!want)for(let i=0;i<l.length;i++)if(touchedV.has(l[i])){want=true;break}
+   if(!want)return;
+   rebuilt.add(fi);
+   const n=l.length,out=[];
+   for(let i=0;i<n;i++){
+    const vi=l[i],pr=l[(i-1+n)%n],nx2=l[(i+1)%n];
+    const k1=ek2(pr,vi),k2=ek2(vi,nx2);
+    const e1=eiOf.get(k1),e2=eiOf.get(k2);
+    const b1=e1!==undefined&&bev.has(k1),b2=e2!==undefined&&bev.has(k2);
+    const pts=[];
+    if(b1)pts.push(cell(e1,fi,vi));else if(b2)pts.push(cutPt(vi,pr));
+    if(b2)pts.push(cell(e2,fi,vi));else if(b1)pts.push(cutPt(vi,nx2));
+    if(!pts.length)pts.push(core.V[vi].p.clone());
+    out.push({vi,pts});
+   }
+   facePts.set(fi,out);
+  });
+  // faces rebuilt from the points they kept
+  facePts.forEach((out,fi)=>{
+   const t0=core.T[core.F[fi].t[0]],mm=t0.m,rec=perMesh.get(mm);if(!rec)return;
+   const mat=matOf(mm,t0.g),N=core.F[fi].n;
+   const flat=[];out.forEach(o=>o.pts.forEach(p=>flat.push(p)));
+   DBG.faceOut.push([fi,out.length,flat.length]);DBG.rebuiltT+=core.F[fi].t.length;
+   const C=new THREE.Vector3();flat.forEach(p=>C.add(p));C.multiplyScalar(1/flat.length);
+   const gi=localIdx(mm,out[0].vi);
+   const ci=addV(mm,C,gi);if(ci<0)return;
+   const ids=flat.map(p=>addV(mm,p,gi));
+   if(ids.some(i=>i<0))return;
+   for(let i=0;i<ids.length;i++){const a2=ids[i],b2=ids[(i+1)%ids.length];if(a2===b2)continue;tri(rec,ci,a2,b2,mat,N,0,'face')}
+   core.F[fi].t.forEach(ti=>{const r2=perMesh.get(core.T[ti].m);if(r2){r2.skip.add(core.T[ti].g);DBG.skipT++}});
+  });
+  // one chamfer strip per beveled edge, a grid over the profile (seg 1 is the plain chamfer)
+  const stripEnd=new Map();   // ei|vi -> [Vector3] across the profile, face 1 to face 2
+  core.E.forEach((e,ei)=>{
+   if(!bev.has(ek2(e.a,e.b)))return;
+   const fs=[...new Set(e.t.map(ti=>core.fOf[ti]))];
+   const byMat=new Map();
+   fs.forEach(fi=>{const t0=e.t.find(t=>core.fOf[t]===fi);if(t0===undefined)return;
+    const T0=core.T[t0],mm0=T0.m,mi=matOf(mm0,T0.g);
+    const multi=Array.isArray(mm0.material)&&mm0.material.length>1;
+    const key=multi?mi:0;
+    const arr=byMat.get(key)||[];arr.push(fi);byMat.set(key,arr)});
+   byMat.forEach(arr=>{
+    if(arr.length!==2)return;
+    const f1=arr[0],f2=arr[1];
+    if(!rebuilt.has(f1)||!rebuilt.has(f2))return;
+    const t1=e.t.find(ti=>core.fOf[ti]===f1);if(t1===undefined)return;
+    const mm=core.T[t1].m,rec=perMesh.get(mm);if(!rec)return;
+    const mat=matOf(mm,core.T[t1].g);
+    const nAvg=core.F[f1].n.clone().add(core.F[f2].n);
+    const ends={};
+    [e.a,e.b].forEach(vi=>{
+     const col=[];for(let s=0;s<=SEG;s++){const t=s/SEG;
+      col.push(cell(ei,f1,vi).clone().lerp(cell(ei,f2,vi),t))}
+     ends[vi]=col;
+     const prev=stripEnd.get(ei+'|'+vi);if(!prev||prev.length<col.length)stripEnd.set(ei+'|'+vi,col);
+    });
+    const giA=localIdx(mm,e.a),giB=localIdx(mm,e.b);
+    const A=ends[e.a].map(p=>addV(mm,p,giA)),B=ends[e.b].map(p=>addV(mm,p,giB));
+    if(A.some(i=>i<0)||B.some(i=>i<0))return;
+    DBG.strips++;
+    for(let s=0;s<SEG;s++){
+     tri(rec,A[s],B[s],B[s+1],mat,nAvg,1,'chamfer');
+     tri(rec,A[s],B[s+1],A[s+1],mat,nAvg,1,'chamfer');
+    }
+   });
+  });
+  // the corner patch: the ring of points this vertex now owns, in angular order
+  let patchN=0;
+  touchedV.forEach(vi=>{
+   const fs=fv.get(vi)||[];const pts=[];
+   fs.forEach(fi=>{const out=facePts.get(fi);if(!out)return;out.forEach(o=>{if(o.vi===vi)o.pts.forEach(p=>pts.push(p))})});
+   if(!pts.length){DBG.miss.push([vi,'nopts']);return}
+   const uniq=[];
+   pts.forEach(q=>{if(!uniq.some(z=>z.distanceToSquared(q)<1e-12))uniq.push(q)});
+   const n=new THREE.Vector3();fs.forEach(fi=>{if(core.F[fi])n.add(core.F[fi].n)});
+   if(n.lengthSq()<1e-12)return;n.normalize();
+   const vp=core.V[vi].p;
+   const u=new THREE.Vector3(Math.abs(n.x)>.9?0:1,Math.abs(n.x)>.9?1:0,0);
+   u.crossVectors(n,u).normalize();
+   const w2=new THREE.Vector3().crossVectors(n,u);
+   const ang=q=>Math.atan2(q.clone().sub(vp).dot(w2),q.clone().sub(vp).dot(u));
+   uniq.sort((a2,b2)=>ang(a2)-ang(b2));
+   let area=0;
+   for(let i=0;i<uniq.length;i++){const a2=uniq[i].clone().sub(vp),b2=uniq[(i+1)%uniq.length].clone().sub(vp);area+=new THREE.Vector3().crossVectors(a2,b2).dot(n)}
+   if(area<0)uniq.reverse();
+   // the strip end at this vertex runs from one face's cell to the other's; its interior points
+   // belong to the ring too, or seg > 1 leaves a gap at every corner
+   const ring=[...uniq];
+   core.E.forEach((e,ei)=>{
+    if(!bev.has(ek2(e.a,e.b)))return;
+    if(e.a!==vi&&e.b!==vi)return;
+    const col=stripEnd.get(ei+'|'+vi);if(!col||col.length<3)return;
+    const i0=ring.findIndex(q=>q.distanceToSquared(col[0])<1e-12);
+    const i1=ring.findIndex(q=>q.distanceToSquared(col[col.length-1])<1e-12);
+    if(i0<0||i1<0)return;
+    const ins=col.slice(1,-1).reverse();
+    ring.splice(i0+1,0,...ins);
+   });
+   if(ring.length<3){DBG.miss.push([vi,'ring'+ring.length]);return}
+   let mm=null,mt=-1;
+   fs.forEach(fi=>{if(!mm&&facePts.has(fi)){mt=core.F[fi].t[0];mm=core.T[mt].m}});
+   if(!mm){DBG.miss.push([vi,'nomat']);return}
+   const rec=perMesh.get(mm);if(!rec){DBG.miss.push([vi,'norec']);return}
+   DBG.rings.push([vi,ring.length]);
+   const gi=localIdx(mm,vi);
+   const C=new THREE.Vector3();ring.forEach(q=>C.add(q));C.multiplyScalar(1/ring.length);
+   const ci=addV(mm,C,gi);if(ci<0)return;
+   const ids=ring.map(q=>addV(mm,q,gi));
+   if(ids.some(i=>i<0))return;
+   const mat=matOf(mm,core.T[mt].g);
+   for(let i=0;i<ids.length;i++){const a2=ids[i],b2=ids[(i+1)%ids.length];if(a2===b2)continue;tri(rec,ci,a2,b2,mat,n,1,'cap');patchN++}
+  });
+  window.__vm={cells:vmP.size,faces:rebuilt.size,patches:patchN,seg:SEG};
+  const tops=[];
+  perMesh.forEach((rec,m)=>{if(!rec.tris.length)return;commitMesh(m,rec.verts,rec.tris,rec.skip).forEach(t=>tops.push(t))});
+  if(!tops.length)return false;
+  core=buildCore(core.meshes);
+  paintBase();
+  const want=new Set();
+  tops.forEach(t=>{const ti=core.T.findIndex(x=>x.m===t.m&&x.g===t.fi);if(ti>=0)want.add(core.fOf[ti])});
+  selV.clear();selE.clear();selF.clear();want.forEach(f=>selF.add(f));
+  setMode('f');paintSel();hud();
+  weldTJunctions();
+  if(obj)obj.userData.edited=true;
+  return true;
+ }
  // 1) every face that touches a selected edge shrinks along it. A corner the bevel reaches either
  // slides to one point (the offsets meet inside the face) or is cut across two points (the chamfer
  // ends on that face), so no face keeps its old square corner underneath the chamfer
@@ -1563,7 +1730,7 @@ function bevelSel(){
   shrunkF.add(fi);
   const N=F.n,C=new THREE.Vector3();
   loop.forEach(vi=>C.add(core.V[vi].p));C.multiplyScalar(1/loop.length);
-  const n=loop.length,mp=new Map(),mc=new Map();
+  const n=loop.length,mp=new Map(),mc=new Map(),info=[];
   for(let i=0;i<n;i++){
    const vi=loop[i],pv=core.V[vi].p;
    const pr=loop[(i-1+n)%n],nx2=loop[(i+1)%n];
@@ -1593,6 +1760,7 @@ function bevelSel(){
     mp.set(vi,pt);mc.set(vi,[pt.clone()]);continue;
    }
    const tv=touchedV.has(vi),c1=tv&&boundsShrunk(vi,pr),c2=tv&&boundsShrunk(vi,nx2);
+   if(window.__sh2)info.push({b1:+!!b1,b2:+!!b2,c1:+!!c1,c2:+!!c2});
    if(c1&&c2){const p1=pv.clone().addScaledVector(d1,D),p2=pv.clone().addScaledVector(d2,D);mc.set(vi,[p1,p2]);mp.set(vi,p1.clone())}
    else if(c1){const p1=pv.clone().addScaledVector(d1,D);mc.set(vi,[p1]);mp.set(vi,p1.clone())}
    else if(c2){const p2=pv.clone().addScaledVector(d2,D);mc.set(vi,[p2]);mp.set(vi,p2.clone())}
@@ -1600,6 +1768,8 @@ function bevelSel(){
   }
   cutF.set(fi,mc);
   if(mp.size)cpF.set(fi,mp);
+  if(window.__sh2&&Math.abs(N.y)>0.9)window.__sh2.push({ny:+N.y.toFixed(2),rows:loop.map((vi,i)=>({
+   br:info[i]||null,r:(mc.get(vi)||[]).map(q=>+Math.hypot(q.x,q.z).toFixed(3))}))});
   const t0=core.T[F.t[0]],mm=t0.m,rec=perMesh.get(mm);
   if(!rec)return true;
   const mat=matOf(mm,t0.g);
