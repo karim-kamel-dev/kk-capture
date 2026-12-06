@@ -1,11 +1,13 @@
 // ===== وضع النمذجة v2: أشكال أساسية + تحجيم لكل محور + إكسترودد حقيقي بقطع ملزوقة =====
 (function(){
-const SHAPES={'مكعب':()=>new THREE.BoxGeometry(1,1,1),'كورة':()=>new THREE.SphereGeometry(.5,24,16),'أسطوانة':()=>new THREE.CylinderGeometry(.5,.5,1,24),'منشور':()=>new THREE.CylinderGeometry(.5,.5,1,3)};
+const SHAPES={'مستوى':()=>new THREE.PlaneGeometry(1,1),'دايرة':()=>new THREE.CircleGeometry(.5,32),'مكعب':()=>new THREE.BoxGeometry(1,1,1),'كورة':()=>new THREE.SphereGeometry(.5,24,16),'كورة أيقو':()=>new THREE.IcosahedronGeometry(.5,1),'أسطوانة':()=>new THREE.CylinderGeometry(.5,.5,1,24),'مخروط':()=>new THREE.ConeGeometry(.5,1,24),'منشور':()=>new THREE.CylinderGeometry(.5,.5,1,3),'طارة':()=>new THREE.TorusGeometry(.35,.15,12,32),'شبكة مسطحة':()=>new THREE.PlaneGeometry(1,1,4,4)};
+const FLAT=new Set(['مستوى','دايرة','شبكة مسطحة']);
 function smesh(G){let m=null;G.traverse(o=>{if(!m&&o.isMesh&&!o.userData.shadow)m=o});return m}
 function meshList(G){const ms=[];G.traverse(c=>{if(c.isMesh&&!c.userData.shadow)ms.push(c)});return ms}
 window.addShape=function(name,x=0,z=0,ry=0,sc=1,col=null){
  const geo=SHAPES[name]();if(!geo)return null;geo.computeBoundingBox();
  const m=new THREE.Mesh(geo,new THREE.MeshStandardMaterial({color:0x4a6fa5,roughness:.8}));
+ if(FLAT.has(name))m.material.side=THREE.DoubleSide;
  m.userData.tint=1;m.position.y=-geo.boundingBox.min.y;
  const G=new THREE.Group();G.add(m);
  G.userData={name,sc,col,shape:name,ax:[1,1,1],pieces:[],geo0:[...geo.attributes.position.array],geo0i:geo.index?[...geo.index.array]:null};
