@@ -404,40 +404,77 @@ function applyMove(x,y){
 function matOf(m,fi){const gs=m.geometry&&m.geometry.groups;if(!gs||!gs.length)return 0;const p=fi*3;
  for(const gr of gs){if(p>=gr.start&&p<gr.start+gr.count)return gr.materialIndex}return 0}
 function localIdx(m,cv){const r=core.V[cv].refs.find(r=>r.m===m);return r?r.gi:-1}
+// ---- uv continuation: a new corner takes the uv the source face's own mapping gives it ----
+function triUVof(m,g){
+ const u=m.geometry&&m.geometry.attributes&&m.geometry.attributes.uv;if(!u)return null;
+ const i=g*3;if(i+2>=u.count)return null;
+ return [[u.getX(i),u.getY(i)],[u.getX(i+1),u.getY(i+1)],[u.getX(i+2),u.getY(i+2)]];
+}
+// the source triangle's corners (world) and uvs define a plane-to-uv map; any point on that
+// plane, or the same point pushed off it, continues the texture at the same scale
+function planeUV(P,UV,q){
+ const e1=new THREE.Vector3().subVectors(P[1],P[0]),e2=new THREE.Vector3().subVectors(P[2],P[0]);
+ const n=new THREE.Vector3().crossVectors(e1,e2);
+ if(n.lengthSq()<1e-16)return null;
+ n.normalize();
+ const d=new THREE.Vector3().subVectors(q,P[0]);
+ d.addScaledVector(n,-d.dot(n));
+ const a11=e1.dot(e1),a12=e1.dot(e2),a22=e2.dot(e2),b1=d.dot(e1),b2=d.dot(e2);
+ const det=a11*a22-a12*a12;if(Math.abs(det)<1e-12)return null;
+ const s=(b1*a22-b2*a12)/det,t=(a11*b2-a12*b1)/det;
+ return [UV[0][0]+s*(UV[1][0]-UV[0][0])+t*(UV[2][0]-UV[0][0]),
+         UV[0][1]+s*(UV[1][1]-UV[0][1])+t*(UV[2][1]-UV[0][1])];
+}
 function commitMesh(m,verts,tris,skip){
- const g=m.geometry,pos=g.attributes.position,uv=g.attributes.uv,nor=g.attributes.normal;
- const n0=pos.count,nA=verts.length;
- const P=new Float32Array((n0+nA)*3);P.set(pos.array.subarray(0,n0*3));
- const U=uv?new Float32Array((n0+nA)*2):null;if(U)U.set(uv.array.subarray(0,n0*2));
- const N=nor?new Float32Array((n0+nA)*3):null;if(N)N.set(nor.array.subarray(0,n0*3));
- verts.forEach((v,i)=>{const k=(n0+i)*3;P[k]=v.p[0];P[k+1]=v.p[1];P[k+2]=v.p[2];
-  if(N){N[k]=v.n[0];N[k+1]=v.n[1];N[k+2]=v.n[2]}
-  if(U){const u=(n0+i)*2;U[u]=v.uv[0];U[u+1]=v.uv[1]}});
+ const g=m.geometry,pos=g.attributes.position,uvA=g.attributes.uv,norA=g.attributes.normal;
  const idx=g.index?g.index.array:[...Array(pos.count).keys()];
  const gs=(g.groups&&g.groups.length)?g.groups:[{start:0,count:idx.length,materialIndex:0}];
+ const R=i=>i>=0?i:(-i-1);
+ // every triangle becomes three corners with their own uv and normal, so a vertex shared by a
+ // top face and a side wall can hold both mappings instead of smearing one of them
+ const cornerAt=ix=>({p:new THREE.Vector3().fromBufferAttribute(pos,ix),
+  uv:uvA?[uvA.getX(ix),uvA.getY(ix)]:null,n:norA?[norA.getX(ix),norA.getY(ix),norA.getZ(ix)]:null});
+ const corners=(a,b,c)=>[cornerAt(a),cornerAt(b),cornerAt(c)];
  const byMat=new Map();
  gs.forEach(gr=>{const arr=byMat.get(gr.materialIndex)||[];
-  for(let i=gr.start;i<gr.start+gr.count;i+=3){if(skip&&skip.has(i/3))continue;arr.push(idx[i],idx[i+1],idx[i+2])}byMat.set(gr.materialIndex,arr)});
- const added=new Map();
- const R=i=>i>=0?i:(n0+(-i-1));
- tris.forEach(t=>{const arr=byMat.get(t.mat)||[];const at=arr.length;arr.push(R(t.a),R(t.b),R(t.c));byMat.set(t.mat,arr);if(t.top)added.set(t,at)});
- const mats=[...byMat.keys()].filter(k=>byMat.get(k).length).sort((a,b)=>a-b);
- let total=0;mats.forEach(k=>total+=byMat.get(k).length);
- const NI=new Uint32Array(total),base=new Map();let o=0;
- mats.forEach(k=>{const arr=byMat.get(k);base.set(k,o);NI.set(arr,o);o+=arr.length});
+  for(let i=gr.start;i<gr.start+gr.count;i+=3){if(skip&&skip.has(i/3))continue;arr.push({c:corners(idx[i],idx[i+1],idx[i+2])})}
+  byMat.set(gr.materialIndex,arr)});
+ const tops=[];
+ tris.forEach(t=>{const arr=byMat.get(t.mat)||[];
+  let bad=false;
+  const C=[0,1,2].map(k=>{const ix=k===0?t.a:(k===1?t.b:t.c);
+   if(ix>=0){const o=cornerAt(ix);return {p:o.p,uv:(t.uv&&t.uv[k])||o.uv,n:o.n}}
+   const v=verts[R(ix)];
+   if(!v){bad=true;return {p:new THREE.Vector3(),uv:null,n:null}}
+   return {p:new THREE.Vector3(v.p[0],v.p[1],v.p[2]),uv:(t.uv&&t.uv[k])||v.uv||null,n:v.n||null}});
+  if(bad)return;
+  arr.push({c:C,top:!!t.top,ref:t});byMat.set(t.mat,arr)});
+ const mats=[...byMat.keys()].filter(k=>byMat.get(k).length).sort((a,b)=>(a===undefined?0:a)-(b===undefined?0:b));
+ const P=[],U=[],N=[],IDX=[],keyMap=new Map(),ng0=[];
+ const addCorner=c=>{
+  const k=[c.p.x.toFixed(4),c.p.y.toFixed(4),c.p.z.toFixed(4),c.uv?c.uv[0].toFixed(4):'x',c.uv?c.uv[1].toFixed(4):'x'].join('|');
+  let id=keyMap.get(k);
+  if(id===undefined){id=P.length/3;P.push(c.p.x,c.p.y,c.p.z);if(c.uv)U.push(c.uv[0],c.uv[1]);if(c.n)N.push(c.n[0],c.n[1],c.n[2]);keyMap.set(k,id)}
+  else if(N.length){const b=id*3;if(!N[b]&&!N[b+1]&&!N[b+2]&&c.n){N[b]=c.n[0];N[b+1]=c.n[1];N[b+2]=c.n[2]}}
+  return id};
+ let tri=0;
+ mats.forEach(k=>{const arr=byMat.get(k);const start=IDX.length;
+  arr.forEach(rec=>{const a=addCorner(rec.c[0]),b=addCorner(rec.c[1]),c=addCorner(rec.c[2]);
+   if(a===b||b===c||a===c)return;
+   IDX.push(a,b,c);if(rec.top)tops.push({m,fi:tri});tri++});
+  if(IDX.length>start)ng0.push({start,count:IDX.length-start,mat:k===undefined?0:k});
+ });
  const ng=new THREE.BufferGeometry();
- ng.setAttribute('position',new THREE.BufferAttribute(P,3));
- if(U)ng.setAttribute('uv',new THREE.BufferAttribute(U,2));
- if(N)ng.setAttribute('normal',new THREE.BufferAttribute(N,3));
- ng.setIndex(new THREE.BufferAttribute(NI,1));
- let st=0;mats.forEach(k=>{const arr=byMat.get(k);ng.addGroup(st,arr.length,k);st+=arr.length});
+ ng.setAttribute('position',new THREE.Float32BufferAttribute(P,3));
+ if(U.length===P.length/3*2)ng.setAttribute('uv',new THREE.Float32BufferAttribute(U,2));
+ if(N.length===P.length/3*3)ng.setAttribute('normal',new THREE.Float32BufferAttribute(N,3));
+ ng.setIndex(IDX);
+ ng0.forEach(gr=>ng.addGroup(gr.start,gr.count,gr.mat));
  ng.computeVertexNormals();
- if(ng.attributes.normal)ng.attributes.normal.needsUpdate=true;
  try{ng.computeBoundingSphere();ng.computeBoundingBox()}catch(e){}
  if(m.geometry&&m.geometry!==ng)m.geometry.dispose();
  m.geometry=ng;
- const out=[];added.forEach((at,t)=>out.push({m,fi:Math.floor((base.get(t.mat)+at)/3)}));
- return out;
+ return tops;
 }
 // ---- extrude slide: keep the pre-extrude mesh so the distance can be dragged ----
 let exSnap=null,exObj=null;
@@ -479,22 +516,26 @@ function doExtrude(frac){
  core.meshes.forEach(m=>m.updateWorldMatrix(true,false));
  const perMesh=new Map();
  core.meshes.forEach(m=>perMesh.set(m,{verts:[],tris:[],vmap:new Map(),inv3:new THREE.Matrix3().setFromMatrix4(new THREE.Matrix4().copy(m.matrixWorld).invert()),skip:new Set()}));
- const mkVert=(m,cv)=>{
+ const ZERO=new THREE.Vector3();
+ const mkVert=(m,cv,offv)=>{
   const rec=perMesh.get(m),gi=localIdx(m,cv);
   if(gi<0)return -1;
-  let ni=rec.vmap.get(cv);if(ni!==undefined)return ni;
+  const base=offv||off;
+  const key=base===ZERO?cv+':0':cv;
+  let ni=rec.vmap.get(key);if(ni!==undefined)return ni;
   const pos=m.geometry.attributes.position,uv=m.geometry.attributes.uv,nor=m.geometry.attributes.normal;
-  const lo2=off.clone().applyMatrix3(rec.inv3);
+  const lo2=base.clone().applyMatrix3(rec.inv3);
   const p=new THREE.Vector3().fromBufferAttribute(pos,gi).add(lo2);
   const nv={p:[p.x,p.y,p.z],uv:uv?[uv.getX(gi),uv.getY(gi)]:[0,0],n:nor?[nor.getX(gi),nor.getY(gi),nor.getZ(gi)]:[0,1,0]};
-  ni=rec.verts.length;rec.verts.push(nv);rec.vmap.set(cv,ni);return ni;
+  ni=rec.verts.length;rec.verts.push(nv);rec.vmap.set(key,ni);return ni;
  };
  // the moved face: the original one is dropped, this replaces it
  selTri.forEach(ti=>{
   const t=core.T[ti];const rec=perMesh.get(t.m);if(!rec)return;
   const tri=t.v.map(cv=>mkVert(t.m,cv));
   if(tri.some(i=>i<0))return;
-  rec.tris.push({a:-1-tri[0],b:-1-tri[1],c:-1-tri[2],mat:matOf(t.m,t.g),top:1});
+  const UVs=triUVof(t.m,t.g);
+  rec.tris.push({a:-1-tri[0],b:-1-tri[1],c:-1-tri[2],mat:matOf(t.m,t.g),top:1,uv:UVs||null});
   rec.skip.add(t.g);
  });
  // edges of the selection that still have a face outside it: bridge old edge to moved edge
@@ -508,11 +549,25 @@ function doExtrude(frac){
    if(!r||!r.out)continue;
    const ai=rec.vmap.get(a),bi=rec.vmap.get(b);
    if(ai===undefined||bi===undefined)continue;
-   const ao=localIdx(t.m,a),bo=localIdx(t.m,b);
-   if(ao<0||bo<0)continue;
+   const a0=mkVert(t.m,a,ZERO),b0=mkVert(t.m,b,ZERO);
+   if(a0<0||b0<0)continue;
    const mat=matOf(t.m,t.g);
-   rec.tris.push({a:ao,b:bo,c:-1-bi,mat});
-   rec.tris.push({a:ao,b:-1-bi,c:-1-ai,mat});
+   // the wall keeps the edge's uvs and continues up the pull at the same texel density, so a
+   // brick course carries on instead of smearing one stretched copy of the face texture
+   const UVs=triUVof(t.m,t.g);let wuv=null;
+   if(UVs){
+    const kk=[0,1,2].find(q=>{const v0=t.v[q],v1=t.v[(q+1)%3];return (v0===a&&v1===b)||(v0===b&&v1===a)});
+    if(kk!==undefined){
+     const pa=core.V[a].p,pb=core.V[b].p;
+     const ua=UVs[kk],ub=UVs[(kk+1)%3];
+     const du=ub[0]-ua[0],dv=ub[1]-ua[1],L=Math.hypot(du,dv)||1;
+     const px=-dv/L,py=du/L;
+     const dens=L/(pa.distanceTo(pb)||1),k2=step*dens;
+     wuv={ua,ub,a2:[ua[0]+px*k2,ua[1]+py*k2],b2:[ub[0]+px*k2,ub[1]+py*k2]};
+    }
+   }
+   rec.tris.push({a:-1-a0,b:-1-b0,c:-1-bi,mat,uv:wuv?[wuv.ua,wuv.ub,wuv.b2]:null});
+   rec.tris.push({a:-1-a0,b:-1-bi,c:-1-ai,mat,uv:wuv?[wuv.ua,wuv.b2,wuv.a2]:null});
   }});
  const tops=[];
  perMesh.forEach((rec,m)=>{if(!rec.tris.length)return;commitMesh(m,rec.verts,rec.tris,rec.skip.size?rec.skip:null).forEach(t=>tops.push(t))});
