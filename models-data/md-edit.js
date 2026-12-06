@@ -2,31 +2,38 @@
 // بيانات قابلة للتعديل (رؤوس موحّدة + أضلاع + أوش + جيران) قبل أي أداة.
 (function(){
 if(window.edApi||typeof THREE==='undefined'||typeof cam==='undefined'||typeof S==='undefined')return;
-let on=false,mode='v',obj=null,mesh=null,core=null;
+let on=false,mode='v',obj=null,mesh=null,meshes=[],core=null;
 const selV=new Set(),selE=new Set(),selF=new Set();
 let root=null,pV=null,pVH=null,lE=null,lEH=null,fF=null,bar=null;
 const COL={base:0x9fb4d6,sel:0xffd34d};
 
-function buildCore(m){
- const g=m.geometry,pos=g.attributes.position;
- const idx=g.index?Array.from(g.index.array):[...Array(pos.count).keys()];
+function buildCore(ms){
+ if(!Array.isArray(ms))ms=[ms];
  const K=(x,y,z)=>Math.round(x*1e4)+','+Math.round(y*1e4)+','+Math.round(z*1e4);
  const vmap=new Map(),V=[],T=[];
- for(let i=0;i+2<idx.length;i+=3){
-  const tri=[];
-  for(let k=0;k<3;k++){
-   const p=new THREE.Vector3().fromBufferAttribute(pos,idx[i+k]);
-   const kk=K(p.x,p.y,p.z);let id=vmap.get(kk);
-   if(id===undefined){id=V.length;V.push({p:p.clone(),g:[]});vmap.set(kk,id)}
-   V[id].g.push(idx[i+k]);
-   tri.push(id);
+ ms.forEach(m=>{
+  m.updateWorldMatrix(true,false);
+  const g=m.geometry,pos=g.attributes.position;
+  const idx=g.index?Array.from(g.index.array):[...Array(pos.count).keys()];
+  const tmp=new THREE.Vector3();
+  for(let i=0;i+2<idx.length;i+=3){
+   const tri=[];
+   for(let k=0;k<3;k++){
+    const gi=idx[i+k];
+    tmp.fromBufferAttribute(pos,gi).applyMatrix4(m.matrixWorld);
+    const kk=K(tmp.x,tmp.y,tmp.z);let id=vmap.get(kk);
+    if(id===undefined){id=V.length;V.push({p:tmp.clone(),refs:[]});vmap.set(kk,id)}
+    const vv=V[id];
+    if(!vv.refs.some(r=>r.m===m&&r.gi===gi))vv.refs.push({m,gi});
+    tri.push(id);
+   }
+   if(tri[0]===tri[1]||tri[1]===tri[2]||tri[0]===tri[2])continue;
+   const A=V[tri[0]].p,B=V[tri[1]].p,C=V[tri[2]].p;
+   const n=new THREE.Vector3().subVectors(B,A).cross(new THREE.Vector3().subVectors(C,A));
+   if(n.lengthSq()<1e-14)continue;
+   T.push({v:tri,n:n.normalize(),g:i/3,m});
   }
-  if(tri[0]===tri[1]||tri[1]===tri[2]||tri[0]===tri[2])continue;
-  const A=V[tri[0]].p,B=V[tri[1]].p,C=V[tri[2]].p;
-  const n=new THREE.Vector3().subVectors(B,A).cross(new THREE.Vector3().subVectors(C,A));
-  if(n.lengthSq()<1e-14)continue;
-  T.push({v:tri,n:n.normalize(),g:i/3});
- }
+ });
  const E=[],emap=new Map();
  T.forEach((t,ti)=>{for(let k=0;k<3;k++){
   const a=t.v[k],b=t.v[(k+1)%3],kk=a<b?a+'_'+b:b+'_'+a;
@@ -47,7 +54,7 @@ function buildCore(m){
  const vf=V.map(()=>[]),ve=V.map(()=>[]);
  T.forEach((t,ti)=>t.v.forEach(vi=>vf[vi].push(ti)));
  E2.forEach((e,ei)=>{ve[e.a].push(ei);ve[e.b].push(ei)});
- return {mesh:m,V,E:E2,T,F,fOf,vf,ve,emap:emap2};
+ return {meshes:ms,V,E:E2,T,F,fOf,vf,ve,emap:emap2};
 }
 
 function discTex(){
@@ -71,7 +78,7 @@ function paintBase(){
  lE=new THREE.LineSegments(eg,new THREE.LineBasicMaterial({color:COL.base,transparent:true,opacity:.75,depthTest:false,depthWrite:false}));
  lE.renderOrder=10;
  root.add(lE);root.add(pV);
- mesh.add(root);
+ (typeof S!=='undefined'&&S?S:mesh).add(root);
  paintSel();
 }
 function paintSel(){
@@ -102,7 +109,7 @@ function paintSel(){
 function clearSel(){selV.clear();selE.clear();selF.clear();paintSel();hud()}
 
 function scr(p){const r=document.getElementById('c').getBoundingClientRect();
- const v=p.clone().applyMatrix4(mesh.matrixWorld).project(cam);
+ const v=p.clone().project(cam);
  return {x:(v.x*.5+.5)*r.width+r.left,y:(-v.y*.5+.5)*r.height+r.top,z:v.z};}
 function pickVertex(x,y){
  let best=-1,bd=26;
@@ -119,10 +126,11 @@ function pickEdge(x,y){
 function pickFace(x,y){
  const r=document.getElementById('c').getBoundingClientRect();
  ray.setFromCamera(new THREE.Vector2((x-r.left)/r.width*2-1,-((y-r.top)/r.height)*2+1),cam);
- const h=ray.intersectObject(mesh,false)[0];
- if(!h||h.faceIndex==null)return -1;
- const ti=core.T.findIndex(t=>t.g===h.faceIndex);
- return ti>=0?core.fOf[ti]:-1;
+ const hits=ray.intersectObjects(core.meshes,false);
+ for(const h of hits){if(h.faceIndex==null)continue;
+  const ti=core.T.findIndex(t=>t.m===h.object&&t.g===h.faceIndex);
+  if(ti>=0)return core.fOf[ti]}
+ return -1;
 }
 function tapAt(x,y){
  if(mode==='v'){const i=pickVertex(x,y);if(i<0){clearSel();return}selV.has(i)?selV.delete(i):selV.add(i);paintSel();hud();return}
@@ -158,20 +166,27 @@ function setMode(m){mode=m;if(bar)[...bar.querySelectorAll('button[data-m]')].fo
  if(m==='v'){selE.clear();selF.clear()}else if(m==='e'){selV.clear();selF.clear()}else{selV.clear();selE.clear()}
  paintSel();hud();}
 function firstMesh(o){let m=null;o.traverse(x=>{if(!m&&x.isMesh&&!x.userData.shadow)m=x});return m}
-function enter(o){
+function bigMesh(o){let best=null,bt=-1;o.traverse(x=>{if(!x.isMesh||x.userData.shadow)return;
+ const g=x.geometry;if(!g||!g.attributes||!g.attributes.position)return;
+ const n=g.index?g.index.count:g.attributes.position.count;if(n>bt){bt=n;best=x}});return best}
+let lastTap=null;
+function meshesOf(o){const out=[];o.traverse(x=>{if(x.isMesh&&!x.userData.shadow&&x.geometry&&x.geometry.attributes&&x.geometry.attributes.position&&x.geometry.attributes.position.count)out.push(x)});return out}
+function enter(o,meshHint){
  if(on)exit();
  o=o||(typeof sel!=='undefined'?sel:null);
  if(!o){if(window.alert)alert('اختار مجسم من المشهد الأول');return false}
- const m=firstMesh(o);
- if(!m){if(window.alert)alert('المجسم ده مفيهوش شبكة قابلة للتعديل');return false}
- obj=o;mesh=m;core=buildCore(m);
- if(!core.T.length){if(window.alert)alert('الشبكة دي مش قابلة للتعديل');obj=mesh=core=null;return false}
+ let ms=meshesOf(o);
+ if(!ms.length){if(window.alert)alert('المجسم ده مفيهوش شبكة قابلة للتعديل');return false}
+ let tot=0;ms.forEach(m=>{tot+=(m.geometry.index?m.geometry.index.count:m.geometry.attributes.position.count)});
+ if(tot>240000){const big=bigMesh(o);ms=big?[big]:ms.slice(0,1)}
+ obj=o;meshes=ms;mesh=ms[0];core=buildCore(ms);
+ if(!core.T.length){if(window.alert)alert('الشبكة دي مش قابلة للتعديل');obj=mesh=null;meshes=[];core=null;return false}
  on=true;selV.clear();selE.clear();selF.clear();
  paintBase();setMode(mode);
  bar_().style.display='flex';
  const cv=document.getElementById('c');if(cv)cv.style.cursor='crosshair';
  window.__edOn=true;
- try{window.gizApi&&gizApi.show&&gizApi.show()}catch(e){}
+ try{if(window.gizApi&&gizApi.set){window.__edGiz=gizApi.mode();if(window.__edGiz!=='none')gizApi.set('none')}}catch(e){}
  return true;
 }
 function exit(){
@@ -181,7 +196,8 @@ function exit(){
  on=false;window.__edOn=false;
  if(bar)bar.style.display='none';
  selV.clear();selE.clear();selF.clear();
- obj=mesh=core=null;
+ obj=mesh=core=null;meshes=[];
+ try{if(window.__edGiz&&window.gizApi&&gizApi.set){gizApi.set(window.__edGiz)}window.__edGiz=null}catch(e){}
  const cv=document.getElementById('c');if(cv)cv.style.cursor='';
 }
 // ---- move tool: drag a selected vertex / edge / face ----
@@ -200,20 +216,23 @@ function startMove(x,y){
  const vs=selVerts();if(!vs.length)return false;
  const base=vs.map(i=>core.V[i].p.clone());
  const r=document.getElementById('c').getBoundingClientRect();
- const wp=mesh.getWorldPosition(new THREE.Vector3());
- const dist=cam.position.distanceTo(wp);
+ const ctr=new THREE.Vector3();vs.forEach(i=>ctr.add(core.V[i].p));ctr.multiplyScalar(1/vs.length);
+ const dist=cam.position.distanceTo(ctr);
  const hgt=2*Math.tan(cam.fov*Math.PI/360)*Math.max(.2,dist);
  const wpp=hgt/r.height;
- const inv=new THREE.Matrix4().copy(mesh.matrixWorld).invert();
- const rl=new THREE.Vector3().setFromMatrixColumn(cam.matrixWorld,0).transformDirection(inv);
- const ul=new THREE.Vector3().setFromMatrixColumn(cam.matrixWorld,1).transformDirection(inv);
+ const rl=new THREE.Vector3().setFromMatrixColumn(cam.matrixWorld,0).normalize();
+ const ul=new THREE.Vector3().setFromMatrixColumn(cam.matrixWorld,1).normalize();
  dragMv={vs,base,x,y,wpp,rl,ul};return true;
 }
 function syncGeom(vs){
- const pos=mesh.geometry.attributes.position;
- vs.forEach(vi=>core.V[vi].g.forEach(gi=>{const p=core.V[vi].p;pos.setXYZ(gi,p.x,p.y,p.z)}));
- pos.needsUpdate=true;
- try{mesh.geometry.computeVertexNormals();mesh.geometry.computeBoundingSphere();mesh.geometry.computeBoundingBox()}catch(e){}
+ const touched=new Set(),invs=new Map();
+ vs.forEach(vi=>core.V[vi].refs.forEach(r=>{
+  if(!invs.has(r.m))invs.set(r.m,new THREE.Matrix4().copy(r.m.matrixWorld).invert());
+  const p=core.V[vi].p.clone().applyMatrix4(invs.get(r.m));
+  r.m.geometry.attributes.position.setXYZ(r.gi,p.x,p.y,p.z);touched.add(r.m)}));
+ touched.forEach(m=>{const g=m.geometry;g.attributes.position.needsUpdate=true;
+  try{g.computeVertexNormals();if(g.attributes.normal)g.attributes.normal.needsUpdate=true;g.computeBoundingSphere();g.computeBoundingBox()}catch(e){}});
+ if(obj)obj.userData.edited=true;
 }
 function refreshOverlay(){
  if(!root)return;
@@ -254,10 +273,31 @@ window.addEventListener('pointerup',e=>{
  const wasTap=!d0.moved,mv=d0.mv;d0=null;dragMv=null;
  if(wasTap)tapAt(e.clientX,e.clientY);
 },true);
+// the room is a model too: tap a wall in object mode and it selects like any item
+(function(){
+ const cv=document.getElementById('c');if(!cv)return;
+ cv.addEventListener('pointerup',e=>{
+  if(window.__edOn)return;
+  try{
+   if(typeof reditOn!=='undefined'&&reditOn)return;
+   if(typeof room==='undefined'||typeof furn==='undefined'||typeof ray==='undefined')return;
+   const r=cv.getBoundingClientRect();
+   ray.setFromCamera(new THREE.Vector2((e.clientX-r.left)/r.width*2-1,-((e.clientY-r.top)/r.height)*2+1),cam);
+   const hf=ray.intersectObjects(furn.children,true).find(h=>h.object&&h.object.isMesh&&!h.object.userData.shadow);
+   const rm=[];room.traverse(x=>{if(x.isMesh&&!x.userData.shadow)rm.push(x)});
+   const hr=ray.intersectObjects(rm,false)[0];
+   if(hr&&(!hf||hr.distance<hf.distance)){
+    if(!room.userData.name)room.userData.name='الغرفة';
+    lastTap={obj:room,mesh:hr.object};
+    if(typeof sel==='undefined'||sel!==room)select(room);
+   }else if(hf){let o=hf.object;while(o&&o.parent!==furn)o=o.parent;if(o&&o.parent===furn)lastTap={obj:o,mesh:hf.object}}
+  }catch(err){}
+ },true);
+})();
 // keep the edited object selected while editing
 const _sel=window.select;
 if(typeof _sel==='function')window.select=function(o){if(on&&o&&o!==obj)return;return _sel.apply(this,arguments)};
 // hidden trigger for the v2 shell
 {const b=document.createElement('button');b.id='edopen';b.style.display='none';b.onclick=()=>{if(on)exit();else enter()};document.body.appendChild(b)}
-window.edApi={enter,exit,isOn:()=>on,mode:()=>mode,setMode,tapAt,pts:()=>selVerts().map(i=>({i,p:core.V[i].p.toArray().map(v=>+v.toFixed(3))})),moves:()=>window.__edMoves||0,state:()=>({on,mode,obj:obj&&obj.userData&&obj.userData.name,v:selV.size,e:selE.size,f:selF.size,V:core?core.V.length:0,E:core?core.E.length:0,F:core?core.F.length:0,T:core?core.T.length:0}),clearSel};
+window.edApi={enter,exit,isOn:()=>on,mode:()=>mode,setMode,tapAt,screen:()=>core?core.V.map(v=>{const s=scr(v.p);return [Math.round(s.x),Math.round(s.y)]}):[],pts:()=>selVerts().map(i=>({i,p:core.V[i].p.toArray().map(v=>+v.toFixed(3))})),moves:()=>window.__edMoves||0,state:()=>({on,mode,obj:obj&&obj.userData&&obj.userData.name,v:selV.size,e:selE.size,f:selF.size,V:core?core.V.length:0,E:core?core.E.length:0,F:core?core.F.length:0,T:core?core.T.length:0}),clearSel};
 })();
