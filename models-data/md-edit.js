@@ -1673,7 +1673,9 @@ function bevelSel(){
    if(arr.length>1)two=true;
    arr.forEach(q=>pts.push(q));
   });
-  if(two)return;
+  // this patch used to be skipped whenever a face had been cut into two points, on the assumption
+  // that the chamfer had already closed that corner. On a cylinder rim it had not, and the gap
+  // showed as a four point hole at the end of the bevel chain, so the patch is always built now
   if(kept)pts.push(vp.clone());
   const uniq=[];pts.forEach(q=>{if(!uniq.some(z=>z.distanceToSquared(q)<1e-12))uniq.push(q)});
   if(uniq.length<3)return;
