@@ -137,8 +137,14 @@ const GI={
  rot:SV('<path d="M12 4.6v14.2"/><ellipse cx="12" cy="12" rx="7" ry="4.1"/><path d="m17.4 10.1 2.7 1.9-2.7 1.9"/><circle cx="12" cy="20.6" r="1.05" fill="currentColor" stroke="none"/>'),
  scl:SV('<path d="M4 20.4v-8.6M4 20.4h8.6"/><path d="m4 20.4 5.8-5.8"/><rect x="12.6" y="3.4" width="8" height="8" rx="1.6"/>'),
  global:SV('<circle cx="12" cy="12" r="8.2"/><ellipse cx="12" cy="12" rx="4" ry="8.2"/><path d="M4 12h16"/>'),
- local:SV('<path d="M12 3.6 20 8v8l-8 4.4L4 16V8z"/><path d="M12 3.6v8.6M20 8l-8 4.2M4 8l8 4.2"/>')
+ local:SV('<path d="M12 3.6 20 8v8l-8 4.4L4 16V8z"/><path d="M12 3.6v8.6M20 8l-8 4.2M4 8l8 4.2"/>'),
+ edit:SV('<path d="M12 3.8 19.6 8v8L12 20.2 4.4 16V8z"/><path d="M12 3.8v8.4M19.6 8l-7.6 4.2M4.4 8l7.6 4.2"/><circle cx="12" cy="12.2" r="1.6" fill="currentColor" stroke="none"/><circle cx="12" cy="3.8" r="1.35" fill="currentColor" stroke="none"/><circle cx="19.6" cy="8" r="1.35" fill="currentColor" stroke="none"/><circle cx="4.4" cy="8" r="1.35" fill="currentColor" stroke="none"/>')
 };
+// ---- وضع تعديل الشبكة: قطعة في نفس الشريط، تدخل وتخرج، وتبان مقفولة لما مفيش مجسم مختار
+let eb=null;
+function canEdit(){try{if(typeof sel==='undefined'||!sel||!sel.parent)return false;let ok=false;sel.traverse(m=>{if(ok)return;if(m.isMesh&&m.geometry&&m.geometry.attributes&&m.geometry.attributes.position&&m.geometry.attributes.position.count)ok=true});return ok}catch(e){return false}}
+function edPaint(){if(!eb)return;const on=!!window.__edOn;eb.classList.toggle('on',on);const ok=on||canEdit();eb.disabled=!ok;eb.style.opacity=ok?'1':'.38';eb.style.pointerEvents=ok?'auto':'none'}
+function edClick(){try{if(window.__edOn){if(window.edApi)edApi.exit()}else if(window.edApi)edApi.enter()}catch(e){}setTimeout(edPaint,60);edPaint()}
 function seg(label,attr,val,icon){
  const b=document.createElement('button');b.innerHTML=icon||label;b.dataset[attr]=val;
  if(label&&window.viewApi&&viewApi.attachTip)viewApi.attachTip(b,label);
@@ -147,12 +153,17 @@ function seg(label,attr,val,icon){
 function mountStrip(strip){
  const sep=()=>{const d=document.createElement('div');d.className='rs-sep';return d};
  const frag=document.createDocumentFragment();
+ eb=document.createElement('button');eb.id='rs-ed';eb.innerHTML=GI.edit;eb.onclick=edClick;
+ if(window.viewApi&&viewApi.attachTip)viewApi.attachTip(eb,'تعديل الشبكة');
+ frag.appendChild(eb);frag.appendChild(sep());
  [['move','نقل'],['rot','تدوير'],['scl','تحجيم']].forEach(([k,t])=>frag.appendChild(seg(t,'g',k,GI[k])));
  frag.appendChild(seg('عام','a','global',GI.global));frag.appendChild(seg('محلي','a','local',GI.local));
  frag.appendChild(sep());
  strip.insertBefore(frag,strip.firstChild);
  tb=[...strip.querySelectorAll('button[data-g],button[data-a]')];
- paint();
+ paint();edPaint();
+ try{const _s=select;select=function(o){_s(o);edPaint()}}catch(e){}
+ let tries=0;const hook=setInterval(()=>{tries++;if(window.edApi){clearInterval(hook);const _e=edApi.enter,_x=edApi.exit;edApi.enter=function(){const r=_e.apply(this,arguments);edPaint();return r};edApi.exit=function(){const r=_x.apply(this,arguments);edPaint();return r};edPaint()}else if(tries>40)clearInterval(hook)},250);
 }
 if(strip)mountStrip(strip);else{const t=setInterval(()=>{const e=document.getElementById('rs-vm');if(e){clearInterval(t);mountStrip(e)}},150)}
 const st=document.createElement('style');
