@@ -57,7 +57,8 @@ function doIt(k,o){
  try{if(typeof draw==='function')draw()}catch(e){}
 }
 function down(e){
- if(e.target&&e.target.closest&&e.target.closest('#rs-vm,#rs-nav,#rs-pie,#rs-sheet,#rs-tabs,#rs-top,#rs-modes'))return;
+ if(window.__edOn)return;
+ if(e.target&&e.target.closest&&e.target.closest('#rs-vm,#rs-nav,#rs-pie,#rs-sheet,#rs-tabs,#rs-top,#rs-modes,#ed-bar'))return;
  press={x:e.clientX,y:e.clientY,id:e.pointerId,t:performance.now()};
  clearTimeout(timer);
  timer=setTimeout(()=>{

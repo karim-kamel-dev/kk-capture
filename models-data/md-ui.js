@@ -107,7 +107,7 @@ function cur(){try{return typeof sel!=='undefined'&&sel&&sel.parent?sel:null}cat
 EDIT.slice(0,5).concat([EDIT[7]]).forEach(t=>{const b=$('button',0,kbar,t[0]);b.title=t[1];b.onclick=()=>{const o=find(t[2]);if(o)o.click()}});
 const sname=$('b',0,kbar,'');kbar.insertBefore(sname,kbar.firstChild);
 // card handles
-const EX=new Set(['top','bot','tlbar','info','ku']);
+const EX=new Set(['top','bot','tlbar','info','ku','ed-bar']);
 function cards(){let n=0;for(const e of document.body.children){if(EX.has(e.id)||['CANVAS','SCRIPT','STYLE','BUTTON','VIDEO'].includes(e.tagName))continue;if(e.closest('#ku'))continue;const cs=getComputedStyle(e);if(cs.position!=='fixed'||cs.display==='none')continue;const r=e.getBoundingClientRect();if(r.height<50||r.height>innerHeight*0.72||!e.querySelector('button,input,select')||(e.innerText||'').replace(/⠿[^\n]*|✕|×/g,'').trim().length<2)continue;n++;
 if(!e.classList.contains('ku-card')){e.classList.add('ku-card');[...e.children].slice(0,3).forEach(c=>{if(c.className!=='ku-h'&&OT(c).length<30&&/اسحب من هنا/.test(OT(c)))c.style.display='none'});const h=$('div','ku-h',null,'⠿ اسحب الكارت');e.insertBefore(h,e.firstChild);const cx=document.createElement('button');cx.textContent='✕';cx.setAttribute('aria-label','close');cx.style.cssText='position:absolute;top:4px;inset-inline-end:6px;width:30px;height:26px;padding:0;z-index:2';cx.onclick=ev=>{ev.stopPropagation();e.style.display='none'};cx.onpointerdown=ev=>ev.stopPropagation();h.style.paddingInlineEnd='34px';h.appendChild(cx);
 let sx,sy,ox,oy,d=false;h.onpointerdown=ev=>{const rr=e.getBoundingClientRect();d=true;sx=ev.clientX;sy=ev.clientY;ox=rr.left;oy=rr.top;h.setPointerCapture(ev.pointerId);ev.preventDefault()};

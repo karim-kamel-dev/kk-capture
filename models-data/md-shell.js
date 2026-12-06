@@ -33,7 +33,7 @@ const MODES=[
   {k:'layers',n:'الطبقات',i:IC.layers,items:[['طبقات','#lyopen'],['أدوات','🧰 أدوات']]},EDITT]},
  {k:'model',n:'نمذجة',i:IC.mesh,pat:/Extrude|Bevel|Inset|مودلينج|الفيسات|فيس/,tools:[
   {k:'mdl',n:'مودلينج',i:IC.mesh,items:[['مودلينج+','🔷 مودلينج+']]},
-  {k:'faces',n:'الفيسات',i:IC.layers,items:[['محرر الفيسات','#qdopen'],['خامة فيس','🧱 خامة فيس']]},EDITT]},
+  {k:'faces',n:'الفيسات',i:IC.layers,items:[['تعديل الشبكة','#edopen'],['محرر الفيسات','#qdopen'],['خامة فيس','🧱 خامة فيس']]},EDITT]},
  {k:'look',n:'خامات',i:IC.look,pat:/خامة|خامات|إضاءة|لمب|بيئة|ظلال|سماء|ضباب/,tools:[
   {k:'room',n:'الغرفة',i:IC.room,room:true,items:[['وش خارجي','#xout'],['صور الوجوه','#bf'],['منظور داخلي','#bv'],['حرّر الغرفة','#redit']]},
   {k:'mat',n:'الخامات',i:IC.mat,items:[['خامات','#mtopen'],['لون','#col']]},
@@ -256,7 +256,7 @@ function setFab(p){if(p)phase=p;const f=fabInfo(),k=phase+f.l;if(k===fabKey)retu
 let fabAct=()=>{};
 fab.onclick=e=>{e.stopPropagation();fabAct()};
 // adoption of floating panels into the sheet
-const SKIP=new Set(['rs','ku','top','bot','kksvtoast','kksvbar','vwbar','kk-tlg','ku-set','scanov','rs-vm','rs-prog','lkp','kp','lp','cp','xout','xo-chip']);
+const SKIP=new Set(['rs','ku','top','bot','kksvtoast','kksvbar','vwbar','kk-tlg','ku-set','scanov','rs-vm','rs-prog','lkp','kp','lp','cp','xout','xo-chip','edopen','ed-bar','ed-cnt']);
 const seen=new WeakSet();
 function adopt(){
  const v=document.getElementById('vwbar');if(v&&v.parentElement!==vw)vw.appendChild(v);
@@ -303,4 +303,5 @@ window.rsShell={setState,renderTab,MODES,setMode,live,suggest};
 {const m=document.createElement('script');m.src='models-data/md-nav.js?v='+Date.now();document.body.appendChild(m)}
 {const m=document.createElement('script');m.src='models-data/md-pie.js?v='+Date.now();document.body.appendChild(m)}
 {const m=document.createElement('script');m.src='models-data/md-gizmo.js?v='+Date.now();document.body.appendChild(m)}
+{const m=document.createElement('script');m.src='models-data/md-edit.js?v='+Date.now();document.body.appendChild(m)}
 })();
