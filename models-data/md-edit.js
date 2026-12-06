@@ -144,7 +144,7 @@ function hud(){
 }
 function bar_(){
  if(bar)return bar;
- const st=document.createElement('style');st.textContent=`#ed-bar{position:fixed;left:8px;right:8px;bottom:calc(122px + env(safe-area-inset-bottom));z-index:79;display:none;flex-direction:column;gap:5px;direction:rtl;padding:5px;border-radius:14px;background:rgba(10,11,13,.93);border:1px solid rgba(255,255,255,.13);box-shadow:0 6px 22px rgba(0,0,0,.45)}
+ const st=document.createElement('style');st.textContent=`#ed-bar{position:fixed;left:8px;right:8px;bottom:calc(var(--rsH,122px) + env(safe-area-inset-bottom));z-index:79;display:none;flex-direction:column;gap:5px;direction:rtl;padding:5px;border-radius:14px;background:rgba(10,11,13,.93);border:1px solid rgba(255,255,255,.13);box-shadow:0 6px 22px rgba(0,0,0,.45)}
 #ed-bar .row{display:flex;align-items:center;gap:5px;flex-wrap:nowrap}
 #ed-bar button[data-m]{min-width:46px;padding:0 8px;display:flex;align-items:center;justify-content:center}
 #ed-bar button svg{width:17px;height:17px;display:block}
@@ -209,7 +209,7 @@ function enter(o,meshHint){
  paintBase();setMode(mode);
  bar_().style.display='flex';
  const cv=document.getElementById('c');if(cv)cv.style.cursor='crosshair';
- window.__edOn=true;
+ window.__edOn=true;try{const _sh=document.querySelector('#rs-sheet');if(_sh&&window.rsShell)window.rsShell.setState(+(_sh.dataset.s||0))}catch(e){}
  try{if(window.gizApi&&gizApi.set){window.__edGiz=gizApi.mode();if(window.__edGiz!=='none')gizApi.set('none')}}catch(e){}
  return true;
 }
@@ -217,7 +217,7 @@ function exit(){
  if(!on)return;
  clearRoot();
  if(root&&mesh)mesh.remove(root);
- on=false;window.__edOn=false;
+ on=false;window.__edOn=false;try{const _sh=document.querySelector('#rs-sheet');if(_sh&&window.rsShell)window.rsShell.setState(+(_sh.dataset.s||0))}catch(e){}
  if(bar)bar.style.display='none';
  selV.clear();selE.clear();selF.clear();
  obj=mesh=core=null;meshes=[];
