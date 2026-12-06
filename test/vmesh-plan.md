@@ -54,3 +54,44 @@ the mirror cells are the same vertices. Build order:
 5. Only then flip `window.BEVEL_VMESH` on.
 
 Nothing above is shipped; 2ffbf45 is what is live.
+
+## State: step 1 written, parked (2026-12-07)
+
+Step 1 (grid + canonical indices + shared profile sampling) was built behind `window.BEVEL_VMESH` and
+measured, then parked on the owner's instruction before any of it was committed to the app. The diff
+is `test/attempts/vmesh-step1.diff`; `models-data/md-edit.js` is back to the pushed state.
+
+What it did:
+
+- `cid(ei,fi,vi)` gives every (beveled edge, face, vertex) cell a numeric id and one `Vector3`.
+- `colOf(vi,ei,f1,f2)` samples the profile once per (vertex, cell pair) and caches it; a caller that
+  wants the column the other way round gets the same objects reversed.
+- the strip takes its two end columns from `colOf`; the corner ring is chained through the cells the
+  columns share, by object identity, instead of a distance walk over positions.
+
+Measured with the flag on, local server, default width:
+
+| case | seg | tris | open | nonman | euler | volume |
+|---|---|---|---|---|---|---|
+| cube_all12 | 1 | 60 | 0 | 0 | 2 | 0.7664 |
+| cube_all12 | 2 | 108 | 0 | 0 | 2 | 0.8543 |
+| cube_all12 | 4 | 204 | 0 | 0 | 2 | 0.8605 |
+| cube_all12 | 8 | 396 | 0 | 0 | 2 | 0.8633 |
+| cube_1face | 1 | 20 | 0 | 0 | 2 | 0.9174 |
+| cube_1face | 2 | 28 | 0 | 0 | 2 | 0.9292 |
+| cube_1face | 4 | 44 | 0 | 0 | 2 | 0.9260 |
+| cube_1edge | 2 | 20 | 0 | 0 | 2 | 0.9715 |
+| cube_3corner | 2 | 36 | 0 | 0 | 2 | 0.9432 |
+| cyl_vert7 | 2 | 148 | 0 | 0 | 2 | 0.7692 |
+| cyl_rim7 | 2 | 162 | 12 | 0 | -2 | 0.7759 |
+
+Topology on the clean cases is identical to the pushed path. Volume moves by up to 0.0005 on the cube
+(0.8538 -> 0.8543 at seg 2) because the corner ring is now ordered by the cells it shares rather than
+by a nearest-point walk, so the fan picks different diagonals. The rim case moves too (174 tris / 16
+open / euler -6 -> 162 / 12 / -2): still broken, differently.
+
+One hypothesis is now ruled out: the weld key. Re-keying `addV` with 15 significant digits instead of
+1e-4 gives byte-identical numbers on cube_all12 and cyl_vert7 at seg 2, so the tear is not rounding in
+the position match. Sharing by index is the only fix left, which is what this plan does.
+
+Not to be resumed until the owner asks.
