@@ -794,6 +794,98 @@ function dissolveFaces(){
  return true;
 }
 
+// ---- weld T-junctions: a vertex standing in the middle of an edge gets that edge
+// split on BOTH sides at once, so the shell is welded instead of just touching ----
+function weldTJunctions(tol){
+ if(!core)return 0;
+ const th=(tol===undefined||tol===null)?0.0015:tol;
+ const BK=(a,b)=>a<b?a+'_'+b:b+'_'+a;
+ const splits=new Map();
+ let count=0;
+ const ab=new THREE.Vector3(),ap=new THREE.Vector3();
+ core.E.forEach(e=>{
+  const A=core.V[e.a].p,B=core.V[e.b].p;
+  ab.subVectors(B,A);const L2=ab.lengthSq();
+  if(L2<1e-12)return;
+  const list=[];
+  core.V.forEach((v,j)=>{
+   if(j===e.a||j===e.b)return;
+   const t=ap.subVectors(v.p,A).dot(ab)/L2;
+   if(t<=0.02||t>=0.98)return;
+   const q=A.clone().addScaledVector(ab,t);
+   if(q.distanceTo(v.p)<=th)list.push({t,j});
+  });
+  if(list.length){
+   // skip a flat/collinear edge: splitting there would only make zero-area triangles
+   let flat=true;
+   (e.t||[]).forEach(ti=>{const t=core.T[ti];if(!t)return;
+    t.v.forEach(w=>{if(w===e.a||w===e.b)return;
+     const d=core.V[w].p.clone().sub(A);const cr=new THREE.Vector3().crossVectors(ab,d).length()/Math.sqrt(L2);
+     if(cr>th*4)flat=false})});
+   if(!flat){list.sort((p,q)=>p.t-q.t);splits.set(BK(e.a,e.b),list);count+=list.length}
+  }
+ });
+ if(!count)return 0;
+ const score=()=>{const em=new Map();
+  const K=v=>Math.round(v.x*1e4)+','+Math.round(v.y*1e4)+','+Math.round(v.z*1e4);
+  core.meshes.forEach(m=>{m.updateWorldMatrix(true,false);const g=m.geometry,pos=g.attributes.position;if(!pos)return;
+   const idx=g.index?Array.from(g.index.array):[...Array(pos.count).keys()];const tv=new THREE.Vector3();
+   for(let i=0;i+2<idx.length;i+=3){const ks=[0,1,2].map(k=>{tv.fromBufferAttribute(pos,idx[i+k]).applyMatrix4(m.matrixWorld);return K(tv)});
+    for(let k=0;k<3;k++){const a2=ks[k],b2=ks[(k+1)%3],kk=a2<b2?a2+'|'+b2:b2+'|'+a2;em.set(kk,(em.get(kk)||0)+1)}}});
+  let open=0,split=0;em.forEach(c=>{if(c===1)open++;else if(c>2)split++});return {open,split}};
+ const before=score();
+ const backup=core.meshes.map(m=>m.geometry.clone());
+ const perMesh=new Map();
+ core.meshes.forEach(m=>perMesh.set(m,{verts:[],tris:[],vmap:new Map(),inv:new THREE.Matrix4().copy(m.matrixWorld).invert(),skip:new Set()}));
+ const giOf=(m,cv)=>{
+  const rec=perMesh.get(m);
+  const refs=core.V[cv].refs;
+  for(let i=0;i<refs.length;i++)if(refs[i].m===m)return refs[i].gi;
+  const wp=core.V[cv].p;
+  const k=Math.round(wp.x*1e4)+','+Math.round(wp.y*1e4)+','+Math.round(wp.z*1e4);
+  let ni=rec.vmap.get(k);
+  if(ni!==undefined)return -1-ni;
+  const lp=wp.clone().applyMatrix4(rec.inv);
+  rec.verts.push({p:[lp.x,lp.y,lp.z],uv:[0,0],n:[0,1,0]});
+  ni=rec.verts.length-1;rec.vmap.set(k,ni);
+  return -1-ni;
+ };
+ let touched=0;
+ core.T.forEach(t=>{
+  const rec=perMesh.get(t.m);if(!rec)return;
+  const poly=[t.v[0]];
+  let hit=false;
+  for(let k=0;k<3;k++){
+   const a2=t.v[k],b2=t.v[(k+1)%3];
+   const sp=splits.get(BK(a2,b2));
+   if(sp){sp.forEach(o=>poly.push(o.j));hit=true}
+   poly.push(b2);
+  }
+  if(!hit)return;
+  touched++;
+  const mat=matOf(t.m,t.g);
+  rec.skip.add(t.g);
+  for(let q=1;q+1<poly.length;q++){
+   const A=giOf(t.m,poly[0]),B=giOf(t.m,poly[q]),C=giOf(t.m,poly[q+1]);
+   if(A===B||B===C||A===C)continue;
+   rec.tris.push({a:A,b:B,c:C,mat});
+  }
+ });
+ if(!touched)return 0;
+ perMesh.forEach((rec,m)=>{if(rec.skip.size)commitMesh(m,rec.verts,rec.tris,rec.skip)});
+ core=buildCore(core.meshes);
+ const after=score();
+ if(after.open>before.open||after.split>before.split){
+  core.meshes.forEach((m,i)=>{try{m.geometry.dispose()}catch(e){}m.geometry=backup[i].clone()});
+  core=buildCore(core.meshes);paintBase();
+  return 0;
+ }
+ backup.forEach(b=>{try{b.dispose()}catch(e){}});
+ paintBase();clearSel();hud();
+ if(obj)obj.userData.edited=true;
+ return count;
+}
+
 function doInset(fct){
  if(!selF.size){if(window.alert)alert('اختار وش الأول (وضع الوش) وبعدين إنسِت');return false}
  const F=(fct===undefined||fct===null)?.24:Math.max(.05,Math.min(.6,fct));
@@ -1055,11 +1147,12 @@ function bevelSel(){
  tops.forEach(t=>{const ti=core.T.findIndex(x=>x.m===t.m&&x.g===t.fi);if(ti>=0)want.add(core.fOf[ti])});
  selV.clear();selE.clear();selF.clear();want.forEach(f=>selF.add(f));
  setMode('f');paintSel();hud();
+ weldTJunctions();
  if(obj)obj.userData.edited=true;
  return true;
 }
 
-window.edApi={enter,exit,isOn:()=>on,mode:()=>mode,setMode,tapAt,extrude:extrudeSel,inset:insetSel,inseteach:insetEach,insetregion:insetRegion,merge:mergeByDistance,del:deleteSel,dissolve:dissolveFaces,insetslide:insetSlide,bevel:bevelSel,loopcut:loopCutSel,loopslide:loopSlide,lock:(a)=>{lockAxis=a||null;paintBar();return lockAxis},lockAxis:()=>lockAxis,screen:()=>core?core.V.map(v=>{const s=scr(v.p);return [Math.round(s.x),Math.round(s.y)]}):[],pts:()=>selVerts().map(i=>({i,p:core.V[i].p.toArray().map(v=>+v.toFixed(3))})),moves:()=>window.__edMoves||0,faces:()=>core?core.F.map((f,i)=>({i,n:f.n.toArray().map(v=>+v.toFixed(2))})):[],selFset:(arr)=>{selF.clear();(arr||[]).forEach(i=>{if(core&&core.F[i])selF.add(i)});paintSel();hud();return selF.size},state:()=>({on,mode,obj:obj&&obj.userData&&obj.userData.name,v:selV.size,e:selE.size,f:selF.size,V:core?core.V.length:0,E:core?core.E.length:0,F:core?core.F.length:0,T:core?core.T.length:0}),clearSel};
+window.edApi={enter,exit,isOn:()=>on,mode:()=>mode,setMode,tapAt,extrude:extrudeSel,inset:insetSel,inseteach:insetEach,insetregion:insetRegion,merge:mergeByDistance,weld:weldTJunctions,del:deleteSel,dissolve:dissolveFaces,insetslide:insetSlide,bevel:bevelSel,loopcut:loopCutSel,loopslide:loopSlide,lock:(a)=>{lockAxis=a||null;paintBar();return lockAxis},lockAxis:()=>lockAxis,screen:()=>core?core.V.map(v=>{const s=scr(v.p);return [Math.round(s.x),Math.round(s.y)]}):[],pts:()=>selVerts().map(i=>({i,p:core.V[i].p.toArray().map(v=>+v.toFixed(3))})),moves:()=>window.__edMoves||0,tj:()=>{if(!core)return 0;let n=0;const ab=new THREE.Vector3(),ap=new THREE.Vector3();core.E.forEach(e=>{const A=core.V[e.a].p,B=core.V[e.b].p;ab.subVectors(B,A);const L2=ab.lengthSq();if(L2<1e-12)return;core.V.forEach((v,i)=>{if(i===e.a||i===e.b)return;const t=ap.subVectors(v.p,A).dot(ab)/L2;if(t<=.02||t>=.98)return;const q=A.clone().addScaledVector(ab,t);if(q.distanceTo(v.p)<1.5e-3)n++})});return n},faces:()=>core?core.F.map((f,i)=>({i,n:f.n.toArray().map(v=>+v.toFixed(2))})):[],selFset:(arr)=>{selF.clear();(arr||[]).forEach(i=>{if(core&&core.F[i])selF.add(i)});paintSel();hud();return selF.size},state:()=>({on,mode,obj:obj&&obj.userData&&obj.userData.name,v:selV.size,e:selE.size,f:selF.size,V:core?core.V.length:0,E:core?core.E.length:0,F:core?core.F.length:0,T:core?core.T.length:0}),clearSel};
 })();
 
 // hidden hook so the sheet can reach the loop cut from anywhere
@@ -1114,3 +1207,14 @@ try{const mk=(id,fn)=>{const b=document.createElement('button');b.id=id;b.style.
  mk('delfaces',()=>{if(!selF.size&&window.alert)alert('اختار وش الأول (وضع الوش)');else deleteSel('f')});
  mk('dissolve',()=>dissolveFaces());
 }catch(e){}
+
+// hidden hook: weld T-junctions by hand
+try{const wh=document.createElement('button');wh.id='weld';wh.style.display='none';
+ wh.onclick=()=>{try{
+  const o=(on&&obj)?obj:((typeof items!=='undefined'&&items&&items.length)?items[0]:null);
+  if(!o){if(window.alert)alert('ضيف مجسم الأول');return}
+  if(!on){enter(o);if(window.alert)alert('دخل وضع التعديل الأول');return}
+  const n=weldTJunctions();
+  if(!n&&window.alert)alert('مفيش نقط واقفة في نص ضلع محتاجة لحام');
+ }catch(e){}};
+ document.body.appendChild(wh)}catch(e){}
