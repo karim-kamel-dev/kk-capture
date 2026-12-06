@@ -53,7 +53,7 @@ const worldPos=o=>{const p=new THREE.Vector3();o.getWorldPosition(p);return p};
 const worldQuat=o=>{const q=new THREE.Quaternion();o.getWorldQuaternion(q);return q};
 function place(){
  const o=curSel();if(!o){G.visible=false;return}
- G.visible=mode!=='none'&&!(window.__vmExport)&&!(typeof xBusy!=='undefined'&&xBusy);
+ G.visible=mode!=='none'&&!window.__edOn&&!(window.__vmExport)&&!(typeof xBusy!=='undefined'&&xBusy); // edit mode has its own handles
  const p=worldPos(o),q=worldQuat(o);
  G.position.copy(p);
  if(axes==='local')G.quaternion.copy(q);else G.quaternion.identity();
@@ -151,10 +151,22 @@ function roomReady(){try{return !!(typeof room!=='undefined'&&room&&room.childre
 function xoOn(){try{return !!(window.getOutside&&window.getOutside())}catch(e){return false}}
 function xoPaint(){if(!xb)return;const on=xoOn(),ok=roomReady()||on;xb.classList.toggle('on',on);xb.disabled=!ok;xb.style.opacity=ok?'1':'.38';xb.style.pointerEvents=ok?'auto':'none'}
 function xoClick(){try{if(window.setOutside)window.setOutside(!xoOn())}catch(e){}setTimeout(xoPaint,60);xoPaint()}
+// a press has to be readable on screen: the highlight alone is easy to miss, and in edit mode the
+// gizmo is hidden on purpose, so say what happened instead of leaving the button looking dead
+const NM={move:'نقل',rot:'تدوير',scl:'تحجيم',none:'المحاور مخفية'};
+function fb(attr){
+ let m=attr==='g'?('الأداة: '+NM[mode]):('المحور: '+(axes==='local'?'محلي':'عام'));
+ let why='';
+ try{if(window.__edOn)why=' · المحاور مخفية في وضع التعديل، بترجع لما تخرج'}catch(e){}
+ if(attr==='a'&&axes==='local'&&!why){
+  try{const o=curSel();if(o){const q=worldQuat(o);if(Math.abs(q.w)>0.9999)why=' · المجسم مش متدوّر، فالمحلي زي العام دلوقتي'}}catch(e){}
+ }
+ try{if(window.rsToast)window.rsToast(m+why,2000)}catch(e){}
+}
 function seg(label,attr,val,icon){
  const b=document.createElement('button');b.innerHTML=icon||label;b.dataset[attr]=val;
  if(label&&window.viewApi&&viewApi.attachTip)viewApi.attachTip(b,label);
- b.onclick=()=>{if(attr==='g')mode=(mode===val?'none':val);else axes=val;save();paint()};return b;
+ b.onclick=()=>{if(attr==='g')mode=(mode===val?'none':val);else axes=val;save();paint();fb(attr)};return b;
 }
 function mountStrip(strip){
  const sep=()=>{const d=document.createElement('div');d.className='rs-sep';return d};
@@ -187,5 +199,5 @@ if(shot)window.addEventListener('pointerdown',e=>{const t=e.target;if(t&&t.close
 const uc=window.updCam;
 if(typeof uc==='function')window.updCam=function(){uc.apply(this,arguments);place()};
 place();paint();
-window.gizApi={mode:()=>mode,axes:()=>axes,set(m){mode=m;save();paint()},setAxes(a){axes=a;save();paint()},show(){place();return G.visible}};
+window.gizApi={mode:()=>mode,axes:()=>axes,fb:fb,set(m){mode=m;save();paint()},setAxes(a){axes=a;save();paint()},show(){place();return G.visible}};
 })();
