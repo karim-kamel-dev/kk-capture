@@ -331,14 +331,20 @@ function commitMesh(m,verts,tris,skip){
 }
 function extrudeSel(){
  if(!selF.size){if(window.alert)alert('اختار وش الأول (وضع الوش) وبعدين سحب');return false}
- const sel=new Set(selF);
+ const sel0=new Set(selF);
+ // a room wall is stored twice (inner + outer copy of the same surface): extrude both so the wall moves as one slab
+ const fkey=f=>{const q=new Set();core.F[f].t.forEach(ti=>core.T[ti].v.forEach(v=>q.add(v)));return [...q].sort((a,b)=>a-b).join(',')};
+ const sel=new Set(sel0);const keys=new Set([...sel0].map(fkey));
+ core.F.forEach((f,fi)=>{if(!sel.has(fi)&&keys.has(fkey(fi)))sel.add(fi)});
+ const selTri=new Set();core.T.forEach((t,ti)=>{if(sel.has(core.fOf[ti]))selTri.add(ti)});
+ const dir=core.F[[...sel0][0]].n.clone().normalize();
  let lo=new THREE.Vector3(1e9,1e9,1e9),hi=new THREE.Vector3(-1e9,-1e9,-1e9);
- selF.forEach(fi=>core.F[fi].t.forEach(ti=>core.T[ti].v.forEach(vi=>{const p=core.V[vi].p;lo.min(p);hi.max(p)})));
+ selTri.forEach(ti=>core.T[ti].v.forEach(vi=>{const p=core.V[vi].p;lo.min(p);hi.max(p)}));
  const step=Math.max(.02,lo.distanceTo(hi)*.12);
- const off=core.F[[...sel][0]].n.clone().normalize().multiplyScalar(step);
+ const off=dir.clone().multiplyScalar(step);
  core.meshes.forEach(m=>m.updateWorldMatrix(true,false));
  const perMesh=new Map();
- core.meshes.forEach(m=>perMesh.set(m,{verts:[],tris:[],vmap:new Map(),inv3:new THREE.Matrix3().setFromMatrix4(new THREE.Matrix4().copy(m.matrixWorld).invert())}));
+ core.meshes.forEach(m=>perMesh.set(m,{verts:[],tris:[],vmap:new Map(),inv3:new THREE.Matrix3().setFromMatrix4(new THREE.Matrix4().copy(m.matrixWorld).invert()),skip:new Set()}));
  const mkVert=(m,cv)=>{
   const rec=perMesh.get(m),gi=localIdx(m,cv);
   if(gi<0)return -1;
@@ -349,32 +355,33 @@ function extrudeSel(){
   const nv={p:[p.x,p.y,p.z],uv:uv?[uv.getX(gi),uv.getY(gi)]:[0,0],n:nor?[nor.getX(gi),nor.getY(gi),nor.getZ(gi)]:[0,1,0]};
   ni=rec.verts.length;rec.verts.push(nv);rec.vmap.set(cv,ni);return ni;
  };
- core.T.forEach((t,ti)=>{
-  if(!sel.has(core.fOf[ti]))return;
-  const rec=perMesh.get(t.m);if(!rec)return;
+ // the moved face: the original one is dropped, this replaces it
+ selTri.forEach(ti=>{
+  const t=core.T[ti];const rec=perMesh.get(t.m);if(!rec)return;
   const tri=t.v.map(cv=>mkVert(t.m,cv));
   if(tri.some(i=>i<0))return;
   rec.tris.push({a:-1-tri[0],b:-1-tri[1],c:-1-tri[2],mat:matOf(t.m,t.g),top:1});
+  rec.skip.add(t.g);
  });
- const ec=new Map();
- core.T.forEach((t,ti)=>{
-  if(!sel.has(core.fOf[ti]))return;
-  for(let k=0;k<3;k++){const a=t.v[k],b=t.v[(k+1)%3],key=a<b?a+'_'+b:b+'_'+a;
-   const r=ec.get(key);if(r)r.n++;else ec.set(key,{a,b,n:1,m:t.m,g:t.g})}
- });
- ec.forEach(e=>{
-  if(e.n!==1)return;
-  const rec=perMesh.get(e.m);if(!rec)return;
-  const ai=rec.vmap.get(e.a),bi=rec.vmap.get(e.b);
-  if(ai===undefined||bi===undefined)return;
-  const ao=localIdx(e.m,e.a),bo=localIdx(e.m,e.b);
-  if(ao<0||bo<0)return;
-  const mat=matOf(e.m,e.g);
-  rec.tris.push({a:ao,b:bo,c:-1-bi,mat});
-  rec.tris.push({a:ao,b:-1-bi,c:-1-ai,mat});
- });
+ // edges of the selection that still have a face outside it: bridge old edge to moved edge
+ const em=new Map();
+ core.T.forEach((t,ti)=>{for(let k=0;k<3;k++){const a=t.v[k],b=t.v[(k+1)%3],kk=a<b?a+'_'+b:b+'_'+a;
+  let r=em.get(kk);if(!r){r={out:false};em.set(kk,r)}if(!selTri.has(ti))r.out=true}});
+ selTri.forEach(ti=>{
+  const t=core.T[ti];const rec=perMesh.get(t.m);if(!rec)return;
+  for(let k=0;k<3;k++){
+   const a=t.v[k],b=t.v[(k+1)%3],kk=a<b?a+'_'+b:b+'_'+a;const r=em.get(kk);
+   if(!r||!r.out)continue;
+   const ai=rec.vmap.get(a),bi=rec.vmap.get(b);
+   if(ai===undefined||bi===undefined)continue;
+   const ao=localIdx(t.m,a),bo=localIdx(t.m,b);
+   if(ao<0||bo<0)continue;
+   const mat=matOf(t.m,t.g);
+   rec.tris.push({a:ao,b:bo,c:-1-bi,mat});
+   rec.tris.push({a:ao,b:-1-bi,c:-1-ai,mat});
+  }});
  const tops=[];
- perMesh.forEach((rec,m)=>{if(!rec.tris.length)return;commitMesh(m,rec.verts,rec.tris).forEach(t=>tops.push(t))});
+ perMesh.forEach((rec,m)=>{if(!rec.tris.length)return;commitMesh(m,rec.verts,rec.tris,rec.skip.size?rec.skip:null).forEach(t=>tops.push(t))});
  if(!tops.length)return false;
  core=buildCore(core.meshes);
  paintBase();
