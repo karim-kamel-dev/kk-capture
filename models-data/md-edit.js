@@ -4,7 +4,7 @@
 if(window.edApi||typeof THREE==='undefined'||typeof cam==='undefined'||typeof S==='undefined')return;
 let on=false,mode='v',obj=null,mesh=null,meshes=[],core=null;
 const selV=new Set(),selE=new Set(),selF=new Set();
-let root=null,pV=null,pVH=null,lE=null,lEH=null,fF=null,bar=null;
+let root=null,pV=null,lE=null,fF=null,bar=null;
 const COL={base:0x9fb4d6,sel:0xffd34d};
 
 function buildCore(ms){
@@ -49,7 +49,12 @@ function buildCore(ms){
   F.push({t:grp,n:T[grp[0]].n.clone()});
  });
  const E2=[],emap2=new Map();
- E.forEach(e=>{const fs=new Set(e.t.map(ti=>fOf[ti]));if(fs.size<2)return;
+ E.forEach(e=>{
+  const fs=[...new Set(e.t.map(ti=>fOf[ti]))];
+  if(e.t.length>1){
+   if(fs.length===1)return;
+   if(fs.length===2&&Math.abs(F[fs[0]].n.dot(F[fs[1]].n))>0.9995)return;
+  }
   const kk=e.a<e.b?e.a+'_'+e.b:e.b+'_'+e.a;emap2.set(kk,E2.length);E2.push({a:e.a,b:e.b,t:e.t})});
  const vf=V.map(()=>[]),ve=V.map(()=>[]);
  T.forEach((t,ti)=>t.v.forEach(vi=>vf[vi].push(ti)));
@@ -65,17 +70,20 @@ function discTex(){
 }
 const DISC=discTex();
 
-function clearRoot(){if(root&&root.parent)root.parent.remove(root);root=null;pV=pVH=lE=lEH=fF=null;}
+function clearRoot(){if(root&&root.parent)root.parent.remove(root);root=null;pV=lE=fF=null;}
 function paintBase(){
  clearRoot();
  root=new THREE.Group();root.renderOrder=9;
- const vg=new THREE.BufferGeometry();vg.setAttribute('position',new THREE.Float32BufferAttribute(core.V.flatMap(v=>[v.p.x,v.p.y,v.p.z]),3));
- pV=new THREE.Points(vg,new THREE.PointsMaterial({size:9,sizeAttenuation:false,map:DISC,color:COL.base,transparent:true,depthTest:false,depthWrite:false}));
+ const vg=new THREE.BufferGeometry();
+ vg.setAttribute('position',new THREE.Float32BufferAttribute(core.V.flatMap(v=>[v.p.x,v.p.y,v.p.z]),3));
+ vg.setAttribute('color',new THREE.Float32BufferAttribute(new Array(core.V.length*3).fill(1),3));
+ pV=new THREE.Points(vg,new THREE.PointsMaterial({size:9,sizeAttenuation:false,map:DISC,color:0xffffff,vertexColors:true,transparent:true,depthTest:false,depthWrite:false}));
  pV.renderOrder=10;
  const eg=new THREE.BufferGeometry();const ep=[];
  core.E.forEach(e=>{const a=core.V[e.a].p,b=core.V[e.b].p;ep.push(a.x,a.y,a.z,b.x,b.y,b.z)});
  eg.setAttribute('position',new THREE.Float32BufferAttribute(ep,3));
- lE=new THREE.LineSegments(eg,new THREE.LineBasicMaterial({color:COL.base,transparent:true,opacity:.75,depthTest:false,depthWrite:false}));
+ eg.setAttribute('color',new THREE.Float32BufferAttribute(new Array(ep.length).fill(1),3));
+ lE=new THREE.LineSegments(eg,new THREE.LineBasicMaterial({color:0xffffff,vertexColors:true,transparent:true,opacity:.8,depthTest:false,depthWrite:false}));
  lE.renderOrder=10;
  root.add(lE);root.add(pV);
  (typeof S!=='undefined'&&S?S:mesh).add(root);
@@ -83,26 +91,17 @@ function paintBase(){
 }
 function paintSel(){
  if(!root)return;
- if(pVH){root.remove(pVH);pVH.geometry.dispose();pVH=null}
- if(lEH){root.remove(lEH);lEH.geometry.dispose();lEH=null}
+ const cb=new THREE.Color(COL.base),cs=new THREE.Color(COL.sel);
+ if(pV&&pV.geometry.attributes.color){const a=pV.geometry.attributes.color;
+  for(let i=0;i<core.V.length;i++){const c=selV.has(i)?cs:cb;a.setXYZ(i,c.r,c.g,c.b)}a.needsUpdate=true}
+ if(lE&&lE.geometry.attributes.color){const a=lE.geometry.attributes.color;let k=0;
+  core.E.forEach((e,i)=>{const c=selE.has(i)?cs:cb;for(let j=0;j<2;j++){a.setXYZ(k++,c.r,c.g,c.b)}});a.needsUpdate=true}
  if(fF){root.remove(fF);fF.geometry.dispose();fF=null}
- if(selV.size){
-  const a=[];selV.forEach(i=>{const p=core.V[i].p;a.push(p.x,p.y,p.z)});
-  const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(a,3));
-  pVH=new THREE.Points(g,new THREE.PointsMaterial({size:15,sizeAttenuation:false,map:DISC,color:COL.sel,transparent:true,depthTest:false,depthWrite:false}));
-  pVH.renderOrder=12;root.add(pVH);
- }
- if(selE.size){
-  const a=[];selE.forEach(i=>{const e=core.E[i];const p=core.V[e.a].p,q=core.V[e.b].p;a.push(p.x,p.y,p.z,q.x,q.y,q.z)});
-  const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(a,3));
-  lEH=new THREE.LineSegments(g,new THREE.LineBasicMaterial({color:COL.sel,depthTest:false,depthWrite:false}));
-  lEH.renderOrder=12;root.add(lEH);
- }
  if(selF.size){
   const a=[];
   selF.forEach(fi=>{core.F[fi].t.forEach(ti=>{const t=core.T[ti];t.v.forEach(vi=>{const p=core.V[vi].p;a.push(p.x,p.y,p.z)})})});
   const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(a,3));
-  fF=new THREE.Mesh(g,new THREE.MeshBasicMaterial({color:COL.sel,transparent:true,opacity:.45,side:THREE.DoubleSide,depthTest:false,depthWrite:false}));
+  fF=new THREE.Mesh(g,new THREE.MeshBasicMaterial({color:COL.sel,transparent:true,opacity:.4,side:THREE.DoubleSide,depthTest:false,depthWrite:false}));
   fF.renderOrder=11;root.add(fF);
  }
 }
@@ -145,20 +144,18 @@ function hud(){
 }
 function bar_(){
  if(bar)return bar;
- const st=document.createElement('style');st.textContent=`#ed-bar{position:fixed;top:calc(176px + env(safe-area-inset-top));left:8px;z-index:79;display:none;flex-direction:column;gap:6px;direction:rtl}
-#ed-bar .row{display:flex;gap:6px}
-#ed-bar button{min-height:38px;padding:0 12px;border-radius:11px;background:rgba(16,17,21,.92);border:1px solid rgba(255,255,255,.14);color:#dfe3ea;font:600 12px system-ui,sans-serif}
-#ed-bar button.on{background:rgba(76,201,240,.18);border-color:rgba(76,201,240,.6);color:#9fd8ff}
-#ed-bar #ed-cnt{font:600 11px system-ui,sans-serif;color:#8f96a3;padding:2px 4px}`;
+ const st=document.createElement('style');st.textContent=`#ed-bar{position:fixed;left:8px;right:8px;bottom:calc(122px + env(safe-area-inset-bottom));z-index:79;display:none;flex-direction:row;align-items:center;gap:5px;direction:rtl;padding:5px;border-radius:14px;background:rgba(10,11,13,.92);border:1px solid rgba(255,255,255,.13);box-shadow:0 6px 22px rgba(0,0,0,.45)}
+#ed-bar button{min-height:36px;padding:0 11px;border-radius:10px;background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.12);color:#e6eaf0;font:600 12px system-ui,sans-serif}
+#ed-bar button.on{background:rgba(76,201,240,.22);border-color:rgba(76,201,240,.65);color:#bfe8ff}
+#ed-bar button#ed-x{margin-inline-start:auto;color:#ffb4b4;background:rgba(224,86,86,.14);border-color:rgba(224,86,86,.4);font-size:13px}
+#ed-bar #ed-cnt{font:600 11px system-ui,sans-serif;color:#cfd6e0;padding:0 2px;white-space:nowrap}`;
  document.head.appendChild(st);
  bar=document.createElement('div');bar.id='ed-bar';
- const r1=document.createElement('div');r1.className='row';
- [['v','نقطة'],['e','ضلع'],['f','وش']].forEach(([k,n])=>{const b=document.createElement('button');b.dataset.m=k;b.textContent=n;b.onclick=()=>setMode(k);r1.appendChild(b)});
- const r2=document.createElement('div');r2.className='row';
- const x=document.createElement('button');x.textContent='✕ خروج';x.onclick=()=>exit();
+ [['v','نقطة'],['e','ضلع'],['f','وش']].forEach(([k,n])=>{const b=document.createElement('button');b.dataset.m=k;b.textContent=n;b.onclick=()=>setMode(k);bar.appendChild(b)});
  const c=document.createElement('div');c.id='ed-cnt';
- r2.appendChild(x);r2.appendChild(c);
- bar.appendChild(r1);bar.appendChild(r2);
+ bar.appendChild(c);
+ const x=document.createElement('button');x.id='ed-x';x.textContent='✕ خروج';x.onclick=()=>exit();
+ bar.appendChild(x);
  document.body.appendChild(bar);
  return bar;
 }
@@ -224,26 +221,29 @@ function startMove(x,y){
  const ul=new THREE.Vector3().setFromMatrixColumn(cam.matrixWorld,1).normalize();
  dragMv={vs,base,x,y,wpp,rl,ul};return true;
 }
-function syncGeom(vs){
+function syncGeom(vs,final){
  const touched=new Set(),invs=new Map();
  vs.forEach(vi=>core.V[vi].refs.forEach(r=>{
   if(!invs.has(r.m))invs.set(r.m,new THREE.Matrix4().copy(r.m.matrixWorld).invert());
   const p=core.V[vi].p.clone().applyMatrix4(invs.get(r.m));
   r.m.geometry.attributes.position.setXYZ(r.gi,p.x,p.y,p.z);touched.add(r.m)}));
+ // mid-drag: only positions; normals and bounds once, when the finger lifts
  touched.forEach(m=>{const g=m.geometry;g.attributes.position.needsUpdate=true;
+  if(!final)return;
   try{g.computeVertexNormals();if(g.attributes.normal)g.attributes.normal.needsUpdate=true;g.computeBoundingSphere();g.computeBoundingBox()}catch(e){}});
- if(obj)obj.userData.edited=true;
+ if(final&&obj)obj.userData.edited=true;
 }
 function refreshOverlay(){
  if(!root)return;
- const setP=(o,list)=>{if(!o)return;const a=o.geometry.attributes.position;
-  for(let i=0;i<list.length;i++)a.setXYZ(i,list[i].x,list[i].y,list[i].z);
-  a.needsUpdate=true;o.geometry.computeBoundingSphere()};
- setP(pV,core.V.map(v=>v.p));
- if(lE){const arr=[];core.E.forEach(e=>{arr.push(core.V[e.a].p);arr.push(core.V[e.b].p)});setP(lE,arr)}
- if(pVH){const arr=[];selV.forEach(i=>arr.push(core.V[i].p));setP(pVH,arr)}
- if(lEH){const arr=[];selE.forEach(i=>{const e=core.E[i];arr.push(core.V[e.a].p);arr.push(core.V[e.b].p)});setP(lEH,arr)}
- if(fF){const arr=[];selF.forEach(fi=>core.F[fi].t.forEach(ti=>core.T[ti].v.forEach(vi=>arr.push(core.V[vi].p))));setP(fF,arr)}
+ if(pV){const a=pV.geometry.attributes.position;
+  for(let i=0;i<core.V.length;i++){const p=core.V[i].p;a.setXYZ(i,p.x,p.y,p.z)}
+  a.needsUpdate=true;pV.geometry.computeBoundingSphere()}
+ if(lE){const a=lE.geometry.attributes.position;let k=0;
+  core.E.forEach(e=>{const p=core.V[e.a].p,q=core.V[e.b].p;a.setXYZ(k++,p.x,p.y,p.z);a.setXYZ(k++,q.x,q.y,q.z)});
+  a.needsUpdate=true;lE.geometry.computeBoundingSphere()}
+ if(fF){const a=fF.geometry.attributes.position;let k=0;
+  selF.forEach(fi=>core.F[fi].t.forEach(ti=>core.T[ti].v.forEach(vi=>{const p=core.V[vi].p;a.setXYZ(k++,p.x,p.y,p.z)})));
+  a.needsUpdate=true}
 }
 function applyMove(x,y){
  if(!dragMv)return;
@@ -251,7 +251,7 @@ function applyMove(x,y){
  const dx=x-dragMv.x,dy=y-dragMv.y;
  const d=dragMv.rl.clone().multiplyScalar(dx*dragMv.wpp).add(dragMv.ul.clone().multiplyScalar(-dy*dragMv.wpp));
  dragMv.vs.forEach((vi,k)=>{core.V[vi].p.copy(dragMv.base[k]).add(d)});
- syncGeom(dragMv.vs);refreshOverlay();
+ syncGeom(dragMv.vs,false);refreshOverlay();
 }
 // taps: capture on window; a real drag still orbits (page handlers keep running)
 let d0=null;
@@ -270,7 +270,8 @@ window.addEventListener('pointermove',e=>{
 },true);
 window.addEventListener('pointerup',e=>{
  if(!on||!d0||e.pointerId!==d0.id)return;
- const wasTap=!d0.moved,mv=d0.mv;d0=null;dragMv=null;
+ const wasTap=!d0.moved,mv=d0.mv,md=dragMv;d0=null;dragMv=null;
+ if(!wasTap&&md)try{syncGeom(md.vs,true)}catch(err){}
  if(wasTap)tapAt(e.clientX,e.clientY);
 },true);
 // the room is a model too: tap a wall in object mode and it selects like any item
