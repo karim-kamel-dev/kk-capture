@@ -1317,7 +1317,9 @@ function tint(o,c){o.userData.col=c;o.traverse(m=>{if(m.userData.tint)m.material
 function select(o){if(sel)sel.traverse(m=>{const a=Array.isArray(m.material)?m.material:[m.material];a.forEach(mm=>{if(mm&&mm.emissive)mm.emissive.setHex(0)})});sel=o;
  if(o&&o.userData&&o.userData.room)o.traverse(m=>{const a=Array.isArray(m.material)?m.material:[m.material];a.forEach(mm=>{if(mm&&mm.emissive)mm.emissive.setHex(0x16233a)})});
  else if(o)o.traverse(m=>m.material&&m.material.emissive&&m.material.emissive.setHex(0x223355));$('sel').textContent=o?o.userData.name+(o.userData.light?'':' ×'+(o.userData.sc==null?1:+o.userData.sc).toFixed(2)):'';lightUI()}
-$('add').onclick=()=>{const v=$('cat').value;if(v[1]==':'&&(v[0]=='k'||v[0]=='p'))addModel(v);else addItem(v)};
+$('add').onclick=()=>{const v=$('cat').value;const cp=(window.cur3&&window.cur3.on)?window.cur3.p:null;
+ const cx=cp?cp.x:0,cz=cp?cp.z:0;
+ if(v[1]==':'&&(v[0]=='k'||v[0]=='p'))addModel(v,cx,cz);else addItem(v,cx,cz)};
 $('glb').onclick=()=>$('glbf').click();
 $('glbf').onchange=e=>{const f=e.target.files[0];if(!f)return;f.arrayBuffer().then(buf=>new GLTFLoader().parse(buf,'',gl=>{
  const o=gl.scene,bb=new THREE.Box3().setFromObject(o),sz=bb.getSize(new THREE.Vector3());const k=1.0/Math.max(sz.x,sz.y,sz.z||1);

@@ -222,11 +222,15 @@ function bar_(){
  ['pointerup','pointerleave','pointercancel'].forEach(ev=>sn.addEventListener(ev,()=>{clearTimeout(sht);if(ev==='pointerup'&&!sfs){snapOn=!snapOn;paintSnap()}}));
  sn.onclick=()=>{};
  r2.appendChild(sn);
+ const cu=document.createElement('button');cu.id='ed-cur';cu.textContent='مؤشر';
+ cu.onclick=()=>{curArm=!curArm;paintCur();tip.textContent=curArm?'اضغط في الشاشة تحط المؤشر':'المؤشر اتقفل';tip.classList.add('on');setTimeout(()=>tip.classList.remove('on'),900)};
+ r2.appendChild(cu);
  [['','حر'],['x','X'],['y','Y'],['z','Z']].forEach(([k,n])=>{const b=document.createElement('button');b.dataset.ax=k;b.textContent=n;b.className='ax';b.onclick=()=>{lockAxis=k||null;paintBar()};r2.appendChild(b)});
  bar.appendChild(r1);bar.appendChild(r2);
  document.body.appendChild(bar);
  return bar;
 }
+function paintCur(){if(!bar)return;const b=bar.querySelector('#ed-cur');if(b)b.classList.toggle('on',curArm)}
 function paintSnap(){if(!bar)return;const b=bar.querySelector('#ed-sn');if(b)b.classList.toggle('on',snapOn)}
 function paintBar(){paintSnap();
  if(!bar)return;
@@ -356,6 +360,35 @@ function snapD(dv,d,px,py){
  d.x+=t.x-c.x;d.y+=t.y-c.y;d.z+=t.z-c.z;
  window.__snapLast={hit:'g',step:s};
  return d;
+}
+// ---- 3D cursor: a point you place with a tap; new objects appear there ----
+let curArm=false,curG=null;
+window.cur3={on:false,p:new THREE.Vector3()};
+function curObj(){
+ if(curG)return curG;
+ curG=new THREE.Group();curG.userData.name='مؤشر 3D';curG.visible=false;
+ const L=(a,b,c)=>{const g=new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(...a),new THREE.Vector3(...b)]);
+  const m=new THREE.LineBasicMaterial({color:c,depthTest:false,transparent:true,opacity:.95});const l=new THREE.Line(g,m);l.renderOrder=999;return l};
+ const k=.12;
+ curG.add(L([-k,0,0],[k,0,0],0xff5566),L([0,-k,0],[0,k,0],0x66dd77),L([0,0,-k],[0,0,k],0x5599ff));
+ const dot=new THREE.Mesh(new THREE.SphereGeometry(.022,10,8),new THREE.MeshBasicMaterial({color:0xffffff,depthTest:false}));
+ dot.renderOrder=1000;curG.add(dot);
+ S.add(curG);return curG;
+}
+function setCursor(v){
+ curObj().position.copy(v);curG.visible=true;window.cur3.on=true;window.cur3.p.copy(v);
+}
+function placeCursor(x,y){
+ const r=document.getElementById('c').getBoundingClientRect();
+ ray.setFromCamera(new THREE.Vector2((x-r.left)/r.width*2-1,-((y-r.top)/r.height)*2+1),cam);
+ const objs=(core&&core.meshes&&core.meshes.length)?core.meshes:(obj?meshesOf(obj):[]);
+ let hit=null;
+ if(objs.length)hit=ray.intersectObjects(objs,false)[0]||null;
+ if(!hit){const p=new THREE.Plane(new THREE.Vector3(0,1,0),0);const out=new THREE.Vector3();
+  if(ray.ray.intersectPlane(p,out))hit={point:out};}
+ if(!hit)return false;
+ setCursor(hit.point.clone());
+ return true;
 }
 function applyMove(x,y){
  if(!dragMv)return;
@@ -1211,7 +1244,7 @@ window.addEventListener('pointerup',e=>{
  if(!wasTap&&md)try{applyMove(e.clientX,e.clientY)}catch(err){}
  d0=null;dragMv=null;
  if(!wasTap&&md)try{syncGeom(md.vs,true)}catch(err){}
- if(wasTap)tapAt(e.clientX,e.clientY);
+ if(wasTap){if(curArm&&placeCursor(e.clientX,e.clientY)){curArm=false;paintCur()}else tapAt(e.clientX,e.clientY)}
 },true);
 // the room is a model too: tap a wall in object mode and it selects like any item
 (function(){
@@ -1397,7 +1430,7 @@ function bevelSel(){
  return true;
 }
 
-window.edApi={enter,exit,isOn:()=>on,mode:()=>mode,setMode,tapAt,extrude:extrudeSel,extrudeslide:extrudeSlide,inset:insetSel,inseteach:insetEach,insetregion:insetRegion,merge:mergeByDistance,shade:shadeSel,weld:weldTJunctions,del:deleteSel,dissolve:dissolveFaces,insetslide:insetSlide,bevel:bevelSel,loopcut:loopCutSel,loopslide:loopSlide,lock:(a)=>{lockAxis=a||null;paintBar();return lockAxis},lockAxis:()=>lockAxis,screen:()=>core?core.V.map(v=>{const s=scr(v.p);return [Math.round(s.x),Math.round(s.y)]}):[],pts:()=>selVerts().map(i=>({i,p:core.V[i].p.toArray().map(v=>+v.toFixed(3))})),moves:()=>window.__edMoves||0,tj:()=>{if(!core)return 0;let n=0;const ab=new THREE.Vector3(),ap=new THREE.Vector3();core.E.forEach(e=>{const A=core.V[e.a].p,B=core.V[e.b].p;ab.subVectors(B,A);const L2=ab.lengthSq();if(L2<1e-12)return;core.V.forEach((v,i)=>{if(i===e.a||i===e.b)return;const t=ap.subVectors(v.p,A).dot(ab)/L2;if(t<=.02||t>=.98)return;const q=A.clone().addScaledVector(ab,t);if(q.distanceTo(v.p)<1.5e-3)n++})});return n},dragpx:()=>({loop:(lcSnap&&lcSnap.px)||0,inset:(inSnap&&inSnap.px)||0}),faces:()=>core?core.F.map((f,i)=>({i,n:f.n.toArray().map(v=>+v.toFixed(2))})):[],selFset:(arr)=>{selF.clear();(arr||[]).forEach(i=>{if(core&&core.F[i])selF.add(i)});paintSel();hud();return selF.size},state:()=>({on,mode,obj:obj&&obj.userData&&obj.userData.name,v:selV.size,e:selE.size,f:selF.size,V:core?core.V.length:0,E:core?core.E.length:0,F:core?core.F.length:0,T:core?core.T.length:0}),clearSel,snap:(on_,fix)=>{if(on_!==undefined)snapOn=!!on_;if(fix!==undefined)snapFix=+fix||0;paintSnap();return {on:snapOn,step:snapStep()}},snapState:()=>({on:snapOn,fix:snapFix,step:snapStep(),last:window.__snapLast||null}),dragTest:(sx,sy,tx,ty)=>{if(!hitSel(sx,sy)||!startMove(sx,sy))return null;applyMove(tx,ty);const p=selVerts().map(i=>core.V[i].p.toArray().map(v=>+v.toFixed(3)));const l=window.__snapLast||null;dragMv=null;return {p,last:l}}};
+window.edApi={enter,exit,isOn:()=>on,mode:()=>mode,setMode,tapAt,extrude:extrudeSel,extrudeslide:extrudeSlide,inset:insetSel,inseteach:insetEach,insetregion:insetRegion,merge:mergeByDistance,shade:shadeSel,weld:weldTJunctions,del:deleteSel,dissolve:dissolveFaces,insetslide:insetSlide,bevel:bevelSel,loopcut:loopCutSel,loopslide:loopSlide,lock:(a)=>{lockAxis=a||null;paintBar();return lockAxis},lockAxis:()=>lockAxis,screen:()=>core?core.V.map(v=>{const s=scr(v.p);return [Math.round(s.x),Math.round(s.y)]}):[],pts:()=>selVerts().map(i=>({i,p:core.V[i].p.toArray().map(v=>+v.toFixed(3))})),moves:()=>window.__edMoves||0,tj:()=>{if(!core)return 0;let n=0;const ab=new THREE.Vector3(),ap=new THREE.Vector3();core.E.forEach(e=>{const A=core.V[e.a].p,B=core.V[e.b].p;ab.subVectors(B,A);const L2=ab.lengthSq();if(L2<1e-12)return;core.V.forEach((v,i)=>{if(i===e.a||i===e.b)return;const t=ap.subVectors(v.p,A).dot(ab)/L2;if(t<=.02||t>=.98)return;const q=A.clone().addScaledVector(ab,t);if(q.distanceTo(v.p)<1.5e-3)n++})});return n},dragpx:()=>({loop:(lcSnap&&lcSnap.px)||0,inset:(inSnap&&inSnap.px)||0}),faces:()=>core?core.F.map((f,i)=>({i,n:f.n.toArray().map(v=>+v.toFixed(2))})):[],selFset:(arr)=>{selF.clear();(arr||[]).forEach(i=>{if(core&&core.F[i])selF.add(i)});paintSel();hud();return selF.size},state:()=>({on,mode,obj:obj&&obj.userData&&obj.userData.name,v:selV.size,e:selE.size,f:selF.size,V:core?core.V.length:0,E:core?core.E.length:0,F:core?core.F.length:0,T:core?core.T.length:0}),clearSel,snap:(on_,fix)=>{if(on_!==undefined)snapOn=!!on_;if(fix!==undefined)snapFix=+fix||0;paintSnap();return {on:snapOn,step:snapStep()}},snapState:()=>({on:snapOn,fix:snapFix,step:snapStep(),last:window.__snapLast||null}),cursor:()=>({on:window.cur3.on,p:window.cur3.p.toArray().map(v=>+v.toFixed(3)),armed:curArm}),arm:(v)=>{curArm=!!v;paintCur();return curArm},place:(x,y)=>{const r=placeCursor(x,y);if(r)curArm=false;paintCur();return {ok:r,p:window.cur3.p.toArray().map(v=>+v.toFixed(3))}},dragTest:(sx,sy,tx,ty)=>{if(!hitSel(sx,sy)||!startMove(sx,sy))return null;applyMove(tx,ty);const p=selVerts().map(i=>core.V[i].p.toArray().map(v=>+v.toFixed(3)));const l=window.__snapLast||null;dragMv=null;return {p,last:l}}};
 })();
 
 // hidden hook so the sheet can reach the loop cut from anywhere
