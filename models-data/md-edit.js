@@ -473,12 +473,50 @@ function loopRing(ei){
   if(f<0)break;
   if(f===startFace){closed=ring.length>1;break}
   const loop=loopVerts(f);
-  if(!loop||loop.length!==4)break;
+  if(!loop||loop.length<3)break;
   let pos=-1;
-  for(let i=0;i<4;i++){const a2=loop[i],b2=loop[(i+1)%4];
+  for(let i=0;i<loop.length;i++){const a2=loop[i],b2=loop[(i+1)%loop.length];
    if((a2===e.a&&b2===e.b)||(a2===e.b&&b2===e.a)){pos=i;break}}
   if(pos<0)break;
-  const oa=loop[(pos+2)%4],ob=loop[(pos+3)%4];
+  let oa,ob;
+  if(loop.length===4){oa=loop[(pos+2)%4];ob=loop[(pos+3)%4]}
+  else if(loop.length>4){
+   // a cap (a pole fan folded into one face): cross it diagonally, to the far edge,
+   // so the ring keeps its direction instead of drifting sideways
+   const entryMid=core.V[e.a].p.clone().add(core.V[e.b].p).multiplyScalar(.5);
+   let bestE=-1,bestD=-1;
+   for(let i=0;i<loop.length;i++){
+    if(i===pos)continue;
+    const a2=loop[i],b2=loop[(i+1)%loop.length];
+    let idx=-1;
+    for(let q=0;q<core.E.length;q++){const x=core.E[q];
+     if((x.a===a2&&x.b===b2)||(x.a===b2&&x.b===a2)){idx=q;break}}
+    if(idx<0)continue;
+    const mid=core.V[a2].p.clone().add(core.V[b2].p).multiplyScalar(.5);
+    const d=mid.distanceTo(entryMid);
+    if(d>bestD){bestD=d;bestE=idx}
+   }
+   if(bestE<0)break;
+   const be=core.E[bestE];oa=be.a;ob=be.b;
+  }
+  else{
+   const c=loop[(pos+2)%3];
+   const dir=new THREE.Vector3().subVectors(core.V[e.b].p,core.V[e.a].p).normalize();
+   const cands=[loop[pos],loop[(pos+1)%3]];
+   let best=null,bestS=-2;
+   cands.forEach(cd=>{
+    const d=new THREE.Vector3().subVectors(core.V[c].p,core.V[cd].p).normalize();
+    const sc=Math.abs(d.dot(dir));
+    let other=-1;
+    for(let i=0;i<core.E.length;i++){const x=core.E[i];
+     if((x.a===cd&&x.b===c)||(x.a===c&&x.b===cd)){
+      const fs=[...new Set(x.t.map(ti=>core.fOf[ti]))];
+      if(fs.some(fi=>fi!==f)){other=i;break}}}
+    if(other>=0&&sc>bestS){bestS=sc;best=other}
+   });
+   if(best===null)break;
+   const be=core.E[best];oa=be.a;ob=be.b;
+  }
   let next=-1;
   for(let i=0;i<core.E.length;i++){const x=core.E[i];if(seenE.has(i))continue;
    if((x.a===oa&&x.b===ob)||(x.a===ob&&x.b===oa)){next=i;break}}
@@ -541,11 +579,12 @@ function doLoopCut(t){
  };
  const cut=new Set();
  core.F.forEach((F,fi)=>{
-  const loop=loopVerts(fi);if(!loop||loop.length!==4)return;
-  const hit=[];
-  for(let i=0;i<4;i++){const a=loop[i],b=loop[(i+1)%4];if(ringKeys.has(BK(a,b)))hit.push(i)}
+  const loop=loopVerts(fi);if(!loop||loop.length<3)return;
+  const n=loop.length,hit=[];
+  for(let i=0;i<n;i++){const a=loop[i],b=loop[(i+1)%n];if(ringKeys.has(BK(a,b)))hit.push(i)}
   if(hit.length!==2)return;
-  if((hit[0]+2)%4!==hit[1])return;
+  if(n===4&&(hit[0]+2)%4!==hit[1])return;
+  if(n===3&&Math.abs(hit[0]-hit[1])===2)return;
   cut.add(fi);
  });
  if(!cut.size){if(window.alert)alert('الحلقة لازم تعدي على أوجه مربعة');return false}
@@ -556,12 +595,42 @@ function doLoopCut(t){
   if(!rec)return;
   const mat=matOf(mm,t0.g);
   const V=i=>core.V[i].p;
-  const Pk=k=>ptOf.get(BK(loop[k],loop[(k+1)%4]));
+  const nn=loop.length;
+  const Pk=k=>ptOf.get(BK(loop[k],loop[(k+1)%nn]));
   let cut0=-1,cut1=-1;
-  for(let i=0;i<4;i++)if(ringKeys.has(BK(loop[i],loop[(i+1)%4]))){if(cut0<0)cut0=i;else cut1=i}
+  for(let i=0;i<nn;i++)if(ringKeys.has(BK(loop[i],loop[(i+1)%nn]))){if(cut0<0)cut0=i;else cut1=i}
   if(cut0<0||cut1<0)return;
   const p0=Pk(cut0),p1=Pk(cut1);
   if(!p0||!p1)return;
+  if(nn>4){
+   const chain=(from,to)=>{const out=[];let i=from;
+    for(let g=0;g<nn;g++){i=(i+1)%nn;out.push(V(loop[i]));if(i===to)break}
+    return out};
+   const emit=poly=>{
+    const ids=poly.map(z=>addV(mm,z));
+    if(ids.some(i=>i<0))return false;
+    for(let i=1;i+1<ids.length;i++)rec.tris.push({a:-1-ids[0],b:-1-ids[i],c:-1-ids[i+1],mat,top:1});
+    return true;
+   };
+   seams.add(skey(p0,p1));newSeams.push([p0.clone(),p1.clone()]);
+   emit([p1].concat(chain(cut1,cut0)).concat([p0]));
+   emit([p0].concat(chain(cut0,cut1)).concat([p1]));
+   F.t.forEach(ti=>{const r2=perMesh.get(core.T[ti].m);if(r2)r2.skip.add(core.T[ti].g)});
+   return;
+  }
+  if(nn===3){
+   const v0=loop[cut0],v1=loop[(cut0+1)%3],v2=loop[(cut1+1)%3];
+   const ids=[p0,p1,V(v1)].map(q=>addV(mm,q));
+   if(ids.some(i=>i<0))return;
+   seams.add(skey(p0,p1));newSeams.push([p0.clone(),p1.clone()]);
+   rec.tris.push({a:-1-ids[0],b:-1-ids[1],c:-1-ids[2],mat,top:1});
+   const qq=[p0,V(v0),V(v2),p1].map(z=>addV(mm,z));
+   if(qq.some(i=>i<0))return;
+   rec.tris.push({a:-1-qq[0],b:-1-qq[1],c:-1-qq[2],mat,top:1});
+   rec.tris.push({a:-1-qq[0],b:-1-qq[2],c:-1-qq[3],mat,top:1});
+   F.t.forEach(ti=>{const r2=perMesh.get(core.T[ti].m);if(r2)r2.skip.add(core.T[ti].g)});
+   return;
+  }
   const emitQuad=(a0,b0,c0,d0)=>{
    const ids=[a0,b0,c0,d0].map(q=>addV(mm,q));
    if(ids.some(i=>i<0))return;
