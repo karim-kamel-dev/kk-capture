@@ -157,5 +157,8 @@ async function boot(){
   restart();
 }
 if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',boot);else setTimeout(boot,1200);
-window.kkSaveApi={save,all,restore,grab:snap,share,pack};
+window.kkSaveApi={save,all,restore,grab:snap,share,pack,
+ setGap:ms=>{gap=Math.max(1000,+ms||2500);restart();return gap},
+ enable:on=>{if(on){restart();return true}if(iv){clearInterval(iv);iv=null}return false},
+ state:()=>({gap,on:!!iv})};
 })();

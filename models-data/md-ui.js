@@ -5,15 +5,26 @@ let st={mode:'A',sw:0,L:60,grad:false,selbar:true,icons:false,small:false,rec:[]
 try{Object.assign(st,JSON.parse(localStorage.getItem(LS)||'{}'))}catch(e){}
 const save=()=>{try{localStorage.setItem(LS,JSON.stringify(st))}catch(e){}};
 // ---- الإعدادات الحقيقية: كل مفتاح هنا بيغيّر حاجة على الشاشة ----
-const SL='kk_set',SET={toast:1,hints:1,snap:0,snapStep:0.25,giz:1,undo:80,heal:1};
+const SL='kk_set',SET={toast:1,hints:1,snap:0,snapStep:0.25,giz:1,undo:80,heal:1,keyOn:1,keyStr:1,shade:'',accent:'',save:1,saveGap:2500,ui:1};
 try{Object.assign(SET,JSON.parse(localStorage.getItem(SL)||'{}'))}catch(e){}
 const saveSet=()=>{try{localStorage.setItem(SL,JSON.stringify(SET))}catch(e){}};
 function applySet(){
  window.__hints=SET.hints?1:0;
  window.__gizK=+SET.giz||1;window.__undoMax=+SET.undo||80;window.__healOn=SET.heal?1:0;
  try{if(window.gizApi&&gizApi.size)gizApi.size(window.__gizK)}catch(e){}
+ try{const L=keyLight();if(L){if(L.userData._kb===undefined)L.userData._kb=L.intensity||1;
+  L.visible=SET.keyOn!==0;L.intensity=(L.userData._kb)*(+SET.keyStr||1)}}catch(e){}
+ try{if(SET.accent){document.documentElement.style.setProperty('--accent',SET.accent);document.documentElement.style.setProperty('--ac',SET.accent)}
+  else{document.documentElement.style.removeProperty('--accent');document.documentElement.style.removeProperty('--ac')}}catch(e){}
+ try{if(window.kkSaveApi&&kkSaveApi.setGap){kkSaveApi.setGap(+SET.saveGap||2500);kkSaveApi.enable(SET.save!==0)}}catch(e){}
+ try{['rs-top','rs-modes','rs-vm','rs-tabs','rs-sheet','ed-bar','rs-nav'].forEach(id=>{const e=document.getElementById(id);if(e)e.style.zoom=+SET.ui&&+SET.ui!==1?String(SET.ui):''})}catch(e){}
  try{if(window.edApi&&edApi.snap)edApi.snap(!!SET.snap,SET.snapStep)}catch(e){}
 }
+function keyLight(){let L=null;try{S.traverse(o=>{if(o.isDirectionalLight&&o.castShadow&&!L)L=o})}catch(e){}return L}
+let shadeDone=false;
+function applyShade(){if(shadeDone||!SET.shade)return;const b=[...document.querySelectorAll('#rs-vm button')].find(x=>(x.title||'')===SET.shade);
+ if(b){b.click();shadeDone=true}}
+setInterval(applyShade,600);
 function gateToast(){
  const cur=window.rsToast;
  if(!cur||cur.__gated)return;
@@ -123,6 +134,20 @@ $('h3',0,set,'المحاور والتراجع');
  const r4=$('label',0,set,'خطوات التراجع <select style="flex:1"><option>20</option><option>40</option><option>80</option></select>');
  const u4=r4.querySelector('select');u4.value=String(SET.undo||80);u4.onchange=()=>{SET.undo=+u4.value;saveSet();applySet()};
  const c5=$('label',0,set,`<input type=checkbox ${SET.heal!==0?'checked':''}> تصليح الخامة تلقائيًا`);c5.firstChild.onchange=e=>{SET.heal=e.target.checked?1:0;saveSet();applySet()}}
+$('h3',0,set,'الإضاءة والعرض');
+{const k=$('label',0,set,`<input type=checkbox ${SET.keyOn!==0?'checked':''}> الإضاءة الرئيسية`);k.firstChild.onchange=e=>{SET.keyOn=e.target.checked?1:0;saveSet();applySet()};
+ const ks=$('label',0,set,'قوتها <select style="flex:1"><option value="0.5">خفيفة</option><option value="1">عادية</option><option value="1.5">قوية</option></select>');
+ const ksel=ks.querySelector('select');ksel.value=String(SET.keyStr||1);ksel.onchange=()=>{SET.keyStr=+ksel.value;saveSet();applySet()};
+ const sh=$('label',0,set,'العرض <select style="flex:1"><option value="رمادي">رمادي</option><option value="ملوّن">ملوّن</option><option value="رندر">رندر</option></select>');
+ const shs=sh.querySelector('select');shs.value=SET.shade||'رمادي';shs.onchange=()=>{SET.shade=shs.value;shadeDone=false;saveSet();applySet();applyShade()};
+ const ac=$('label',0,set,'لون التمييز <input type=color style="flex:1" value="'+(SET.accent||'#38bdf8')+'">');
+ const acs=ac.querySelector('input');acs.oninput=()=>{SET.accent=acs.value;saveSet();applySet()}}
+$('h3',0,set,'الحفظ والحجم');
+{const sv=$('label',0,set,`<input type=checkbox ${SET.save!==0?'checked':''}> الحفظ التلقائي`);sv.firstChild.onchange=e=>{SET.save=e.target.checked?1:0;saveSet();applySet()};
+ const sg=$('label',0,set,'كل <select style="flex:1"><option value="2500">2.5 ث</option><option value="5000">5 ث</option><option value="10000">10 ث</option><option value="30000">30 ث</option></select>');
+ const sgs=sg.querySelector('select');sgs.value=String(SET.saveGap||2500);sgs.onchange=()=>{SET.saveGap=+sgs.value;saveSet();applySet()};
+ const ui=$('label',0,set,'حجم الواجهة <select style="flex:1"><option value="1">عادي</option><option value="1.15">أكبر 15%</option><option value="1.3">أكبر 30%</option></select>');
+ const uis=ui.querySelector('select');uis.value=String(SET.ui||1);uis.onchange=()=>{SET.ui=+uis.value;saveSet();applySet()}}
 }
 bs.onclick=()=>{const w=set.classList.contains('show');close();if(!w){setUI();set.classList.add('show')}};
 // selection bar
