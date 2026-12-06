@@ -1503,7 +1503,16 @@ function bevelSel(){
  const bev=new Set();let sum=0,cnt=0,minL=1e9;
  selE.forEach(ei=>{const e=core.E[ei];if(!e)return;bev.add(BK(e.a,e.b));const L=core.V[e.a].p.distanceTo(core.V[e.b].p);sum+=L;cnt++;if(L<minL)minL=L});
  if(!bev.size)return false;
- const D=Math.max(1e-4,Math.min(sum/Math.max(cnt,1)*.22,minL*.42));
+ // the chamfer may not cut more than 42% of ANY edge it runs along, not just the selected ones:
+ // on a cylinder the cap edge is a tenth of the side edge, and a distance taken from the side
+ // edge overshoots it and pushes panels outside the body
+ const endV=new Set();
+ selE.forEach(ei=>{const e=core.E[ei];if(e){endV.add(e.a);endV.add(e.b)}});
+ let minAll=1e9;
+ core.E.forEach(e=>{if(!endV.has(e.a)&&!endV.has(e.b))return;
+  const L=core.V[e.a].p.distanceTo(core.V[e.b].p);if(L>1e-9&&L<minAll)minAll=L});
+ if(minAll>1e8)minAll=minL;
+ const D=Math.max(1e-4,Math.min(sum/Math.max(cnt,1)*.22,minL*.42,minAll*.42));
  core.meshes.forEach(m=>m.updateWorldMatrix(true,false));
  const perMesh=new Map();
  core.meshes.forEach(m=>perMesh.set(m,{verts:[],tris:[],vmap:new Map(),inv:new THREE.Matrix4().copy(m.matrixWorld).invert(),skip:new Set()}));
@@ -1573,6 +1582,13 @@ function bevelSel(){
      const w=new THREE.Vector3().subVectors(A2,A1);
      const sc=new THREE.Vector3().crossVectors(w,d2).dot(N)/den;
      pt=A1.clone().addScaledVector(d1,sc);
+    }
+    // two nearly straight edges (the rim of a cylinder is a 24-gon, 165 degrees between neighbours)
+    // send the offset lines' crossing point far away; keep the mitre within a sane distance
+    if(pt.distanceTo(pv)>2.2*D){
+     const bis=in1.clone().add(in2);
+     if(bis.lengthSq()>1e-12)bis.normalize();else bis.copy(in1);
+     pt=pv.clone().addScaledVector(bis,D);
     }
     mp.set(vi,pt);mc.set(vi,[pt.clone()]);continue;
    }
