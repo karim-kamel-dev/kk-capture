@@ -22,7 +22,7 @@ function mkGround(){if(ground){S.remove(ground);ground.geometry.dispose();ground
  if(!E.open||E.ground==='none')return;
  const cv=window.mtCanvas&&window.mtCanvas(E.ground);const m=new THREE.MeshStandardMaterial({color:0xffffff,roughness:.95,metalness:0});
  if(cv){gtex=new THREE.CanvasTexture(cv);gtex.wrapS=gtex.wrapT=THREE.RepeatWrapping;gtex.repeat.set(70,70);gtex.anisotropy=8;if(THREE.SRGBColorSpace)gtex.colorSpace=THREE.SRGBColorSpace;m.map=gtex}
- ground=new THREE.Mesh(new THREE.PlaneGeometry(200,200),m);ground.rotation.x=-Math.PI/2;ground.position.y=-.012;ground.receiveShadow=true;ground.raycast=()=>{};S.add(ground)}
+ ground=new THREE.Mesh(new THREE.PlaneGeometry(900,900),m);ground.rotation.x=-Math.PI/2;ground.position.y=-.012;ground.receiveShadow=true;ground.raycast=()=>{};S.add(ground)}
 function walls(){room.children.forEach(c=>{if(c.userData.face!==undefined){c.material.visible=!E.open||(c.userData.face===4&&E.ground==='none')}else c.visible=!E.open})}
 function sunApply(){const s=Math.sin(Math.PI*(E.h-6)/12),k=keys(s,P.N,P.S,P.D);
  const top=k[0],hor=k[1];
@@ -33,12 +33,12 @@ function sunApply(){const s=Math.sin(Math.PI*(E.h-6)/12),k=keys(s,P.N,P.S,P.D);
  E.tod=1;applyLight();if(typeof lightUI==='function')lightUI();
  if(S.fog){S.fog.color.copy(H)}}
 function openApply(){walls();mkGround();sky.visible=!!E.open;
- if(E.open){S.background=new THREE.Color(0x000000);S.fog=new THREE.Fog(0x9fc5e0,28,80);sunApply()}
+ if(E.open){S.background=new THREE.Color(0x000000);S.fog=new THREE.Fog(0x9fc5e0,60,300);sunApply()}
  else{S.background=new THREE.Color(0x15171c);S.fog=null}
  draw&&draw()}
 const _br=window.buildRoom;window.buildRoom=function(){_br.apply(this,arguments);if(E.open)walls()};
 const _ul=window.updCam;
-setInterval(()=>{if(E.open){sky.position.copy(cam.position)}},30);
+setInterval(()=>{if(E.open){sky.position.copy(cam.position);if(ground){ground.position.x=Math.round(cam.position.x/100)*100;ground.position.z=Math.round(cam.position.z/100)*100}}},30);
 // panel
 const pd=document.createElement('div');pd.id='enp';
 pd.style.cssText='display:none;position:fixed;top:120px;left:8px;z-index:7;background:#161b24ee;border:1px solid #2a3550;border-radius:10px;padding:8px;flex-direction:column;gap:5px;color:#dde;font-size:13px;width:225px;max-height:70vh;overflow-y:auto';
