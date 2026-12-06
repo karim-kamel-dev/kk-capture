@@ -1794,31 +1794,95 @@ function bevelSel(){
    // the ring is the distinct points this vertex owns: the cells its faces kept, plus the end of
    // each strip. Dedupe by position first - the same physical point is reached through several
    // pieces - then order it round the corner.
-   const pts=[];
-   fs.forEach(fi=>{
-    const out=facePts.get(fi);if(!out)return;
-    const o=out.find(z=>z.vi===vi);if(!o)return;
-    o.pts.forEach(q=>pts.push(q));
-   });
+   // The ring is the hole this vertex owns, walked rather than sorted. A sort by angle is only right
+   // while every point sits on the flat chord: with a profile the points of one strip column are
+   // spread along the profile and leave angular order, so the patch would step over the column's own
+   // edges and leave them with a single face - the slit along the rim. Walk instead: a column, the
+   // face it lands on, the next column, round the corner.
+   const cols=[];
    core.E.forEach((e,ei)=>{
     if(!bev.has(ek2(e.a,e.b)))return;
     if(e.a!==vi&&e.b!==vi)return;
-    const col=stripEnd.get(ei+'|'+vi);if(!col)return;
-    col.forEach(q=>pts.push(q));
+    const col=stripEnd.get(ei+'|'+vi);if(!col||col.length<2)return;
+    cols.push(col);
    });
-   if(!pts.length){DBG.miss.push([vi,'nopts']);return}
-   const uniq=[];
-   pts.forEach(q=>{if(!uniq.some(z=>z.distanceToSquared(q)<1e-18))uniq.push(q)});
-   if(uniq.length<3){DBG.miss.push([vi,'n'+uniq.length]);return}
+   const fpts=[];
+   fs.forEach(fi=>{
+    const out=facePts.get(fi);if(!out)return;
+    const o=out.find(z=>z.vi===vi);if(!o)return;
+    fpts.push({fi,pts:o.pts.slice()});
+   });
+   const vp=core.V[vi].p;
    const n=new THREE.Vector3();fs.forEach(fi=>{if(core.F[fi])n.add(core.F[fi].n)});
    if(n.lengthSq()<1e-12)return;n.normalize();
-   // order it round the corner: project every point on the plane across the corner normal
-   const vp=core.V[vi].p;
-   const uu=new THREE.Vector3(Math.abs(n.x)>.9?0:1,Math.abs(n.x)>.9?1:0,0);
-   uu.crossVectors(n,uu).normalize();
-   const ww=new THREE.Vector3().crossVectors(n,uu);
-   const ang=q=>Math.atan2(q.clone().sub(vp).dot(ww),q.clone().sub(vp).dot(uu));
-   const ring=[...uniq].sort((x1,y1)=>ang(x1)-ang(y1));
+   const same=(a,b)=>a.distanceToSquared(b)<1e-18;
+   const faceOf=p=>{
+    let best=-1,bd=1e9;
+    fs.forEach(fi=>{const ff=core.F[fi];if(!ff)return;
+     const nn=ff.n.clone().normalize();
+     const d=Math.abs(p.clone().sub(vp).dot(nn));if(d<bd){bd=d;best=fi}});
+    return bd<1e-5?best:-1;
+   };
+   let ring=null;
+   if(cols.length>1){
+    const used=new Array(cols.length).fill(false);
+    const out=[];
+    used[0]=true;
+    cols[0].forEach(q=>out.push(q));
+    let guard=0;
+    while(guard++<64){
+     const last=out[out.length-1];
+     const anchor=last;
+     const f=faceOf(last);
+     if(f>=0){
+      const fp=fpts.find(z=>z.fi===f);
+      if(fp){
+       const rest=fp.pts.filter(q=>!out.some(z=>same(z,q)));
+       rest.sort((a,b)=>a.distanceToSquared(last)-b.distanceToSquared(last));
+       rest.forEach(q=>out.push(q));
+      }
+     }
+     let nxt=-1,rev=false;
+     const tail=anchor;
+     for(let k=0;k<cols.length;k++){
+      if(used[k])continue;
+      const c=cols[k];
+      if(same(c[0],tail)){nxt=k;rev=false;break}
+      if(same(c[c.length-1],tail)){nxt=k;rev=true;break}
+     }
+     if(nxt<0&&f>=0){
+      // no exact end match: take the unused column whose end sits on this face
+      for(let k=0;k<cols.length&&nxt<0;k++){
+       if(used[k])continue;
+       const c=cols[k];
+       if(faceOf(c[0])===f){nxt=k;rev=false;break}
+       if(faceOf(c[c.length-1])===f){nxt=k;rev=true;break}
+      }
+     }
+     if(nxt<0)break;
+     used[nxt]=true;
+     const c=rev?cols[nxt].slice().reverse():cols[nxt].slice();
+     for(let i=1;i<c.length;i++)out.push(c[i]);
+     if(used.every(Boolean))break;
+    }
+    if(used.every(Boolean)&&out.length>=3)ring=out;
+    (DBG.walk=DBG.walk||[0,0])[ring?0:1]++;
+   }
+   if(!ring){
+    // fall back to the angular order when the walk cannot close
+    const pts=[];
+    fpts.forEach(f=>f.pts.forEach(q=>pts.push(q)));
+    cols.forEach(c=>c.forEach(q=>pts.push(q)));
+    const uniq=[];
+    pts.forEach(q=>{if(!uniq.some(z=>q.distanceToSquared(z)<1e-18))uniq.push(q)});
+    if(uniq.length<3){DBG.miss.push([vi,'n'+uniq.length]);return}
+    const uu=new THREE.Vector3(Math.abs(n.x)>.9?0:1,Math.abs(n.x)>.9?1:0,0);
+    uu.crossVectors(n,uu).normalize();
+    const ww=new THREE.Vector3().crossVectors(n,uu);
+    const ang=q=>Math.atan2(q.clone().sub(vp).dot(ww),q.clone().sub(vp).dot(uu));
+    ring=[...uniq].sort((x1,y1)=>ang(x1)-ang(y1));
+   }
+   if(ring.length<3){DBG.miss.push([vi,'n'+ring.length]);return}
    // the patch must run against the strips it meets: a strip end at the edge's first vertex goes
    // from the first face to the second, so the patch has to go the other way or the two triangles
    // sharing that edge would both run the same way round
