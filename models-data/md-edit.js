@@ -1019,6 +1019,71 @@ function weldTJunctions(tol){
  return count;
 }
 
+// ---- shading: flat, smooth, or auto smooth by angle ----
+function shadeSel(mode,deg){
+ if(!core)return false;
+ const th=(deg===undefined||deg===null)?30:deg;
+ const cosA=Math.cos(th*Math.PI/180);
+ const vf=new Map();
+ core.F.forEach((F,fi)=>{
+  const seen=new Set();
+  F.t.forEach(ti=>core.T[ti].v.forEach(v=>seen.add(v)));
+  seen.forEach(v=>{const a=vf.get(v);if(a)a.push({n:F.n,fi});else vf.set(v,[{n:F.n,fi}])});
+ });
+ const perMesh=new Map();
+ core.meshes.forEach(m=>{
+  m.updateWorldMatrix(true,false);
+  const inv=new THREE.Matrix4().copy(m.matrixWorld).invert();
+  let nm=null;
+  try{nm=new THREE.Matrix3().getNormalMatrix(m.matrixWorld).invert()}catch(e){nm=new THREE.Matrix3()}
+  perMesh.set(m,{P:[],N:[],IDX:[],GRP:[],inv,nm});
+ });
+ core.F.forEach((F,fi)=>{
+  F.t.forEach(ti=>{
+   const t=core.T[ti];const rec=perMesh.get(t.m);if(!rec)return;
+   const base=rec.P.length/3;
+   for(let k=0;k<3;k++){
+    const vi=t.v[k];
+    const wp=core.V[vi].p.clone().applyMatrix4(rec.inv);
+    rec.P.push(wp.x,wp.y,wp.z);
+    let n=new THREE.Vector3();
+    if(mode==='flat'){n.copy(F.n)}
+    else{
+     const adj=vf.get(vi)||[];
+     adj.forEach(a=>{if(mode==='smooth'||a.n.dot(F.n)>=cosA)n.add(a.n)});
+     if(n.lengthSq()<1e-12)n.copy(F.n);
+     n.normalize();
+    }
+    n.applyMatrix3(rec.nm).normalize();
+    rec.N.push(n.x,n.y,n.z);
+   }
+   const mi=matOf(t.m,t.g);
+   let g=rec.GRP.find(x=>x.materialIndex===mi);
+   if(!g){rec.GRP.push({start:rec.IDX.length,count:3,materialIndex:mi})}
+   else g.count+=3;
+   rec.IDX.push(base,base+1,base+2);
+  });
+ });
+ let did=false;
+ perMesh.forEach((rec,m)=>{
+  if(!rec.IDX.length)return;
+  const geo=new THREE.BufferGeometry();
+  geo.setAttribute('position',new THREE.Float32BufferAttribute(rec.P,3));
+  geo.setAttribute('normal',new THREE.Float32BufferAttribute(rec.N,3));
+  geo.setIndex(rec.IDX);
+  rec.GRP.forEach(g=>geo.addGroup(g.start,g.count,g.materialIndex));
+  try{geo.computeBoundingSphere();geo.computeBoundingBox()}catch(e){}
+  if(m.geometry&&m.geometry!==geo)m.geometry.dispose();
+  m.geometry=geo;
+  did=true;
+ });
+ if(!did)return false;
+ core=buildCore(core.meshes);
+ paintBase();clearSel();hud();
+ if(obj){obj.userData.edited=true;obj.userData.shade=mode}
+ return true;
+}
+
 function doInset(fct){
  if(!selF.size){if(window.alert)alert('اختار وش الأول (وضع الوش) وبعدين إنسِت');return false}
  const F=(fct===undefined||fct===null)?.24:Math.max(.05,Math.min(.6,fct));
@@ -1285,7 +1350,7 @@ function bevelSel(){
  return true;
 }
 
-window.edApi={enter,exit,isOn:()=>on,mode:()=>mode,setMode,tapAt,extrude:extrudeSel,extrudeslide:extrudeSlide,inset:insetSel,inseteach:insetEach,insetregion:insetRegion,merge:mergeByDistance,weld:weldTJunctions,del:deleteSel,dissolve:dissolveFaces,insetslide:insetSlide,bevel:bevelSel,loopcut:loopCutSel,loopslide:loopSlide,lock:(a)=>{lockAxis=a||null;paintBar();return lockAxis},lockAxis:()=>lockAxis,screen:()=>core?core.V.map(v=>{const s=scr(v.p);return [Math.round(s.x),Math.round(s.y)]}):[],pts:()=>selVerts().map(i=>({i,p:core.V[i].p.toArray().map(v=>+v.toFixed(3))})),moves:()=>window.__edMoves||0,tj:()=>{if(!core)return 0;let n=0;const ab=new THREE.Vector3(),ap=new THREE.Vector3();core.E.forEach(e=>{const A=core.V[e.a].p,B=core.V[e.b].p;ab.subVectors(B,A);const L2=ab.lengthSq();if(L2<1e-12)return;core.V.forEach((v,i)=>{if(i===e.a||i===e.b)return;const t=ap.subVectors(v.p,A).dot(ab)/L2;if(t<=.02||t>=.98)return;const q=A.clone().addScaledVector(ab,t);if(q.distanceTo(v.p)<1.5e-3)n++})});return n},dragpx:()=>({loop:(lcSnap&&lcSnap.px)||0,inset:(inSnap&&inSnap.px)||0}),faces:()=>core?core.F.map((f,i)=>({i,n:f.n.toArray().map(v=>+v.toFixed(2))})):[],selFset:(arr)=>{selF.clear();(arr||[]).forEach(i=>{if(core&&core.F[i])selF.add(i)});paintSel();hud();return selF.size},state:()=>({on,mode,obj:obj&&obj.userData&&obj.userData.name,v:selV.size,e:selE.size,f:selF.size,V:core?core.V.length:0,E:core?core.E.length:0,F:core?core.F.length:0,T:core?core.T.length:0}),clearSel};
+window.edApi={enter,exit,isOn:()=>on,mode:()=>mode,setMode,tapAt,extrude:extrudeSel,extrudeslide:extrudeSlide,inset:insetSel,inseteach:insetEach,insetregion:insetRegion,merge:mergeByDistance,shade:shadeSel,weld:weldTJunctions,del:deleteSel,dissolve:dissolveFaces,insetslide:insetSlide,bevel:bevelSel,loopcut:loopCutSel,loopslide:loopSlide,lock:(a)=>{lockAxis=a||null;paintBar();return lockAxis},lockAxis:()=>lockAxis,screen:()=>core?core.V.map(v=>{const s=scr(v.p);return [Math.round(s.x),Math.round(s.y)]}):[],pts:()=>selVerts().map(i=>({i,p:core.V[i].p.toArray().map(v=>+v.toFixed(3))})),moves:()=>window.__edMoves||0,tj:()=>{if(!core)return 0;let n=0;const ab=new THREE.Vector3(),ap=new THREE.Vector3();core.E.forEach(e=>{const A=core.V[e.a].p,B=core.V[e.b].p;ab.subVectors(B,A);const L2=ab.lengthSq();if(L2<1e-12)return;core.V.forEach((v,i)=>{if(i===e.a||i===e.b)return;const t=ap.subVectors(v.p,A).dot(ab)/L2;if(t<=.02||t>=.98)return;const q=A.clone().addScaledVector(ab,t);if(q.distanceTo(v.p)<1.5e-3)n++})});return n},dragpx:()=>({loop:(lcSnap&&lcSnap.px)||0,inset:(inSnap&&inSnap.px)||0}),faces:()=>core?core.F.map((f,i)=>({i,n:f.n.toArray().map(v=>+v.toFixed(2))})):[],selFset:(arr)=>{selF.clear();(arr||[]).forEach(i=>{if(core&&core.F[i])selF.add(i)});paintSel();hud();return selF.size},state:()=>({on,mode,obj:obj&&obj.userData&&obj.userData.name,v:selV.size,e:selE.size,f:selF.size,V:core?core.V.length:0,E:core?core.E.length:0,F:core?core.F.length:0,T:core?core.T.length:0}),clearSel};
 })();
 
 // hidden hook so the sheet can reach the loop cut from anywhere
@@ -1351,3 +1416,15 @@ try{const wh=document.createElement('button');wh.id='weld';wh.style.display='non
   if(!n&&window.alert)alert('مفيش نقط واقفة في نص ضلع محتاجة لحام');
  }catch(e){}};
  document.body.appendChild(wh)}catch(e){}
+
+// hidden hooks: shading
+try{const mk=(id,fn)=>{const b=document.createElement('button');b.id=id;b.style.display='none';b.onclick=()=>{try{
+ const o=(on&&obj)?obj:((typeof items!=='undefined'&&items&&items.length)?items[0]:null);
+ if(!o){if(window.alert)alert('ضيف مجسم الأول');return}
+ if(!on){enter(o);if(window.alert)alert('دخل وضع التعديل الأول');return}
+ fn();
+}catch(e){}};document.body.appendChild(b)};
+ mk('shsmooth',()=>shadeSel('smooth'));
+ mk('shflat',()=>shadeSel('flat'));
+ mk('shauto',()=>shadeSel('auto',30));
+}catch(e){}
