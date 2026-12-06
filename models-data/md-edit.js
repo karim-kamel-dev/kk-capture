@@ -182,13 +182,21 @@ function bar_(){
  const c=document.createElement('div');c.id='ed-cnt';r1.appendChild(c);
  const x=document.createElement('button');x.id='ed-x';x.textContent='✕ خروج';x.onclick=()=>exit();r1.appendChild(x);
  const r2=document.createElement('div');r2.className='row';
- const ex=document.createElement('button');ex.id='ed-ex';ex.textContent='سحب +';ex.onclick=()=>extrudeSel();r2.appendChild(ex);
+ const ex=document.createElement('button');ex.id='ed-ex';ex.textContent='سحب +';
+ let epx=null,epd=false;
+ ex.addEventListener('pointerdown',ev=>{if(!exSnap||exObj!==obj){extrudeSel()}epx=ev.clientX;epd=false;try{ex.setPointerCapture(ev.pointerId)}catch(e){}});
+ ex.addEventListener('pointermove',ev=>{if(epx===null)return;const dx=ev.clientX-epx;
+  if(Math.abs(dx)>4)epd=true;
+  if(epd){const f=Math.max(.01,Math.min(.9,.12+dx/Math.max(40,(exSnap&&exSnap.px)||180)));extrudeSlide(f)}});
+ ex.addEventListener('pointerup',()=>{if(epx===null)return;const mv=epd;epx=null;epd=false;if(!mv)extrudeSel()});
+ ex.addEventListener('pointercancel',()=>{epx=null;epd=false});
+ r2.appendChild(ex);
  const ins=document.createElement('button');ins.id='ed-in';ins.textContent='إنسِت';
  let ipx=null,ipd=false;
  ins.addEventListener('pointerdown',ev=>{if(!inSnap||inObj!==obj){insetSel()}ipx=ev.clientX;ipd=false;try{ins.setPointerCapture(ev.pointerId)}catch(e){}});
  ins.addEventListener('pointermove',ev=>{if(ipx===null)return;const dx=ev.clientX-ipx;
   if(Math.abs(dx)>4)ipd=true;
-  if(ipd){const f=Math.max(.05,Math.min(.6,.24+dx/Math.max(200,innerWidth*.8)));insetSlide(f)}});
+  if(ipd){const f=Math.max(.05,Math.min(.6,.24+dx/Math.max(40,(inSnap&&inSnap.px)||180)));insetSlide(f)}});
  ins.addEventListener('pointerup',()=>{if(ipx===null)return;const mv=ipd;ipx=null;ipd=false;if(!mv)insetSel()});
  ins.addEventListener('pointercancel',()=>{ipx=null;ipd=false});
  r2.appendChild(ins);
@@ -198,7 +206,7 @@ function bar_(){
  lp.addEventListener('pointerdown',ev=>{if(!lcSnap||lcObj!==obj){loopCutSel(.5)}lpx=ev.clientX;lpd=false;try{lp.setPointerCapture(ev.pointerId)}catch(e){}});
  lp.addEventListener('pointermove',ev=>{if(lpx===null)return;const dx=ev.clientX-lpx;
   if(Math.abs(dx)>4)lpd=true;
-  if(lpd){const t=Math.max(.05,Math.min(.95,.5+dx/Math.max(140,innerWidth*.55)));loopSlide(t)}});
+  if(lpd){const t=Math.max(.05,Math.min(.95,.5+dx/Math.max(30,(lcSnap&&lcSnap.px)||140)));loopSlide(t)}});
  lp.addEventListener('pointerup',()=>{if(lpx===null)return;const mv=lpd;lpx=null;lpd=false;if(!mv)loopCutSel(.5)});
  lp.addEventListener('pointercancel',()=>{lpx=null;lpd=false});
  r2.appendChild(lp);
@@ -245,7 +253,7 @@ function enter(o,meshHint){
  return true;
 }
 function exit(){
- lcSnap=null;lcObj=null;inSnap=null;inObj=null;
+ lcSnap=null;lcObj=null;inSnap=null;inObj=null;exSnap=null;exObj=null;
  if(!on)return;
  clearRoot();
  if(root&&mesh)mesh.remove(root);
@@ -353,7 +361,30 @@ function commitMesh(m,verts,tris,skip){
  const out=[];added.forEach((at,t)=>out.push({m,fi:Math.floor((base.get(t.mat)+at)/3)}));
  return out;
 }
-function extrudeSel(){
+// ---- extrude slide: keep the pre-extrude mesh so the distance can be dragged ----
+let exSnap=null,exObj=null;
+function extrudeSel(f){
+ if(!selF.size){if(window.alert)alert('اختار وش الأول (وضع الوش) وبعدين سحب');return false}
+ if(!exSnap||exObj!==obj){
+  try{let pl=0;
+   try{const pts=[];selF.forEach(fi=>{const F=core.F[fi];if(!F)return;F.t.forEach(ti=>core.T[ti].v.forEach(vi=>pts.push(scr(core.V[vi].p))))});
+    for(let i=0;i<pts.length;i++)for(let j=i+1;j<pts.length;j++){const d=Math.hypot(pts[i].x-pts[j].x,pts[i].y-pts[j].y);if(d>pl)pl=d}
+   }catch(e){pl=0}
+   exSnap={g:core.meshes.map(m=>({m,g:m.geometry.clone()})),seams:[...seams],sel:[...selF],px:pl||180};exObj=obj}catch(e){exSnap=null}
+ }
+ return doExtrude(f===undefined?.12:f);
+}
+function extrudeSlide(f){
+ if(!exSnap||exObj!==obj||!on)return false;
+ try{exSnap.g.forEach(sn=>{try{sn.m.geometry.dispose()}catch(e){}sn.m.geometry=sn.g.clone()})}catch(e){return false}
+ seams.clear();exSnap.seams.forEach(k=>seams.add(k));
+ selE.clear();selF.clear();selV.clear();
+ core=buildCore(core.meshes);paintBase();
+ exSnap.sel.forEach(i=>{if(core.F[i])selF.add(i)});
+ paintSel();hud();
+ return doExtrude(f);
+}
+function doExtrude(frac){
  if(!selF.size){if(window.alert)alert('اختار وش الأول (وضع الوش) وبعدين سحب');return false}
  const sel0=new Set(selF);
  // a room wall is stored twice (inner + outer copy of the same surface): extrude both so the wall moves as one slab
@@ -364,7 +395,8 @@ function extrudeSel(){
  const dir=core.F[[...sel0][0]].n.clone().normalize();
  let lo=new THREE.Vector3(1e9,1e9,1e9),hi=new THREE.Vector3(-1e9,-1e9,-1e9);
  selTri.forEach(ti=>core.T[ti].v.forEach(vi=>{const p=core.V[vi].p;lo.min(p);hi.max(p)}));
- const step=Math.max(.02,lo.distanceTo(hi)*.12);
+ const f0=(frac===undefined||frac===null)?.12:Math.max(.01,Math.min(.9,frac));
+ const step=Math.max(.01,lo.distanceTo(hi)*f0);
  const off=dir.clone().multiplyScalar(step);
  core.meshes.forEach(m=>m.updateWorldMatrix(true,false));
  const perMesh=new Map();
@@ -460,7 +492,9 @@ function loopCutSel(t){
  if(!on||!obj)return false;
  if(!lcSnap||lcObj!==obj){
   try{const e0=core.E[[...selE][0]];
-   lcSnap={g:core.meshes.map(m=>({m,g:m.geometry.clone()})),seams:[...seams],
+   let pl=0;
+   if(e0){try{const A=scr(core.V[e0.a].p),B=scr(core.V[e0.b].p);pl=Math.hypot(A.x-B.x,A.y-B.y)}catch(e){pl=0}}
+   lcSnap={g:core.meshes.map(m=>({m,g:m.geometry.clone()})),seams:[...seams],px:pl||140,
     edge:e0?[core.V[e0.a].p.clone(),core.V[e0.b].p.clone()]:null};
    lcObj=obj}catch(e){lcSnap=null}
  }
@@ -564,7 +598,11 @@ let inSnap=null,inObj=null,inKind='region';
 function insetGo(kind,f){
  if(!selF.size){if(window.alert)alert('اختار وش الأول (وضع الوش) وبعدين إنسِت');return false}
  if(!inSnap||inObj!==obj){
-  try{inSnap={g:core.meshes.map(m=>({m,g:m.geometry.clone()})),seams:[...seams],sel:[...selF]};inObj=obj}catch(e){inSnap=null}
+  try{let pl=0;
+   try{const pts=[];selF.forEach(fi=>{const F=core.F[fi];if(!F)return;F.t.forEach(ti=>core.T[ti].v.forEach(vi=>pts.push(scr(core.V[vi].p))))});
+    for(let i=0;i<pts.length;i++)for(let j=i+1;j<pts.length;j++){const d=Math.hypot(pts[i].x-pts[j].x,pts[i].y-pts[j].y);if(d>pl)pl=d}
+   }catch(e){pl=0}
+   inSnap={g:core.meshes.map(m=>({m,g:m.geometry.clone()})),seams:[...seams],sel:[...selF],px:pl||180};inObj=obj}catch(e){inSnap=null}
  }
  inKind=kind;
  return kind==='each'?doInset(f===undefined?.24:f):insetRegion(f===undefined?.24:f);
@@ -1152,7 +1190,7 @@ function bevelSel(){
  return true;
 }
 
-window.edApi={enter,exit,isOn:()=>on,mode:()=>mode,setMode,tapAt,extrude:extrudeSel,inset:insetSel,inseteach:insetEach,insetregion:insetRegion,merge:mergeByDistance,weld:weldTJunctions,del:deleteSel,dissolve:dissolveFaces,insetslide:insetSlide,bevel:bevelSel,loopcut:loopCutSel,loopslide:loopSlide,lock:(a)=>{lockAxis=a||null;paintBar();return lockAxis},lockAxis:()=>lockAxis,screen:()=>core?core.V.map(v=>{const s=scr(v.p);return [Math.round(s.x),Math.round(s.y)]}):[],pts:()=>selVerts().map(i=>({i,p:core.V[i].p.toArray().map(v=>+v.toFixed(3))})),moves:()=>window.__edMoves||0,tj:()=>{if(!core)return 0;let n=0;const ab=new THREE.Vector3(),ap=new THREE.Vector3();core.E.forEach(e=>{const A=core.V[e.a].p,B=core.V[e.b].p;ab.subVectors(B,A);const L2=ab.lengthSq();if(L2<1e-12)return;core.V.forEach((v,i)=>{if(i===e.a||i===e.b)return;const t=ap.subVectors(v.p,A).dot(ab)/L2;if(t<=.02||t>=.98)return;const q=A.clone().addScaledVector(ab,t);if(q.distanceTo(v.p)<1.5e-3)n++})});return n},faces:()=>core?core.F.map((f,i)=>({i,n:f.n.toArray().map(v=>+v.toFixed(2))})):[],selFset:(arr)=>{selF.clear();(arr||[]).forEach(i=>{if(core&&core.F[i])selF.add(i)});paintSel();hud();return selF.size},state:()=>({on,mode,obj:obj&&obj.userData&&obj.userData.name,v:selV.size,e:selE.size,f:selF.size,V:core?core.V.length:0,E:core?core.E.length:0,F:core?core.F.length:0,T:core?core.T.length:0}),clearSel};
+window.edApi={enter,exit,isOn:()=>on,mode:()=>mode,setMode,tapAt,extrude:extrudeSel,extrudeslide:extrudeSlide,inset:insetSel,inseteach:insetEach,insetregion:insetRegion,merge:mergeByDistance,weld:weldTJunctions,del:deleteSel,dissolve:dissolveFaces,insetslide:insetSlide,bevel:bevelSel,loopcut:loopCutSel,loopslide:loopSlide,lock:(a)=>{lockAxis=a||null;paintBar();return lockAxis},lockAxis:()=>lockAxis,screen:()=>core?core.V.map(v=>{const s=scr(v.p);return [Math.round(s.x),Math.round(s.y)]}):[],pts:()=>selVerts().map(i=>({i,p:core.V[i].p.toArray().map(v=>+v.toFixed(3))})),moves:()=>window.__edMoves||0,tj:()=>{if(!core)return 0;let n=0;const ab=new THREE.Vector3(),ap=new THREE.Vector3();core.E.forEach(e=>{const A=core.V[e.a].p,B=core.V[e.b].p;ab.subVectors(B,A);const L2=ab.lengthSq();if(L2<1e-12)return;core.V.forEach((v,i)=>{if(i===e.a||i===e.b)return;const t=ap.subVectors(v.p,A).dot(ab)/L2;if(t<=.02||t>=.98)return;const q=A.clone().addScaledVector(ab,t);if(q.distanceTo(v.p)<1.5e-3)n++})});return n},dragpx:()=>({loop:(lcSnap&&lcSnap.px)||0,inset:(inSnap&&inSnap.px)||0}),faces:()=>core?core.F.map((f,i)=>({i,n:f.n.toArray().map(v=>+v.toFixed(2))})):[],selFset:(arr)=>{selF.clear();(arr||[]).forEach(i=>{if(core&&core.F[i])selF.add(i)});paintSel();hud();return selF.size},state:()=>({on,mode,obj:obj&&obj.userData&&obj.userData.name,v:selV.size,e:selE.size,f:selF.size,V:core?core.V.length:0,E:core?core.E.length:0,F:core?core.F.length:0,T:core?core.T.length:0}),clearSel};
 })();
 
 // hidden hook so the sheet can reach the loop cut from anywhere
