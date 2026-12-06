@@ -556,14 +556,17 @@ function doLoopCut(t){
 }
 // ---- inset: shrink the selected faces and bridge the gap with a ring ----
 // ---- inset slide: keep the pre-inset mesh so the thickness can be dragged ----
-let inSnap=null,inObj=null;
-function insetSel(f){
+let inSnap=null,inObj=null,inKind='region';
+function insetGo(kind,f){
  if(!selF.size){if(window.alert)alert('اختار وش الأول (وضع الوش) وبعدين إنسِت');return false}
  if(!inSnap||inObj!==obj){
   try{inSnap={g:core.meshes.map(m=>({m,g:m.geometry.clone()})),seams:[...seams],sel:[...selF]};inObj=obj}catch(e){inSnap=null}
  }
- return doInset(f===undefined?.24:f);
+ inKind=kind;
+ return kind==='each'?doInset(f===undefined?.24:f):insetRegion(f===undefined?.24:f);
 }
+function insetSel(f){return insetGo('region',f)}
+function insetEach(f){return insetGo('each',f)}
 function insetSlide(f){
  if(!inSnap||inObj!==obj||!on)return false;
  try{inSnap.g.forEach(sn=>{try{sn.m.geometry.dispose()}catch(e){}sn.m.geometry=sn.g.clone()})}catch(e){return false}
@@ -572,7 +575,85 @@ function insetSlide(f){
  core=buildCore(core.meshes);paintBase();
  inSnap.sel.forEach(i=>{if(core.F[i])selF.add(i)});
  paintSel();hud();
- return doInset(f);
+ return inKind==='each'?doInset(f):insetRegion(f);
+}
+// ---- region inset: one inner ring around the whole selection ----
+function insetRegion(fct){
+ if(!selF.size){if(window.alert)alert('اختار وش أو أكتر (وضع الوش) وبعدين إنسِت منطقة');return false}
+ const F=Math.max(.05,Math.min(.6,(fct===undefined||fct===null)?.24:fct));
+ const BK=(a,b)=>a<b?a+'_'+b:b+'_'+a;
+ core.meshes.forEach(m=>m.updateWorldMatrix(true,false));
+ const perMesh=new Map();
+ core.meshes.forEach(m=>perMesh.set(m,{verts:[],tris:[],vmap:new Map(),inv:new THREE.Matrix4().copy(m.matrixWorld).invert(),skip:new Set()}));
+ const addV=(m,wp)=>{
+  const rec=perMesh.get(m);if(!rec)return -1;
+  const k=Math.round(wp.x*1e4)+','+Math.round(wp.y*1e4)+','+Math.round(wp.z*1e4);
+  let ni=rec.vmap.get(k);if(ni!==undefined)return ni;
+  const lp=wp.clone().applyMatrix4(rec.inv);
+  rec.verts.push({p:[lp.x,lp.y,lp.z],uv:[0,0],n:[0,1,0]});
+  ni=rec.verts.length-1;rec.vmap.set(k,ni);return ni;
+ };
+ // 1. the loops of the selected faces and the edges only one of them owns
+ const loops=new Map(),cnt=new Map();
+ selF.forEach(fi=>{const l=loopVerts(fi);if(l)loops.set(fi,l)});
+ if(!loops.size){if(window.alert)alert('التحديد مش أوجه مربعة');return false}
+ loops.forEach(l=>{for(let i=0;i<l.length;i++){const a=l[i],b=l[(i+1)%l.length],k=BK(a,b);
+  const r=cnt.get(k);if(r)r.n++;else cnt.set(k,{a,b,n:1})}});
+ const bEdges=[];cnt.forEach(r=>{if(r.n===1)bEdges.push(r)});
+ if(!bEdges.length){if(window.alert)alert('مفيش حدود للتحديد');return false}
+ // 2. inward direction at every boundary vertex
+ const adj=new Map();
+ bEdges.forEach(e=>{if(!adj.has(e.a))adj.set(e.a,[]);if(!adj.has(e.b))adj.set(e.b,[]);
+  adj.get(e.a).push(e.b);adj.get(e.b).push(e.a)});
+ const cen=new THREE.Vector3();let nl=0,len=0;
+ adj.forEach((ns,v)=>cen.add(core.V[v].p));
+ cen.multiplyScalar(1/Math.max(1,adj.size));
+ bEdges.forEach(e=>{len+=core.V[e.a].p.distanceTo(core.V[e.b].p);nl++});
+ const avg=len/Math.max(1,nl);
+ const inner=new Map();
+ adj.forEach((ns,v)=>{
+  const p=core.V[v].p.clone(),dir=new THREE.Vector3();
+  ns.forEach(n=>{const q=core.V[n].p;const d=q.clone().sub(p);if(d.lengthSq()>1e-12)dir.add(d.normalize())});
+  if(dir.lengthSq()<1e-9)dir.copy(cen).sub(p);
+  if(dir.lengthSq()<1e-9)dir.set(0,1,0);
+  dir.normalize();
+  inner.set(v,p.add(dir.multiplyScalar(F*avg)));
+ });
+ // 3. rebuild every selected face on the inner ring and bridge the border
+ const tops=[];
+ loops.forEach((l,fi)=>{
+  const F0=core.F[fi],t0=core.T[F0.t[0]],m=t0.m,rec=perMesh.get(m);
+  if(!rec)return;
+  const mat=matOf(m,t0.g);
+  const ids=[];let bad=false;
+  l.forEach(vi=>{
+   if(inner.has(vi)){ids.push(-1-addV(m,inner.get(vi)))}
+   else{const li=localIdx(m,vi);if(li<0){bad=true;ids.push(0)}else ids.push(li)}
+  });
+  if(bad)return;
+  for(let i=1;i+1<ids.length;i++){rec.tris.push({a:ids[0],b:ids[i],c:ids[i+1],mat,top:1})}
+  for(let i=0;i<l.length;i++){
+   const a=l[i],b=l[(i+1)%l.length],k=BK(a,b),r=cnt.get(k);
+   if(!r||r.n!==1)continue;
+   const ao=localIdx(m,a),bo=localIdx(m,b);
+   const ai=ids[i],bi=ids[(i+1)%l.length];
+   if(ao<0||bo<0||ai>=0||bi>=0)continue;
+   rec.tris.push({a:ao,b:bo,c:bi,mat});
+   rec.tris.push({a:ao,b:bi,c:ai,mat});
+   seams.add(skey(inner.get(a),inner.get(b)));
+  }
+  F0.t.forEach(ti=>rec.skip.add(core.T[ti].g));
+ });
+ perMesh.forEach((rec,m)=>{if(!rec.tris.length)return;commitMesh(m,rec.verts,rec.tris,rec.skip.size?rec.skip:null).forEach(t=>tops.push(t))});
+ if(!tops.length)return false;
+ core=buildCore(core.meshes);
+ paintBase();
+ const want=new Set();
+ tops.forEach(t=>{const ti=core.T.findIndex(x=>x.m===t.m&&x.g===t.fi);if(ti>=0)want.add(core.fOf[ti])});
+ selF.clear();selE.clear();selV.clear();want.forEach(f=>selF.add(f));
+ paintSel();hud();
+ if(obj)obj.userData.edited=true;
+ return true;
 }
 function doInset(fct){
  if(!selF.size){if(window.alert)alert('اختار وش الأول (وضع الوش) وبعدين إنسِت');return false}
@@ -839,7 +920,7 @@ function bevelSel(){
  return true;
 }
 
-window.edApi={enter,exit,isOn:()=>on,mode:()=>mode,setMode,tapAt,extrude:extrudeSel,inset:insetSel,insetslide:insetSlide,bevel:bevelSel,loopcut:loopCutSel,loopslide:loopSlide,lock:(a)=>{lockAxis=a||null;paintBar();return lockAxis},lockAxis:()=>lockAxis,screen:()=>core?core.V.map(v=>{const s=scr(v.p);return [Math.round(s.x),Math.round(s.y)]}):[],pts:()=>selVerts().map(i=>({i,p:core.V[i].p.toArray().map(v=>+v.toFixed(3))})),moves:()=>window.__edMoves||0,state:()=>({on,mode,obj:obj&&obj.userData&&obj.userData.name,v:selV.size,e:selE.size,f:selF.size,V:core?core.V.length:0,E:core?core.E.length:0,F:core?core.F.length:0,T:core?core.T.length:0}),clearSel};
+window.edApi={enter,exit,isOn:()=>on,mode:()=>mode,setMode,tapAt,extrude:extrudeSel,inset:insetSel,inseteach:insetEach,insetregion:insetRegion,insetslide:insetSlide,bevel:bevelSel,loopcut:loopCutSel,loopslide:loopSlide,lock:(a)=>{lockAxis=a||null;paintBar();return lockAxis},lockAxis:()=>lockAxis,screen:()=>core?core.V.map(v=>{const s=scr(v.p);return [Math.round(s.x),Math.round(s.y)]}):[],pts:()=>selVerts().map(i=>({i,p:core.V[i].p.toArray().map(v=>+v.toFixed(3))})),moves:()=>window.__edMoves||0,state:()=>({on,mode,obj:obj&&obj.userData&&obj.userData.name,v:selV.size,e:selE.size,f:selF.size,V:core?core.V.length:0,E:core?core.E.length:0,F:core?core.F.length:0,T:core?core.T.length:0}),clearSel};
 })();
 
 // hidden hook so the sheet can reach the loop cut from anywhere
@@ -862,3 +943,23 @@ try{const ih=document.createElement('button');ih.id='inset';ih.style.display='no
   insetSel();
  }catch(e){}};
  document.body.appendChild(ih)}catch(e){}
+
+// hidden hook so the sheet can reach region inset from anywhere
+try{const rh=document.createElement('button');rh.id='insetregion';rh.style.display='none';
+ rh.onclick=()=>{try{
+  const o=(on&&obj)?obj:((typeof items!=='undefined'&&items&&items.length)?items[0]:null);
+  if(!o){if(window.alert)alert('ضيف مجسم الأول');return}
+  if(!on){enter(o);if(window.alert)alert('اختار وش أو أكتر (وضع الوش) وبعدين إنسِت');return}
+  insetSel();
+ }catch(e){}};
+ document.body.appendChild(rh)}catch(e){}
+
+// hidden hook for the individual inset
+try{const eh=document.createElement('button');eh.id='inseteach';eh.style.display='none';
+ eh.onclick=()=>{try{
+  const o=(on&&obj)?obj:((typeof items!=='undefined'&&items&&items.length)?items[0]:null);
+  if(!o){if(window.alert)alert('ضيف مجسم الأول');return}
+  if(!on){enter(o);if(window.alert)alert('اختار وش (وضع الوش) وبعدين إنسِت فردي');return}
+  insetEach();
+ }catch(e){}};
+ document.body.appendChild(eh)}catch(e){}
