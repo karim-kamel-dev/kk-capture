@@ -213,12 +213,22 @@ function bar_(){
  const mg=document.createElement('button');mg.id='ed-mg';mg.textContent='دمج';mg.onclick=()=>{const n=mergeByDistance();if(!n&&window.alert)alert('مفيش نقط قريبة تندمج')};r2.appendChild(mg);
  const dl=document.createElement('button');dl.id='ed-dl';dl.textContent='مسح';dl.onclick=()=>deleteSel(mode==='v'?'v':mode==='e'?'e':'f');r2.appendChild(dl);
  const ds=document.createElement('button');ds.id='ed-ds';ds.textContent='حل';ds.onclick=()=>dissolveFaces();r2.appendChild(ds);
+ const sn=document.createElement('button');sn.id='ed-sn';sn.textContent='محاذاة';
+ let sht=null,sfs=false;
+ sn.addEventListener('pointerdown',()=>{sfs=false;sht=setTimeout(()=>{sfs=true;
+   const i=SNAP_STEPS.indexOf(snapFix);snapFix=SNAP_STEPS[(i+1)%SNAP_STEPS.length];snapOn=true;paintSnap();
+   tip.textContent=snapFix?'محاذاة '+snapFix:'محاذاة تلقائي';tip.classList.add('on');
+   setTimeout(()=>tip.classList.remove('on'),900)},520)});
+ ['pointerup','pointerleave','pointercancel'].forEach(ev=>sn.addEventListener(ev,()=>{clearTimeout(sht);if(ev==='pointerup'&&!sfs){snapOn=!snapOn;paintSnap()}}));
+ sn.onclick=()=>{};
+ r2.appendChild(sn);
  [['','حر'],['x','X'],['y','Y'],['z','Z']].forEach(([k,n])=>{const b=document.createElement('button');b.dataset.ax=k;b.textContent=n;b.className='ax';b.onclick=()=>{lockAxis=k||null;paintBar()};r2.appendChild(b)});
  bar.appendChild(r1);bar.appendChild(r2);
  document.body.appendChild(bar);
  return bar;
 }
-function paintBar(){
+function paintSnap(){if(!bar)return;const b=bar.querySelector('#ed-sn');if(b)b.classList.toggle('on',snapOn)}
+function paintBar(){paintSnap();
  if(!bar)return;
  [...bar.querySelectorAll('button[data-m]')].forEach(b=>b.classList.toggle('on',b.dataset.m===mode));
  [...bar.querySelectorAll('button[data-ax]')].forEach(b=>b.classList.toggle('on',!!lockAxis&&b.dataset.ax===lockAxis));
@@ -313,12 +323,47 @@ function refreshOverlay(){
   selF.forEach(fi=>core.F[fi].t.forEach(ti=>core.T[ti].v.forEach(vi=>{const p=core.V[vi].p;a.setXYZ(k++,p.x,p.y,p.z)})));
   a.needsUpdate=true}
 }
+// ---- snap: the move lands on a grid step, or sticks onto a vertex that is not moving ----
+let snapOn=false,snapFix=0;
+const SNAP_STEPS=[0,.1,.25,.5,1];
+function snapStep(){if(snapFix>0)return snapFix;
+ let d=1;try{const b=new THREE.Box3().setFromObject(obj);const sz=b.getSize(new THREE.Vector3());d=Math.max(sz.x,sz.y,sz.z)/16}catch(e){}
+ for(const n of [.005,.01,.025,.05,.1,.25,.5,1,2,5])if(d<=n)return n;return 5}
+function snapPoint(p){const s=snapStep();return p.set(Math.round(p.x/s)*s,Math.round(p.y/s)*s,Math.round(p.z/s)*s)}
+function snapD(dv,d,px,py){
+ if(!snapOn)return d;
+ const vs=dv.vs;if(!vs.length)return d;
+ const set=dv.vsSet||(dv.vsSet=new Set(vs));
+ const s=snapStep();
+ const r=dv.rect||(dv.rect=document.getElementById('c').getBoundingClientRect());
+ const proj=p=>{const v=p.clone().project(cam);return [(v.x*.5+.5)*r.width+r.left,(-v.y*.5+.5)*r.height+r.top]};
+ let tgt=-1,bd=13;
+ for(let j2=0;j2<core.V.length;j2++){
+  if(set.has(j2))continue;
+  const q=proj(core.V[j2].p);const dd=Math.hypot(q[0]-px,q[1]-py);
+  if(dd<bd){bd=dd;tgt=j2}}
+ if(tgt>=0){
+  let k=-1,kd=1e9;const p=new THREE.Vector3();
+  for(let m=0;m<vs.length;m++){
+   p.copy(dv.base[m]).add(d);const q=proj(p);const dd=Math.hypot(q[0]-px,q[1]-py);
+   if(dd<kd){kd=dd;k=m}}
+  if(k>=0){const q=core.V[tgt].p;p.copy(dv.base[k]).add(d);
+   d.x+=q.x-p.x;d.y+=q.y-p.y;d.z+=q.z-p.z;window.__snapLast={hit:'v',px:Math.round(bd),tgt};return d}
+ }
+ const c=new THREE.Vector3();
+ vs.forEach((vi,m)=>c.add(dv.base[m]));c.multiplyScalar(1/vs.length).add(d);
+ const t=snapPoint(c.clone());
+ d.x+=t.x-c.x;d.y+=t.y-c.y;d.z+=t.z-c.z;
+ window.__snapLast={hit:'g',step:s};
+ return d;
+}
 function applyMove(x,y){
  if(!dragMv)return;
  window.__edMoves=(window.__edMoves||0)+1;
  const dx=x-dragMv.x,dy=y-dragMv.y;
  let d=dragMv.rl.clone().multiplyScalar(dx*dragMv.wpp).add(dragMv.ul.clone().multiplyScalar(-dy*dragMv.wpp));
  if(dragMv.dir){const w=dx*dragMv.wpp*dragMv.rl.dot(dragMv.dir)-dy*dragMv.wpp*dragMv.ul.dot(dragMv.dir);d=dragMv.dir.clone().multiplyScalar(w)}
+ d=snapD(dragMv,d,x,y);
  dragMv.vs.forEach((vi,k)=>{core.V[vi].p.copy(dragMv.base[k]).add(d)});
  syncGeom(dragMv.vs,false);refreshOverlay();
 }
@@ -1162,7 +1207,9 @@ window.addEventListener('pointermove',e=>{
 },true);
 window.addEventListener('pointerup',e=>{
  if(!on||!d0||e.pointerId!==d0.id)return;
- const wasTap=!d0.moved,mv=d0.mv,md=dragMv;d0=null;dragMv=null;
+ const wasTap=!d0.moved,mv=d0.mv,md=dragMv;
+ if(!wasTap&&md)try{applyMove(e.clientX,e.clientY)}catch(err){}
+ d0=null;dragMv=null;
  if(!wasTap&&md)try{syncGeom(md.vs,true)}catch(err){}
  if(wasTap)tapAt(e.clientX,e.clientY);
 },true);
@@ -1350,7 +1397,7 @@ function bevelSel(){
  return true;
 }
 
-window.edApi={enter,exit,isOn:()=>on,mode:()=>mode,setMode,tapAt,extrude:extrudeSel,extrudeslide:extrudeSlide,inset:insetSel,inseteach:insetEach,insetregion:insetRegion,merge:mergeByDistance,shade:shadeSel,weld:weldTJunctions,del:deleteSel,dissolve:dissolveFaces,insetslide:insetSlide,bevel:bevelSel,loopcut:loopCutSel,loopslide:loopSlide,lock:(a)=>{lockAxis=a||null;paintBar();return lockAxis},lockAxis:()=>lockAxis,screen:()=>core?core.V.map(v=>{const s=scr(v.p);return [Math.round(s.x),Math.round(s.y)]}):[],pts:()=>selVerts().map(i=>({i,p:core.V[i].p.toArray().map(v=>+v.toFixed(3))})),moves:()=>window.__edMoves||0,tj:()=>{if(!core)return 0;let n=0;const ab=new THREE.Vector3(),ap=new THREE.Vector3();core.E.forEach(e=>{const A=core.V[e.a].p,B=core.V[e.b].p;ab.subVectors(B,A);const L2=ab.lengthSq();if(L2<1e-12)return;core.V.forEach((v,i)=>{if(i===e.a||i===e.b)return;const t=ap.subVectors(v.p,A).dot(ab)/L2;if(t<=.02||t>=.98)return;const q=A.clone().addScaledVector(ab,t);if(q.distanceTo(v.p)<1.5e-3)n++})});return n},dragpx:()=>({loop:(lcSnap&&lcSnap.px)||0,inset:(inSnap&&inSnap.px)||0}),faces:()=>core?core.F.map((f,i)=>({i,n:f.n.toArray().map(v=>+v.toFixed(2))})):[],selFset:(arr)=>{selF.clear();(arr||[]).forEach(i=>{if(core&&core.F[i])selF.add(i)});paintSel();hud();return selF.size},state:()=>({on,mode,obj:obj&&obj.userData&&obj.userData.name,v:selV.size,e:selE.size,f:selF.size,V:core?core.V.length:0,E:core?core.E.length:0,F:core?core.F.length:0,T:core?core.T.length:0}),clearSel};
+window.edApi={enter,exit,isOn:()=>on,mode:()=>mode,setMode,tapAt,extrude:extrudeSel,extrudeslide:extrudeSlide,inset:insetSel,inseteach:insetEach,insetregion:insetRegion,merge:mergeByDistance,shade:shadeSel,weld:weldTJunctions,del:deleteSel,dissolve:dissolveFaces,insetslide:insetSlide,bevel:bevelSel,loopcut:loopCutSel,loopslide:loopSlide,lock:(a)=>{lockAxis=a||null;paintBar();return lockAxis},lockAxis:()=>lockAxis,screen:()=>core?core.V.map(v=>{const s=scr(v.p);return [Math.round(s.x),Math.round(s.y)]}):[],pts:()=>selVerts().map(i=>({i,p:core.V[i].p.toArray().map(v=>+v.toFixed(3))})),moves:()=>window.__edMoves||0,tj:()=>{if(!core)return 0;let n=0;const ab=new THREE.Vector3(),ap=new THREE.Vector3();core.E.forEach(e=>{const A=core.V[e.a].p,B=core.V[e.b].p;ab.subVectors(B,A);const L2=ab.lengthSq();if(L2<1e-12)return;core.V.forEach((v,i)=>{if(i===e.a||i===e.b)return;const t=ap.subVectors(v.p,A).dot(ab)/L2;if(t<=.02||t>=.98)return;const q=A.clone().addScaledVector(ab,t);if(q.distanceTo(v.p)<1.5e-3)n++})});return n},dragpx:()=>({loop:(lcSnap&&lcSnap.px)||0,inset:(inSnap&&inSnap.px)||0}),faces:()=>core?core.F.map((f,i)=>({i,n:f.n.toArray().map(v=>+v.toFixed(2))})):[],selFset:(arr)=>{selF.clear();(arr||[]).forEach(i=>{if(core&&core.F[i])selF.add(i)});paintSel();hud();return selF.size},state:()=>({on,mode,obj:obj&&obj.userData&&obj.userData.name,v:selV.size,e:selE.size,f:selF.size,V:core?core.V.length:0,E:core?core.E.length:0,F:core?core.F.length:0,T:core?core.T.length:0}),clearSel,snap:(on_,fix)=>{if(on_!==undefined)snapOn=!!on_;if(fix!==undefined)snapFix=+fix||0;paintSnap();return {on:snapOn,step:snapStep()}},snapState:()=>({on:snapOn,fix:snapFix,step:snapStep(),last:window.__snapLast||null}),dragTest:(sx,sy,tx,ty)=>{if(!hitSel(sx,sy)||!startMove(sx,sy))return null;applyMove(tx,ty);const p=selVerts().map(i=>core.V[i].p.toArray().map(v=>+v.toFixed(3)));const l=window.__snapLast||null;dragMv=null;return {p,last:l}}};
 })();
 
 // hidden hook so the sheet can reach the loop cut from anywhere
