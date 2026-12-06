@@ -2,7 +2,7 @@
 // بيانات قابلة للتعديل (رؤوس موحّدة + أضلاع + أوش + جيران) قبل أي أداة.
 (function(){
 if(window.edApi||typeof THREE==='undefined'||typeof cam==='undefined'||typeof S==='undefined')return;
-let on=false,mode='v',obj=null,mesh=null,meshes=[],core=null;
+let on=false,mode='v',obj=null,mesh=null,meshes=[],core=null,lockAxis=null;
 const selV=new Set(),selE=new Set(),selF=new Set();
 let root=null,pV=null,lE=null,fF=null,bar=null;
 const COL={base:0x9fb4d6,sel:0xffd34d};
@@ -144,22 +144,47 @@ function hud(){
 }
 function bar_(){
  if(bar)return bar;
- const st=document.createElement('style');st.textContent=`#ed-bar{position:fixed;left:8px;right:8px;bottom:calc(122px + env(safe-area-inset-bottom));z-index:79;display:none;flex-direction:row;align-items:center;gap:5px;direction:rtl;padding:5px;border-radius:14px;background:rgba(10,11,13,.92);border:1px solid rgba(255,255,255,.13);box-shadow:0 6px 22px rgba(0,0,0,.45)}
-#ed-bar button{min-height:36px;padding:0 11px;border-radius:10px;background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.12);color:#e6eaf0;font:600 12px system-ui,sans-serif}
+ const st=document.createElement('style');st.textContent=`#ed-bar{position:fixed;left:8px;right:8px;bottom:calc(122px + env(safe-area-inset-bottom));z-index:79;display:none;flex-direction:column;gap:5px;direction:rtl;padding:5px;border-radius:14px;background:rgba(10,11,13,.93);border:1px solid rgba(255,255,255,.13);box-shadow:0 6px 22px rgba(0,0,0,.45)}
+#ed-bar .row{display:flex;align-items:center;gap:5px;flex-wrap:nowrap}
+#ed-bar button[data-m]{min-width:46px;padding:0 8px;display:flex;align-items:center;justify-content:center}
+#ed-bar button svg{width:17px;height:17px;display:block}
+#ed-bar #ed-tip{position:absolute;top:-27px;right:50%;transform:translateX(50%);background:rgba(10,11,13,.97);border:1px solid rgba(255,255,255,.18);border-radius:8px;padding:3px 10px;font:600 11px system-ui,sans-serif;color:#e6eaf0;opacity:0;transition:opacity .12s;pointer-events:none}
+#ed-bar #ed-tip.on{opacity:1}
+#ed-bar button{flex:0 0 auto;min-height:36px;padding:0 11px;border-radius:10px;background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.12);color:#e6eaf0;font:600 12px system-ui,sans-serif}
 #ed-bar button.on{background:rgba(76,201,240,.22);border-color:rgba(76,201,240,.65);color:#bfe8ff}
-#ed-bar button#ed-x{margin-inline-start:auto;color:#ffb4b4;background:rgba(224,86,86,.14);border-color:rgba(224,86,86,.4);font-size:13px}
-#ed-bar #ed-cnt{font:600 11px system-ui,sans-serif;color:#cfd6e0;padding:0 2px;white-space:nowrap}`;
+#ed-bar button.ax{min-width:34px;padding:0 8px;font-size:11px;opacity:.6}
+#ed-bar button.ax.on{opacity:1}
+#ed-bar button#ed-x{background:rgba(224,86,86,.14);border-color:rgba(224,86,86,.4);color:#ffb4b4;font-size:13px}
+#ed-bar #ed-cnt{flex:1 1 auto;min-width:80px;text-align:center;font:600 11px system-ui,sans-serif;color:#cfd6e0;white-space:nowrap}`;
  document.head.appendChild(st);
  bar=document.createElement('div');bar.id='ed-bar';
- [['v','نقطة'],['e','ضلع'],['f','وش']].forEach(([k,n])=>{const b=document.createElement('button');b.dataset.m=k;b.textContent=n;b.onclick=()=>setMode(k);bar.appendChild(b)});
- const c=document.createElement('div');c.id='ed-cnt';
- bar.appendChild(c);
- const x=document.createElement('button');x.id='ed-x';x.textContent='✕ خروج';x.onclick=()=>exit();
- bar.appendChild(x);
+ const r1=document.createElement('div');r1.className='row';
+ const IC={v:'<svg viewBox="0 0 16 16"><circle cx="8" cy="8" r="5.4" fill="none" stroke="currentColor" stroke-width="1.1" opacity=".45"/><circle cx="8" cy="8" r="2.7" fill="currentColor"/></svg>',
+  e:'<svg viewBox="0 0 16 16"><line x1="3.6" y1="12.4" x2="12.4" y2="3.6" stroke="currentColor" stroke-width="1.7"/><circle cx="3.6" cy="12.4" r="2" fill="currentColor"/><circle cx="12.4" cy="3.6" r="2" fill="currentColor"/></svg>',
+  f:'<svg viewBox="0 0 16 16"><rect x="3.1" y="3.1" width="9.8" height="9.8" rx="1.1" fill="currentColor"/></svg>'};
+ const tip=document.createElement('div');tip.id='ed-tip';
+ [['v','نقطة'],['e','ضلع'],['f','وش']].forEach(([k,n])=>{
+  const b=document.createElement('button');b.dataset.m=k;b.dataset.word=n;b.innerHTML=IC[k];
+  b.onclick=()=>setMode(k);
+  let ht=null;
+  b.addEventListener('pointerdown',()=>{ht=setTimeout(()=>{tip.textContent=n;tip.classList.add('on')},420)});
+  ['pointerup','pointerleave','pointercancel'].forEach(ev=>b.addEventListener(ev,()=>{clearTimeout(ht);tip.classList.remove('on')}));
+  r1.appendChild(b)});
+ r1.appendChild(tip);
+ const c=document.createElement('div');c.id='ed-cnt';r1.appendChild(c);
+ const x=document.createElement('button');x.id='ed-x';x.textContent='✕ خروج';x.onclick=()=>exit();r1.appendChild(x);
+ const r2=document.createElement('div');r2.className='row';
+ [['','حر'],['x','X'],['y','Y'],['z','Z']].forEach(([k,n])=>{const b=document.createElement('button');b.dataset.ax=k;b.textContent=n;b.className='ax';b.onclick=()=>{lockAxis=k||null;paintBar()};r2.appendChild(b)});
+ bar.appendChild(r1);bar.appendChild(r2);
  document.body.appendChild(bar);
  return bar;
 }
-function setMode(m){mode=m;if(bar)[...bar.querySelectorAll('button[data-m]')].forEach(b=>b.classList.toggle('on',b.dataset.m===m));
+function paintBar(){
+ if(!bar)return;
+ [...bar.querySelectorAll('button[data-m]')].forEach(b=>b.classList.toggle('on',b.dataset.m===mode));
+ [...bar.querySelectorAll('button[data-ax]')].forEach(b=>b.classList.toggle('on',!!lockAxis&&b.dataset.ax===lockAxis));
+}
+function setMode(m){mode=m;paintBar();
  if(m==='v'){selE.clear();selF.clear()}else if(m==='e'){selV.clear();selF.clear()}else{selV.clear();selE.clear()}
  paintSel();hud();}
 function firstMesh(o){let m=null;o.traverse(x=>{if(!m&&x.isMesh&&!x.userData.shadow)m=x});return m}
@@ -219,7 +244,8 @@ function startMove(x,y){
  const wpp=hgt/r.height;
  const rl=new THREE.Vector3().setFromMatrixColumn(cam.matrixWorld,0).normalize();
  const ul=new THREE.Vector3().setFromMatrixColumn(cam.matrixWorld,1).normalize();
- dragMv={vs,base,x,y,wpp,rl,ul};return true;
+ const dir=lockAxis?new THREE.Vector3(lockAxis==='x'?1:0,lockAxis==='y'?1:0,lockAxis==='z'?1:0):null;
+ dragMv={vs,base,x,y,wpp,rl,ul,dir};return true;
 }
 function syncGeom(vs,final){
  const touched=new Set(),invs=new Map();
@@ -249,7 +275,8 @@ function applyMove(x,y){
  if(!dragMv)return;
  window.__edMoves=(window.__edMoves||0)+1;
  const dx=x-dragMv.x,dy=y-dragMv.y;
- const d=dragMv.rl.clone().multiplyScalar(dx*dragMv.wpp).add(dragMv.ul.clone().multiplyScalar(-dy*dragMv.wpp));
+ let d=dragMv.rl.clone().multiplyScalar(dx*dragMv.wpp).add(dragMv.ul.clone().multiplyScalar(-dy*dragMv.wpp));
+ if(dragMv.dir){const w=dx*dragMv.wpp*dragMv.rl.dot(dragMv.dir)-dy*dragMv.wpp*dragMv.ul.dot(dragMv.dir);d=dragMv.dir.clone().multiplyScalar(w)}
  dragMv.vs.forEach((vi,k)=>{core.V[vi].p.copy(dragMv.base[k]).add(d)});
  syncGeom(dragMv.vs,false);refreshOverlay();
 }
@@ -300,5 +327,5 @@ const _sel=window.select;
 if(typeof _sel==='function')window.select=function(o){if(on&&o&&o!==obj)return;return _sel.apply(this,arguments)};
 // hidden trigger for the v2 shell
 {const b=document.createElement('button');b.id='edopen';b.style.display='none';b.onclick=()=>{if(on)exit();else enter()};document.body.appendChild(b)}
-window.edApi={enter,exit,isOn:()=>on,mode:()=>mode,setMode,tapAt,screen:()=>core?core.V.map(v=>{const s=scr(v.p);return [Math.round(s.x),Math.round(s.y)]}):[],pts:()=>selVerts().map(i=>({i,p:core.V[i].p.toArray().map(v=>+v.toFixed(3))})),moves:()=>window.__edMoves||0,state:()=>({on,mode,obj:obj&&obj.userData&&obj.userData.name,v:selV.size,e:selE.size,f:selF.size,V:core?core.V.length:0,E:core?core.E.length:0,F:core?core.F.length:0,T:core?core.T.length:0}),clearSel};
+window.edApi={enter,exit,isOn:()=>on,mode:()=>mode,setMode,tapAt,lock:(a)=>{lockAxis=a||null;paintBar();return lockAxis},lockAxis:()=>lockAxis,screen:()=>core?core.V.map(v=>{const s=scr(v.p);return [Math.round(s.x),Math.round(s.y)]}):[],pts:()=>selVerts().map(i=>({i,p:core.V[i].p.toArray().map(v=>+v.toFixed(3))})),moves:()=>window.__edMoves||0,state:()=>({on,mode,obj:obj&&obj.userData&&obj.userData.name,v:selV.size,e:selE.size,f:selF.size,V:core?core.V.length:0,E:core?core.E.length:0,F:core?core.F.length:0,T:core?core.T.length:0}),clearSel};
 })();
