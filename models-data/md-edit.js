@@ -1552,6 +1552,9 @@ function bevelSel(){
   const A=rec.verts[x].p,B=rec.verts[y].p,Cc=rec.verts[z].p;
   const n=new THREE.Vector3(B[0]-A[0],B[1]-A[1],B[2]-A[2]).cross(new THREE.Vector3(Cc[0]-A[0],Cc[1]-A[1],Cc[2]-A[2]));
   if(n.length()/2<1e-9){window.__bz=window.__bz||[];window.__bz.push({src:src||'?',a:A.map(v=>+v.toFixed(3)),b:B.map(v=>+v.toFixed(3)),c:Cc.map(v=>+v.toFixed(3))})}
+  // BEVEL_DEBUG_SRC keeps every triangle's source (face / chamfer / cap) with its points, so the
+  // harness can name which piece a broken edge belongs to instead of inferring it
+  if(window.BEVEL_DEBUG_SRC)(window.__tri=window.__tri||[]).push({s:src||'?',p:[A.slice(),B.slice(),Cc.slice()]});
   const flip=nRef&&n.dot(nRef)<0;
   if(flip)rec.tris.push({a:-1-x,b:-1-z,c:-1-y,mat,top});else rec.tris.push({a:-1-x,b:-1-y,c:-1-z,mat,top});
  };
