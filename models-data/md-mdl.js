@@ -11,6 +11,14 @@ window.addShape=function(name,x=0,z=0,ry=0,sc=1,col=null){
  m.userData.tint=1;m.position.y=-geo.boundingBox.min.y;
  const G=new THREE.Group();G.add(m);
  G.userData={name,sc,col,shape:name,ax:[1,1,1],pieces:[],geo0:[...geo.attributes.position.array],geo0i:geo.index?[...geo.index.array]:null};
+ if(name==='شبكة مسطحة'){const segs=[],pa=geo.attributes.position,ix=geo.index?geo.index.array:null,seen=new Set();
+  if(ix){for(let i=0;i<ix.length;i+=3){for(let k=0;k<3;k++){const a=ix[i+k],b=ix[i+(k+1)%3];const key=a<b?a+'_'+b:b+'_'+a;if(seen.has(key))continue;seen.add(key);
+   const ax=a%5,ay=Math.floor(a/5),bx=b%5,by=Math.floor(b/5);
+   if(Math.abs(ax-bx)===1&&Math.abs(ay-by)===1)continue;
+   const inner=(ay===by&&Math.abs(ax-bx)===1)?(ay>0&&ay<4):((ax===bx&&Math.abs(ay-by)===1)?(ax>0&&ax<4):false);
+   if(!inner)continue;
+   segs.push([pa.getX(a),pa.getY(a),pa.getZ(a),pa.getX(b),pa.getY(b),pa.getZ(b)])}}}
+  G.userData.edSeams=segs}
  G.position.set(x,0,z);G.rotation.y=ry;G.scale.setScalar(sc);
  if(col!=null)tint(G,col);shade(G);addShadow(G);furn.add(G);items.push(G);select(G);return G};
 window.geoDump=function(o){const m=smesh(o);const p=m.geometry.attributes.position.array;return{p:[...p].map(v=>+v.toFixed(3)),i:m.geometry.index?[...m.geometry.index.array]:null}};

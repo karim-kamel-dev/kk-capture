@@ -212,6 +212,8 @@ function enter(o,meshHint){
  obj=o;meshes=ms;mesh=ms[0];core=buildCore(ms);
  if(!core.T.length){if(window.alert)alert('الشبكة دي مش قابلة للتعديل');obj=mesh=null;meshes=[];core=null;return false}
  on=true;selV.clear();selE.clear();selF.clear();seams.clear();
+ try{if(o.userData&&o.userData.edSeams&&o.userData.edSeams.length&&ms.length){const mm=ms[0];mm.updateWorldMatrix(true,false);const A=new THREE.Vector3(),B=new THREE.Vector3();o.userData.edSeams.forEach(sg=>{A.set(sg[0],sg[1],sg[2]).applyMatrix4(mm.matrixWorld);B.set(sg[3],sg[4],sg[5]).applyMatrix4(mm.matrixWorld);seams.add(skey(A,B))})}}catch(e){}
+ if(seams.size)core=buildCore(ms);
  paintBase();setMode(mode);
  bar_().style.display='flex';
  const cv=document.getElementById('c');if(cv)cv.style.cursor='crosshair';
