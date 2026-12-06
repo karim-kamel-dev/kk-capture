@@ -184,6 +184,11 @@ function bar_(){
 #ed-bar .num span{font:600 11px system-ui,sans-serif;color:#cfd6e0;white-space:nowrap}
 #ed-bar .num input{width:52px;height:26px;padding:0 6px;border-radius:7px;background:rgba(0,0,0,.45);border:1px solid rgba(255,255,255,.16);color:#e6eaf0;font:600 12px system-ui,sans-serif;text-align:center;direction:ltr}
 #ed-bar .num input::placeholder{color:#7d8794}
+#ed-bar #ed-bvw{display:none;align-items:center;gap:10px;flex:1 1 auto;min-width:150px;height:36px;padding:0 12px;border-radius:10px;background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.1);touch-action:none;-webkit-touch-callout:none;-webkit-user-select:none;user-select:none;overscroll-behavior:contain}
+#ed-bar #ed-bvw.on{display:flex}
+#ed-bar #ed-bvw .tk{position:relative;flex:1 1 auto;height:4px;border-radius:2px;background:rgba(255,255,255,.2);touch-action:none}
+#ed-bar #ed-bvw .kb{position:absolute;top:50%;left:50%;width:24px;height:24px;margin:-12px 0 0 -12px;border-radius:50%;background:#8fe3a8;border:1px solid rgba(0,0,0,.35);box-shadow:0 2px 6px rgba(0,0,0,.45);touch-action:none}
+#ed-bar #ed-bvw .vl{font:600 11px system-ui,sans-serif;color:#cfd6e0;min-width:46px;text-align:center;direction:ltr}
 #ed-bar #ed-cnt{flex:1 1 auto;min-width:80px;text-align:center;font:600 11px system-ui,sans-serif;color:#cfd6e0;white-space:nowrap}`;
  document.head.appendChild(st);
  bar=document.createElement('div');bar.id='ed-bar';
@@ -222,11 +227,15 @@ function bar_(){
  ins.addEventListener('pointercancel',()=>{ipx=null;ipd=false});
  r2.appendChild(ins);
  const bv=document.createElement('button');bv.id='ed-bv';bv.textContent='شطف';r2.appendChild(bv);
- // modal bevel, the way Blender does it: pressing شطف bevels with the width it would take anyway,
- // then dragging sideways scrubs that width live and letting go keeps it. A plain tap is the plain
- // bevel, unchanged. The drag starts on the button, so the camera never sees a pointerdown on the
- // canvas and the two gestures cannot fight.
- let bvPx=null,bvSnap=null,bvMoved=false,bvBase=0,bvLast=0,bvDid=false;
+ // the width handle: press شطف once, then pull the knob. A finger on a button cannot be trusted to
+ // drag - the page takes it for a selection or a zoom - so the drag lives on its own element that
+ // owns its touch, and the button stays a plain press.
+ const bvw=document.createElement('div');bvw.id='ed-bvw';
+ const bvt=document.createElement('div');bvt.className='tk';
+ const bvk=document.createElement('div');bvk.className='kb';
+ const bvv=document.createElement('div');bvv.className='vl';
+ bvt.appendChild(bvk);bvw.appendChild(bvt);bvw.appendChild(bvv);
+ let bvS0=null,bvD0=0,bvDrag=false;
  const bvSave=()=>{
   const s={g:[],mode,sv:[...selV],se:[...selE],sf:[...selF]};
   core.meshes.forEach(m=>s.g.push([m,m.geometry.clone()]));
@@ -239,49 +248,44 @@ function bar_(){
   s.sv.forEach(i=>selV.add(i));s.se.forEach(i=>selE.add(i));s.sf.forEach(i=>selF.add(i));
   setMode(s.mode);paintBase();paintSel();hud();
  };
- // one gesture, driven from pointer events for a mouse and from touch events for a finger: Chrome
- // on Android can cancel a pointer stream that starts on a button, and a cancelled stream would
- // leave the drag dead while the tap still worked, so touch never goes through the pointer path.
- const bvDown=x=>{
-  if(!obj||bvPx!==null)return;
-  bvPx=x;bvMoved=false;bvDid=false;bvSnap=bvSave();
-  if(window.BEVEL_D>0)bvBase=+window.BEVEL_D;
-  else{bevelSel();bvDid=true;bvBase=(window.__vmD>0?window.__vmD:0.1)}
-  bvLast=bvBase;
- };
- const bvMove=x=>{
-  if(bvPx===null||!bvSnap)return;
-  const dx=x-bvPx;
-  if(!bvMoved&&Math.abs(dx)<6)return;
-  bvMoved=true;
-  const d=Math.max(1e-4,bvBase*(1+dx/220));
+ const bvLo=()=>Math.max(1e-4,bvD0*0.2);
+ const bvHi=()=>Math.max(bvLo()*1.2,bvD0*3.5);
+ const bvDof=p=>{const lo=bvLo(),hi=bvHi();return lo*Math.pow(hi/lo,Math.max(0,Math.min(1,p)))};
+ const bvPof=d=>{const lo=bvLo(),hi=bvHi();return Math.max(0,Math.min(1,Math.log(Math.max(lo,d)/lo)/Math.log(hi/lo)))};
+ const bvSet=p=>{bvk.style.left=(p*100).toFixed(2)+'%'};
+ const bvApply=p=>{
+  if(!bvS0)return;
+  const d=bvDof(p);
   window.BEVEL_D=d;
-  bvLoad(bvSnap);
-  bevelSel();bvDid=true;
-  bvLast=(window.__vmD>0?window.__vmD:d);
-  tip.textContent='العرض '+bvLast.toFixed(3);tip.classList.add('on');
+  bvLoad(bvS0);
+  bevelSel();
+  const w=(window.__vmD>0?window.__vmD:d);
+  bvSet(p);bvv.textContent=w.toFixed(3);
+  tip.textContent='العرض '+w.toFixed(3);tip.classList.add('on');
  };
- const bvEnd=()=>{
-  if(bvPx===null)return;
-  const moved=bvMoved,did=bvDid;
-  bvPx=null;bvSnap=null;bvMoved=false;bvDid=false;
-  if(!moved&&!did)bevelSel();          // a plain tap is the plain bevel, at the field values
-  setTimeout(()=>tip.classList.remove('on'),800);
+ const bvPat=x=>{const r=bvt.getBoundingClientRect();if(r.width<1)return null;return (x-r.left)/r.width};
+ const bvDownAt=x=>{const p=bvPat(x);if(p===null)return;bvDrag=true;bvApply(p)};
+ const bvMoveTo=x=>{if(!bvDrag)return;const p=bvPat(x);if(p!==null)bvApply(p)};
+ const bvUp=()=>{if(!bvDrag)return;bvDrag=false;setTimeout(()=>tip.classList.remove('on'),800)};
+ const bvTap=()=>{
+  if(!obj)return;
+  const snap=bvSave();                 // the state before this bevel, so the knob can scrub it
+  bevelSel();
+  const d=(window.__vmD>0?window.__vmD:0.1);
+  bvS0=snap;bvD0=d;
+  bvw.classList.add('on');
+  bvSet(bvPof(d));bvv.textContent=d.toFixed(3);
  };
- bv.addEventListener('pointerdown',ev=>{
-  if(ev.pointerType==='touch')return;   // the touch handlers below own the finger
-  ev.preventDefault();ev.stopPropagation();
-  try{bv.setPointerCapture(ev.pointerId)}catch(e){}
-  bvDown(ev.clientX);
- });
- bv.addEventListener('pointermove',ev=>{if(ev.pointerType==='touch')return;bvMove(ev.clientX)});
- bv.addEventListener('pointerup',ev=>{if(ev.pointerType==='touch')return;bvEnd()});
- bv.addEventListener('pointercancel',ev=>{if(ev.pointerType==='touch')return;bvEnd()});
- bv.addEventListener('touchstart',ev=>{ev.preventDefault();const t=ev.touches[0];if(t)bvDown(t.clientX)},{passive:false});
- bv.addEventListener('touchmove',ev=>{ev.preventDefault();const t=ev.touches[0];if(t)bvMove(t.clientX)},{passive:false});
- bv.addEventListener('touchend',ev=>{ev.preventDefault();bvEnd()},{passive:false});
- bv.addEventListener('touchcancel',()=>bvEnd());
- bv.addEventListener('contextmenu',ev=>ev.preventDefault());
+ bv.addEventListener('click',ev=>{ev.preventDefault();bvTap()});
+ bvt.addEventListener('touchstart',ev=>{ev.preventDefault();ev.stopPropagation();const t=ev.touches[0];if(t)bvDownAt(t.clientX)},{passive:false});
+ bvt.addEventListener('touchmove',ev=>{ev.preventDefault();const t=ev.touches[0];if(t)bvMoveTo(t.clientX)},{passive:false});
+ bvt.addEventListener('touchend',ev=>{ev.preventDefault();bvUp()},{passive:false});
+ bvt.addEventListener('touchcancel',()=>bvUp());
+ bvt.addEventListener('pointerdown',ev=>{if(ev.pointerType==='touch')return;ev.preventDefault();try{bvt.setPointerCapture(ev.pointerId)}catch(e){}bvDownAt(ev.clientX)});
+ bvt.addEventListener('pointermove',ev=>{if(ev.pointerType==='touch')return;bvMoveTo(ev.clientX)});
+ bvt.addEventListener('pointerup',ev=>{if(ev.pointerType==='touch')return;bvUp()});
+ bvt.addEventListener('pointercancel',ev=>{if(ev.pointerType==='touch')return;bvUp()});
+ bvt.addEventListener('contextmenu',ev=>ev.preventDefault());
  // the bevel's numbers, set before شطف is pressed: width (blank = automatic), segments, profile.
  const r3=document.createElement('div');r3.className='row';
  const mkNum=(label,val,step,min,max,ph,set)=>{
@@ -297,6 +301,7 @@ function bar_(){
  r3.appendChild(mkNum('القطع',(window.BEVEL_SEG|0)||1,1,1,8,'',v=>{window.BEVEL_SEG=Math.max(1,Math.round(v===null?1:v))}));
  r3.appendChild(mkNum('البروفايل',window.BEVEL_PROF===undefined?0.5:+window.BEVEL_PROF,0.05,0,1,'',v=>{window.BEVEL_PROF=v===null?0.5:v}));
  bar.appendChild(r3);
+ bar.appendChild(bvw);
  const lp=document.createElement('button');lp.id='ed-lc';lp.textContent='حلقة';
  let lpx=null,lpd=false;
  lp.addEventListener('pointerdown',ev=>{if(!lcSnap||lcObj!==obj){loopCutSel(.5)}lpx=ev.clientX;lpd=false;try{lp.setPointerCapture(ev.pointerId)}catch(e){}});
