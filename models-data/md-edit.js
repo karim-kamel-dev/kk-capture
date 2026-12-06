@@ -4,6 +4,10 @@
 if(window.edApi||typeof THREE==='undefined'||typeof cam==='undefined'||typeof S==='undefined')return;
 let on=false,mode='v',obj=null,mesh=null,meshes=[],core=null,lockAxis=null;
 const selV=new Set(),selE=new Set(),selF=new Set();
+// hard edges: coplanar triangles do not merge into one face across these (position-keyed)
+const seams=new Set();
+const P4=v=>Math.round(v*1e4);
+const skey=(a,b)=>{const k1=P4(a.x)+','+P4(a.y)+','+P4(a.z),k2=P4(b.x)+','+P4(b.y)+','+P4(b.z);return k1<k2?k1+'|'+k2:k2+'|'+k1};
 let root=null,pV=null,lE=null,fF=null,bar=null;
 const COL={base:0x9fb4d6,sel:0xffd34d};
 
@@ -45,7 +49,7 @@ function buildCore(ms){
   const fid=F.length,grp=[ti],q=[ti];fOf[ti]=fid;
   while(q.length){const cur=T[q.pop()];
    for(let k=0;k<3;k++){const a=cur.v[k],b=cur.v[(k+1)%3],ei=emap.get(a<b?a+'_'+b:b+'_'+a);
-    for(const nt of E[ei].t){if(fOf[nt]>=0)continue;if(T[nt].n.dot(cur.n)>.9995){fOf[nt]=fid;grp.push(nt);q.push(nt)}}}}
+    if(seams.size&&seams.has(skey(V[a].p,V[b].p)))continue;for(const nt of E[ei].t){if(fOf[nt]>=0)continue;if(T[nt].n.dot(cur.n)>.9995){fOf[nt]=fid;grp.push(nt);q.push(nt)}}}}
   F.push({t:grp,n:T[grp[0]].n.clone()});
  });
  const E2=[],emap2=new Map();
@@ -155,6 +159,7 @@ function bar_(){
 #ed-bar button.ax{min-width:34px;padding:0 8px;font-size:11px;opacity:.6}
 #ed-bar button.ax.on{opacity:1}
 #ed-bar button#ed-ex{background:rgba(76,201,240,.16);border-color:rgba(76,201,240,.45);color:#bfe8ff}
+#ed-bar button#ed-in{background:rgba(150,124,240,.16);border-color:rgba(150,124,240,.45);color:#d9ccff}
 #ed-bar button#ed-x{background:rgba(224,86,86,.14);border-color:rgba(224,86,86,.4);color:#ffb4b4;font-size:13px}
 #ed-bar #ed-cnt{flex:1 1 auto;min-width:80px;text-align:center;font:600 11px system-ui,sans-serif;color:#cfd6e0;white-space:nowrap}`;
  document.head.appendChild(st);
@@ -176,6 +181,7 @@ function bar_(){
  const x=document.createElement('button');x.id='ed-x';x.textContent='✕ خروج';x.onclick=()=>exit();r1.appendChild(x);
  const r2=document.createElement('div');r2.className='row';
  const ex=document.createElement('button');ex.id='ed-ex';ex.textContent='سحب +';ex.onclick=()=>extrudeSel();r2.appendChild(ex);
+ const ins=document.createElement('button');ins.id='ed-in';ins.textContent='إنسِت';ins.onclick=()=>insetSel();r2.appendChild(ins);
  [['','حر'],['x','X'],['y','Y'],['z','Z']].forEach(([k,n])=>{const b=document.createElement('button');b.dataset.ax=k;b.textContent=n;b.className='ax';b.onclick=()=>{lockAxis=k||null;paintBar()};r2.appendChild(b)});
  bar.appendChild(r1);bar.appendChild(r2);
  document.body.appendChild(bar);
@@ -205,7 +211,7 @@ function enter(o,meshHint){
  if(tot>240000){const big=bigMesh(o);ms=big?[big]:ms.slice(0,1)}
  obj=o;meshes=ms;mesh=ms[0];core=buildCore(ms);
  if(!core.T.length){if(window.alert)alert('الشبكة دي مش قابلة للتعديل');obj=mesh=null;meshes=[];core=null;return false}
- on=true;selV.clear();selE.clear();selF.clear();
+ on=true;selV.clear();selE.clear();selF.clear();seams.clear();
  paintBase();setMode(mode);
  bar_().style.display='flex';
  const cv=document.getElementById('c');if(cv)cv.style.cursor='crosshair';
@@ -286,7 +292,7 @@ function applyMove(x,y){
 function matOf(m,fi){const gs=m.geometry&&m.geometry.groups;if(!gs||!gs.length)return 0;const p=fi*3;
  for(const gr of gs){if(p>=gr.start&&p<gr.start+gr.count)return gr.materialIndex}return 0}
 function localIdx(m,cv){const r=core.V[cv].refs.find(r=>r.m===m);return r?r.gi:-1}
-function commitMesh(m,verts,tris){
+function commitMesh(m,verts,tris,skip){
  const g=m.geometry,pos=g.attributes.position,uv=g.attributes.uv,nor=g.attributes.normal;
  const n0=pos.count,nA=verts.length;
  const P=new Float32Array((n0+nA)*3);P.set(pos.array.subarray(0,n0*3));
@@ -299,11 +305,11 @@ function commitMesh(m,verts,tris){
  const gs=(g.groups&&g.groups.length)?g.groups:[{start:0,count:idx.length,materialIndex:0}];
  const byMat=new Map();
  gs.forEach(gr=>{const arr=byMat.get(gr.materialIndex)||[];
-  for(let i=gr.start;i<gr.start+gr.count;i+=3)arr.push(idx[i],idx[i+1],idx[i+2]);byMat.set(gr.materialIndex,arr)});
+  for(let i=gr.start;i<gr.start+gr.count;i+=3){if(skip&&skip.has(i/3))continue;arr.push(idx[i],idx[i+1],idx[i+2])}byMat.set(gr.materialIndex,arr)});
  const added=new Map();
  const R=i=>i>=0?i:(n0+(-i-1));
  tris.forEach(t=>{const arr=byMat.get(t.mat)||[];const at=arr.length;arr.push(R(t.a),R(t.b),R(t.c));byMat.set(t.mat,arr);if(t.top)added.set(t,at)});
- const mats=[...byMat.keys()].sort((a,b)=>a-b);
+ const mats=[...byMat.keys()].filter(k=>byMat.get(k).length).sort((a,b)=>a-b);
  let total=0;mats.forEach(k=>total+=byMat.get(k).length);
  const NI=new Uint32Array(total),base=new Map();let o=0;
  mats.forEach(k=>{const arr=byMat.get(k);base.set(k,o);NI.set(arr,o);o+=arr.length});
@@ -378,6 +384,68 @@ function extrudeSel(){
  return true;
 }
 
+// ---- inset: shrink the selected faces and bridge the gap with a ring ----
+function insetSel(){
+ if(!selF.size){if(window.alert)alert('اختار وش الأول (وضع الوش) وبعدين إنسِت');return false}
+ const F=0.24;
+ core.meshes.forEach(m=>m.updateWorldMatrix(true,false));
+ const perMesh=new Map();
+ core.meshes.forEach(m=>perMesh.set(m,{verts:[],tris:[],vmap:new Map(),inv:new THREE.Matrix4().copy(m.matrixWorld).invert(),skip:new Set()}));
+ const mkNew=(m,cv,wp)=>{
+  const rec=perMesh.get(m),gi=localIdx(m,cv);if(gi<0)return -1;
+  const key=cv+'|'+Math.round(wp.x*1e4)+','+Math.round(wp.y*1e4)+','+Math.round(wp.z*1e4);
+  let ni=rec.vmap.get(key);if(ni!==undefined)return ni;
+  const pos=m.geometry.attributes.position,uv=m.geometry.attributes.uv,nor=m.geometry.attributes.normal;
+  const lp=wp.clone().applyMatrix4(rec.inv);
+  const nv={p:[lp.x,lp.y,lp.z],uv:uv?[uv.getX(gi),uv.getY(gi)]:[0,0],n:nor?[nor.getX(gi),nor.getY(gi),nor.getZ(gi)]:[0,1,0]};
+  ni=rec.verts.length;rec.verts.push(nv);rec.vmap.set(key,ni);return ni;
+ };
+ let did=false;
+ [...selF].forEach(fi=>{
+  const face=core.F[fi];if(!face||!face.t.length)return;
+  const cnt=new Map(),dir=new Map();
+  face.t.forEach(ti=>{const t=core.T[ti];
+   for(let k=0;k<3;k++){const a=t.v[k],b=t.v[(k+1)%3];const key=a<b?a+'_'+b:b+'_'+a;
+    cnt.set(key,(cnt.get(key)||0)+1);dir.set(key,[a,b])}});
+  const next=new Map();let start=null;
+  cnt.forEach((n,key)=>{if(n!==1)return;const d=dir.get(key);next.set(d[0],d[1]);if(start===null)start=d[0]});
+  if(start===null)return;
+  const loop=[];let cur=start,guard=0;
+  while(guard++<4000){loop.push(cur);const nx=next.get(cur);if(nx===undefined)return;if(nx===start)break;cur=nx}
+  if(loop.length<3)return;
+  const t0=core.T[face.t[0]],m=t0.m,rec=perMesh.get(m);if(!rec)return;
+  const c=new THREE.Vector3();loop.forEach(vi=>c.add(core.V[vi].p));c.multiplyScalar(1/loop.length);
+  const idxOld=[],idxNew=[],wp=[];
+  for(const vi of loop){
+   const p=core.V[vi].p;
+   idxOld.push(localIdx(m,vi));
+   const w=p.clone().add(c.clone().sub(p).multiplyScalar(F));wp.push(w);
+   idxNew.push(mkNew(m,vi,w));
+  }
+  if(idxOld.some(i=>i<0)||idxNew.some(i=>i<0))return;
+  const mat=matOf(m,t0.g);
+  for(let i=0;i<loop.length;i++){const j=(i+1)%loop.length;seams.add(skey(wp[i],wp[j]))}
+  for(let i=1;i+1<loop.length;i++)rec.tris.push({a:-1-idxNew[0],b:-1-idxNew[i],c:-1-idxNew[i+1],mat,top:1});
+  for(let i=0;i<loop.length;i++){const j=(i+1)%loop.length;
+   rec.tris.push({a:idxOld[i],b:idxOld[j],c:-1-idxNew[j],mat});
+   rec.tris.push({a:idxOld[i],b:-1-idxNew[j],c:-1-idxNew[i],mat});
+  }
+  face.t.forEach(ti=>rec.skip.add(core.T[ti].g));
+  did=true;
+ });
+ if(!did)return false;
+ const tops=[];
+ perMesh.forEach((rec,m)=>{if(!rec.tris.length&&!rec.skip.size)return;commitMesh(m,rec.verts,rec.tris,rec.skip).forEach(t=>tops.push(t))});
+ core=buildCore(core.meshes);
+ paintBase();
+ const want=new Set();
+ tops.forEach(t=>{const ti=core.T.findIndex(x=>x.m===t.m&&x.g===t.fi);if(ti>=0)want.add(core.fOf[ti])});
+ selF.clear();selE.clear();selV.clear();want.forEach(f=>selF.add(f));
+ paintSel();hud();
+ if(obj)obj.userData.edited=true;
+ return true;
+}
+
 // taps: capture on window; a real drag still orbits (page handlers keep running)
 let d0=null;
 window.addEventListener('pointerdown',e=>{
@@ -425,5 +493,5 @@ const _sel=window.select;
 if(typeof _sel==='function')window.select=function(o){if(on&&o&&o!==obj)return;return _sel.apply(this,arguments)};
 // hidden trigger for the v2 shell
 {const b=document.createElement('button');b.id='edopen';b.style.display='none';b.onclick=()=>{if(on)exit();else enter()};document.body.appendChild(b)}
-window.edApi={enter,exit,isOn:()=>on,mode:()=>mode,setMode,tapAt,extrude:extrudeSel,lock:(a)=>{lockAxis=a||null;paintBar();return lockAxis},lockAxis:()=>lockAxis,screen:()=>core?core.V.map(v=>{const s=scr(v.p);return [Math.round(s.x),Math.round(s.y)]}):[],pts:()=>selVerts().map(i=>({i,p:core.V[i].p.toArray().map(v=>+v.toFixed(3))})),moves:()=>window.__edMoves||0,state:()=>({on,mode,obj:obj&&obj.userData&&obj.userData.name,v:selV.size,e:selE.size,f:selF.size,V:core?core.V.length:0,E:core?core.E.length:0,F:core?core.F.length:0,T:core?core.T.length:0}),clearSel};
+window.edApi={enter,exit,isOn:()=>on,mode:()=>mode,setMode,tapAt,extrude:extrudeSel,inset:insetSel,lock:(a)=>{lockAxis=a||null;paintBar();return lockAxis},lockAxis:()=>lockAxis,screen:()=>core?core.V.map(v=>{const s=scr(v.p);return [Math.round(s.x),Math.round(s.y)]}):[],pts:()=>selVerts().map(i=>({i,p:core.V[i].p.toArray().map(v=>+v.toFixed(3))})),moves:()=>window.__edMoves||0,state:()=>({on,mode,obj:obj&&obj.userData&&obj.userData.name,v:selV.size,e:selE.size,f:selF.size,V:core?core.V.length:0,E:core?core.E.length:0,F:core?core.F.length:0,T:core?core.T.length:0}),clearSel};
 })();
