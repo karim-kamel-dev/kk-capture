@@ -427,32 +427,30 @@ function loopVerts(fi){
 }
 function loopRing(ei){
  const start=core.E[ei];if(!start)return null;
- const ring=[start],seenE=new Set([ei]),seenF=new Set();
- let curEi=ei;
- for(let guard=0;guard<500;guard++){
-  const e=core.E[curEi];let next=-1;
-  for(const ti of e.t){
-   const fi=core.fOf[ti];
-   if(seenF.has(fi))continue;
-   const loop=loopVerts(fi);
-   if(!loop||loop.length!==4){seenF.add(fi);continue}
-   let pos=-1;
-   for(let i=0;i<4;i++){const a2=loop[i],b2=loop[(i+1)%4];
-    if((a2===e.a&&b2===e.b)||(a2===e.b&&b2===e.a)){pos=i;break}}
-   if(pos<0){seenF.add(fi);continue}
-   const oa=loop[(pos+2)%4],ob=loop[(pos+3)%4];
-   for(let i=0;i<core.E.length;i++){const x=core.E[i];
-    if(seenE.has(i))continue;
-    if((x.a===oa&&x.b===ob)||(x.a===ob&&x.b===oa)){next=i;break}}
-   seenF.add(fi);
-   if(next>=0)break;
-  }
+ const ring=[start],seenE=new Set([ei]);
+ const startFace=core.fOf[start.t[0]];
+ let curEi=ei,prevFace=startFace,closed=false;
+ for(let guard=0;guard<800;guard++){
+  const e=core.E[curEi];
+  let f=-1;
+  for(const ti of e.t){const fi=core.fOf[ti];if(fi!==prevFace){f=fi;break}}
+  if(f<0)break;
+  if(f===startFace){closed=ring.length>1;break}
+  const loop=loopVerts(f);
+  if(!loop||loop.length!==4)break;
+  let pos=-1;
+  for(let i=0;i<4;i++){const a2=loop[i],b2=loop[(i+1)%4];
+   if((a2===e.a&&b2===e.b)||(a2===e.b&&b2===e.a)){pos=i;break}}
+  if(pos<0)break;
+  const oa=loop[(pos+2)%4],ob=loop[(pos+3)%4];
+  let next=-1;
+  for(let i=0;i<core.E.length;i++){const x=core.E[i];if(seenE.has(i))continue;
+   if((x.a===oa&&x.b===ob)||(x.a===ob&&x.b===oa)){next=i;break}}
   if(next<0)break;
-  seenE.add(next);ring.push(core.E[next]);curEi=next;
+  seenE.add(next);ring.push(core.E[next]);prevFace=f;curEi=next;
  }
- return ring;
+ return {edges:ring,closed};
 }
-// ---- loop slide: keep the pre-cut mesh so the ring can move back and forth ----
 let lcSnap=null,lcObj=null;
 function loopCutSel(t){
  if(!on||!obj)return false;
@@ -483,8 +481,10 @@ function doLoopCut(t){
  if(t===undefined||t===null)t=.5;
  t=Math.max(.05,Math.min(.95,t));
  const ei=[...selE][0];
- const ring=loopRing(ei);
- if(!ring||!ring.length){if(window.alert)alert('مفيش حلقة تعدي على الضلع ده');return false}
+ const rr=loopRing(ei);
+ if(!rr||!rr.edges.length){if(window.alert)alert('مفيش حلقة تعدي على الضلع ده');return false}
+ if(!rr.closed){if(window.alert)alert('الحلقة مش بتقفل على الشكل ده — القطع بيشتغل على الحلقات المقفولة بس');return false}
+ const ring=rr.edges;
  const BK=(a,b)=>a<b?a+'_'+b:b+'_'+a;
  const ringKeys=new Set(ring.map(e=>BK(e.a,e.b)));
  const ptOf=new Map();
