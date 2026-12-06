@@ -1,6 +1,6 @@
 // 🚗 عربيات (Kenney Car Kit 3.1, CC0, www.kenney.nl) + العجل بيلف ويلف يمين/شمال مع حركة العربية. بتتحفظ مع ملف الغرفة
 (function(){
-const CARS=[['sedan','سيدان',4.7],['sedan-sports','سيدان رياضي',4.6],['hatchback-sports','هاتشباك رياضي',4.0],['suv','دفع رباعي SUV',4.8],['taxi','تاكسي',4.6],['police','عربية شرطة',4.9],['race','عربية سباق',4.3],['truck','شاحنة',6.0]];
+const CARS=[['sedan','سيدان',4.7],['sedan-sports','سيدان رياضي',4.6],['hatchback-sports','هاتشباك رياضي',4.0],['suv','دفع رباعي',4.8],['taxi','تاكسي',4.6],['police','عربية شرطة',4.9],['race','عربية سباق',4.3],['truck','شاحنة',6.0]];
 const NCH={'sedan':2,'sedan-sports':2,'hatchback-sports':2,'suv':2,'taxi':2,'police':2,'race':1,'truck':2};
 window.carCat=CARS;
 const cache={};
