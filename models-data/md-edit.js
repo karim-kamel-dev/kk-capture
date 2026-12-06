@@ -581,6 +581,8 @@ function commitMesh(m,verts,tris,skip){
  try{ng.computeBoundingSphere();ng.computeBoundingBox()}catch(e){}
  if(m.geometry&&m.geometry!==ng)m.geometry.dispose();
  m.geometry=ng;
+ // a new face from inset/bevel/loop cut starts with no mapping; give it the object's own one
+ try{if(m.material&&(Array.isArray(m.material)?m.material.some(x=>x&&x.map):m.material.map))healUVs(m,true)}catch(e){}
  return tops;
 }
 // ---- extrude slide: keep the pre-extrude mesh so the distance can be dragged ----
