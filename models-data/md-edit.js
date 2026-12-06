@@ -154,6 +154,7 @@ function bar_(){
 #ed-bar button.on{background:rgba(76,201,240,.22);border-color:rgba(76,201,240,.65);color:#bfe8ff}
 #ed-bar button.ax{min-width:34px;padding:0 8px;font-size:11px;opacity:.6}
 #ed-bar button.ax.on{opacity:1}
+#ed-bar button#ed-ex{background:rgba(76,201,240,.16);border-color:rgba(76,201,240,.45);color:#bfe8ff}
 #ed-bar button#ed-x{background:rgba(224,86,86,.14);border-color:rgba(224,86,86,.4);color:#ffb4b4;font-size:13px}
 #ed-bar #ed-cnt{flex:1 1 auto;min-width:80px;text-align:center;font:600 11px system-ui,sans-serif;color:#cfd6e0;white-space:nowrap}`;
  document.head.appendChild(st);
@@ -174,6 +175,7 @@ function bar_(){
  const c=document.createElement('div');c.id='ed-cnt';r1.appendChild(c);
  const x=document.createElement('button');x.id='ed-x';x.textContent='✕ خروج';x.onclick=()=>exit();r1.appendChild(x);
  const r2=document.createElement('div');r2.className='row';
+ const ex=document.createElement('button');ex.id='ed-ex';ex.textContent='سحب +';ex.onclick=()=>extrudeSel();r2.appendChild(ex);
  [['','حر'],['x','X'],['y','Y'],['z','Z']].forEach(([k,n])=>{const b=document.createElement('button');b.dataset.ax=k;b.textContent=n;b.className='ax';b.onclick=()=>{lockAxis=k||null;paintBar()};r2.appendChild(b)});
  bar.appendChild(r1);bar.appendChild(r2);
  document.body.appendChild(bar);
@@ -280,6 +282,102 @@ function applyMove(x,y){
  dragMv.vs.forEach((vi,k)=>{core.V[vi].p.copy(dragMv.base[k]).add(d)});
  syncGeom(dragMv.vs,false);refreshOverlay();
 }
+// ---- extrude: pull the selected faces out of the mesh ----
+function matOf(m,fi){const gs=m.geometry&&m.geometry.groups;if(!gs||!gs.length)return 0;const p=fi*3;
+ for(const gr of gs){if(p>=gr.start&&p<gr.start+gr.count)return gr.materialIndex}return 0}
+function localIdx(m,cv){const r=core.V[cv].refs.find(r=>r.m===m);return r?r.gi:-1}
+function commitMesh(m,verts,tris){
+ const g=m.geometry,pos=g.attributes.position,uv=g.attributes.uv,nor=g.attributes.normal;
+ const n0=pos.count,nA=verts.length;
+ const P=new Float32Array((n0+nA)*3);P.set(pos.array.subarray(0,n0*3));
+ const U=uv?new Float32Array((n0+nA)*2):null;if(U)U.set(uv.array.subarray(0,n0*2));
+ const N=nor?new Float32Array((n0+nA)*3):null;if(N)N.set(nor.array.subarray(0,n0*3));
+ verts.forEach((v,i)=>{const k=(n0+i)*3;P[k]=v.p[0];P[k+1]=v.p[1];P[k+2]=v.p[2];
+  if(N){N[k]=v.n[0];N[k+1]=v.n[1];N[k+2]=v.n[2]}
+  if(U){const u=(n0+i)*2;U[u]=v.uv[0];U[u+1]=v.uv[1]}});
+ const idx=g.index?g.index.array:[...Array(pos.count).keys()];
+ const gs=(g.groups&&g.groups.length)?g.groups:[{start:0,count:idx.length,materialIndex:0}];
+ const byMat=new Map();
+ gs.forEach(gr=>{const arr=byMat.get(gr.materialIndex)||[];
+  for(let i=gr.start;i<gr.start+gr.count;i+=3)arr.push(idx[i],idx[i+1],idx[i+2]);byMat.set(gr.materialIndex,arr)});
+ const added=new Map();
+ const R=i=>i>=0?i:(n0+(-i-1));
+ tris.forEach(t=>{const arr=byMat.get(t.mat)||[];const at=arr.length;arr.push(R(t.a),R(t.b),R(t.c));byMat.set(t.mat,arr);if(t.top)added.set(t,at)});
+ const mats=[...byMat.keys()].sort((a,b)=>a-b);
+ let total=0;mats.forEach(k=>total+=byMat.get(k).length);
+ const NI=new Uint32Array(total),base=new Map();let o=0;
+ mats.forEach(k=>{const arr=byMat.get(k);base.set(k,o);NI.set(arr,o);o+=arr.length});
+ const ng=new THREE.BufferGeometry();
+ ng.setAttribute('position',new THREE.BufferAttribute(P,3));
+ if(U)ng.setAttribute('uv',new THREE.BufferAttribute(U,2));
+ if(N)ng.setAttribute('normal',new THREE.BufferAttribute(N,3));
+ ng.setIndex(new THREE.BufferAttribute(NI,1));
+ let st=0;mats.forEach(k=>{const arr=byMat.get(k);ng.addGroup(st,arr.length,k);st+=arr.length});
+ ng.computeVertexNormals();
+ if(ng.attributes.normal)ng.attributes.normal.needsUpdate=true;
+ try{ng.computeBoundingSphere();ng.computeBoundingBox()}catch(e){}
+ if(m.geometry&&m.geometry!==ng)m.geometry.dispose();
+ m.geometry=ng;
+ const out=[];added.forEach((at,t)=>out.push({m,fi:Math.floor((base.get(t.mat)+at)/3)}));
+ return out;
+}
+function extrudeSel(){
+ if(!selF.size){if(window.alert)alert('اختار وش الأول (وضع الوش) وبعدين سحب');return false}
+ const sel=new Set(selF);
+ let lo=new THREE.Vector3(1e9,1e9,1e9),hi=new THREE.Vector3(-1e9,-1e9,-1e9);
+ selF.forEach(fi=>core.F[fi].t.forEach(ti=>core.T[ti].v.forEach(vi=>{const p=core.V[vi].p;lo.min(p);hi.max(p)})));
+ const step=Math.max(.02,lo.distanceTo(hi)*.12);
+ const off=core.F[[...sel][0]].n.clone().normalize().multiplyScalar(step);
+ core.meshes.forEach(m=>m.updateWorldMatrix(true,false));
+ const perMesh=new Map();
+ core.meshes.forEach(m=>perMesh.set(m,{verts:[],tris:[],vmap:new Map(),inv3:new THREE.Matrix3().setFromMatrix4(new THREE.Matrix4().copy(m.matrixWorld).invert())}));
+ const mkVert=(m,cv)=>{
+  const rec=perMesh.get(m),gi=localIdx(m,cv);
+  if(gi<0)return -1;
+  let ni=rec.vmap.get(cv);if(ni!==undefined)return ni;
+  const pos=m.geometry.attributes.position,uv=m.geometry.attributes.uv,nor=m.geometry.attributes.normal;
+  const lo2=off.clone().applyMatrix3(rec.inv3);
+  const p=new THREE.Vector3().fromBufferAttribute(pos,gi).add(lo2);
+  const nv={p:[p.x,p.y,p.z],uv:uv?[uv.getX(gi),uv.getY(gi)]:[0,0],n:nor?[nor.getX(gi),nor.getY(gi),nor.getZ(gi)]:[0,1,0]};
+  ni=rec.verts.length;rec.verts.push(nv);rec.vmap.set(cv,ni);return ni;
+ };
+ core.T.forEach((t,ti)=>{
+  if(!sel.has(core.fOf[ti]))return;
+  const rec=perMesh.get(t.m);if(!rec)return;
+  const tri=t.v.map(cv=>mkVert(t.m,cv));
+  if(tri.some(i=>i<0))return;
+  rec.tris.push({a:-1-tri[0],b:-1-tri[1],c:-1-tri[2],mat:matOf(t.m,t.g),top:1});
+ });
+ const ec=new Map();
+ core.T.forEach((t,ti)=>{
+  if(!sel.has(core.fOf[ti]))return;
+  for(let k=0;k<3;k++){const a=t.v[k],b=t.v[(k+1)%3],key=a<b?a+'_'+b:b+'_'+a;
+   const r=ec.get(key);if(r)r.n++;else ec.set(key,{a,b,n:1,m:t.m,g:t.g})}
+ });
+ ec.forEach(e=>{
+  if(e.n!==1)return;
+  const rec=perMesh.get(e.m);if(!rec)return;
+  const ai=rec.vmap.get(e.a),bi=rec.vmap.get(e.b);
+  if(ai===undefined||bi===undefined)return;
+  const ao=localIdx(e.m,e.a),bo=localIdx(e.m,e.b);
+  if(ao<0||bo<0)return;
+  const mat=matOf(e.m,e.g);
+  rec.tris.push({a:ao,b:bo,c:-1-bi,mat});
+  rec.tris.push({a:ao,b:-1-bi,c:-1-ai,mat});
+ });
+ const tops=[];
+ perMesh.forEach((rec,m)=>{if(!rec.tris.length)return;commitMesh(m,rec.verts,rec.tris).forEach(t=>tops.push(t))});
+ if(!tops.length)return false;
+ core=buildCore(core.meshes);
+ paintBase();
+ const want=new Set();
+ tops.forEach(t=>{const ti=core.T.findIndex(x=>x.m===t.m&&x.g===t.fi);if(ti>=0)want.add(core.fOf[ti])});
+ selF.clear();selE.clear();selV.clear();want.forEach(f=>selF.add(f));
+ paintSel();hud();
+ if(obj)obj.userData.edited=true;
+ return true;
+}
+
 // taps: capture on window; a real drag still orbits (page handlers keep running)
 let d0=null;
 window.addEventListener('pointerdown',e=>{
@@ -327,5 +425,5 @@ const _sel=window.select;
 if(typeof _sel==='function')window.select=function(o){if(on&&o&&o!==obj)return;return _sel.apply(this,arguments)};
 // hidden trigger for the v2 shell
 {const b=document.createElement('button');b.id='edopen';b.style.display='none';b.onclick=()=>{if(on)exit();else enter()};document.body.appendChild(b)}
-window.edApi={enter,exit,isOn:()=>on,mode:()=>mode,setMode,tapAt,lock:(a)=>{lockAxis=a||null;paintBar();return lockAxis},lockAxis:()=>lockAxis,screen:()=>core?core.V.map(v=>{const s=scr(v.p);return [Math.round(s.x),Math.round(s.y)]}):[],pts:()=>selVerts().map(i=>({i,p:core.V[i].p.toArray().map(v=>+v.toFixed(3))})),moves:()=>window.__edMoves||0,state:()=>({on,mode,obj:obj&&obj.userData&&obj.userData.name,v:selV.size,e:selE.size,f:selF.size,V:core?core.V.length:0,E:core?core.E.length:0,F:core?core.F.length:0,T:core?core.T.length:0}),clearSel};
+window.edApi={enter,exit,isOn:()=>on,mode:()=>mode,setMode,tapAt,extrude:extrudeSel,lock:(a)=>{lockAxis=a||null;paintBar();return lockAxis},lockAxis:()=>lockAxis,screen:()=>core?core.V.map(v=>{const s=scr(v.p);return [Math.round(s.x),Math.round(s.y)]}):[],pts:()=>selVerts().map(i=>({i,p:core.V[i].p.toArray().map(v=>+v.toFixed(3))})),moves:()=>window.__edMoves||0,state:()=>({on,mode,obj:obj&&obj.userData&&obj.userData.name,v:selV.size,e:selE.size,f:selF.size,V:core?core.V.length:0,E:core?core.E.length:0,F:core?core.F.length:0,T:core?core.T.length:0}),clearSel};
 })();
