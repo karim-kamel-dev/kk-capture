@@ -86,7 +86,9 @@ function apply(o){const mt=o.userData.mt;if(!ok(o))return;
   [m.userData._tm,m.userData._tb].forEach(t=>{if(t){t.repeat.set(mt.t,mt.t);t.center.set(.5,.5);t.rotation=mt.r*Math.PI/180;t.needsUpdate=true}});
   mat.map=m.userData._tm;mat.bumpMap=m.userData._tb;mat.bumpScale=mt.b*2;mat.roughness=mt.ro;let env=false;try{env=!!S.environment}catch(e){}mat.metalness=env?mt.me:mt.me*.2;
   mat.color.set(mt.c||'#ffffff');if(g.op){mat.transparent=true;mat.opacity=g.op}else{mat.transparent=m.userData._o.tr;mat.opacity=m.userData._o.op}
-  mat.needsUpdate=true;m.userData._ms=sig})}
+  mat.needsUpdate=true;m.userData._ms=sig});
+ try{if(window.healUVsOf)window.healUVsOf(o)}catch(e){} // a legacy face gets its mapping back once the object has a texture
+}
 function reset(o){delete o.userData.mt;meshesOf(o).forEach(m=>{const s=m.userData._o,mat=m.material;if(s&&mat&&!Array.isArray(mat)){mat.color.setHex(s.color);mat.map=s.map;mat.bumpMap=s.bump;mat.bumpScale=s.bs;mat.roughness=s.ro;mat.metalness=s.me;mat.transparent=s.tr;mat.opacity=s.op;mat.needsUpdate=true}delete m.userData._ms;delete m.userData._tm;delete m.userData._tb;delete m.userData._mk})}
 setInterval(()=>{try{items.forEach(o=>{if(o.userData.mt)apply(o)})}catch(e){}},500);
 // panel
@@ -105,6 +107,11 @@ function render(){pd.innerHTML='';
  h.onpointermove=e=>{if(!dr)return;pd.style.left=Math.max(0,e.clientX-dr.dx)+'px';pd.style.top=Math.max(0,e.clientY-dr.dy)+'px'};h.onpointerup=()=>{dr=null};pd.appendChild(h);
  const t=document.createElement('div');t.style.cssText='display:flex;justify-content:space-between;align-items:center';t.innerHTML='<b>🎨 الخامات</b>';const x=document.createElement('button');x.textContent='×';x.className='px';x.onclick=()=>pd.style.display='none';t.appendChild(x);pd.appendChild(t);
  if(!ok(sel)){const d=document.createElement('div');d.style.cssText='color:#9ab;font-size:12px';d.textContent='اختار مجسم الأول (مش شخصية ولا إضاءة).';pd.appendChild(d);return}
+ {const hb=document.createElement('button');hb.textContent='صلّح الخامة';hb.style.cssText='background:#2f6b4f;font-size:12px;padding:6px;border-radius:8px';
+  hb.onclick=()=>{let n=0;try{n=window.healUVsOf?window.healUVsOf(sel,true):0}catch(e){n=-1}
+   try{if(window.rsToast)window.rsToast(n>0?('اتصلح '+n+' وش'):(n===0?'مفيش حاجة محتاجة تصليح':'مش قادر أصلح الخامة'))}catch(e){}
+   try{apply(sel)}catch(e){}};
+  pd.appendChild(hb)}
  const c=cfg();
  const gr=document.createElement('div');gr.style.cssText='display:grid;grid-template-columns:repeat(4,1fr);gap:4px';
  const cb=document.createElement('div');cb.style.cssText='display:flex;flex-wrap:wrap;gap:3px';CATS.forEach(n=>{const b=document.createElement('button');b.textContent=n;b.style.cssText='font-size:11px;padding:3px 6px;'+(n===catSel?'background:#3d7bff':'');b.onclick=()=>{catSel=n;render()};cb.appendChild(b)});pd.appendChild(cb);
@@ -119,7 +126,7 @@ b.onclick=()=>{if(pd.style.display==='flex')pd.style.display='none';else{render(
 const _s=select;select=function(o){_s(o);if(pd.style.display==='flex')render()};
 // save / load
 const _js=JSON.stringify;JSON.stringify=function(v,...a){if(v&&typeof v==='object'&&Array.isArray(v.items)&&v.kf!==undefined&&v.W!==undefined&&!v.MT){try{v.MT=items.filter(o=>!o.userData.glb).map(o=>o.userData.mt||0)}catch(e){}}return _js.call(this,v,...a)};
-const _lr=window.loadRoom;window.loadRoom=function(d){_lr(d);if(d&&d.MT){let k=0;d.items.forEach((it,i)=>{if(it.pk||it.ck)return;const o=items[k++];const m=d.MT[i];if(o&&m&&ok(o))o.userData.mt=m});items.forEach(o=>{if(o.userData.mt)apply(o)})}};
+const _lr=window.loadRoom;window.loadRoom=function(d){_lr(d);if(d&&d.MT){let k=0;d.items.forEach((it,i)=>{if(it.pk||it.ck)return;const o=items[k++];const m=d.MT[i];if(o&&m&&ok(o))o.userData.mt=m});items.forEach(o=>{if(o.userData.mt)apply(o)});setTimeout(()=>{try{items.forEach(o=>{if(o.userData.mt&&window.healUVsOf)window.healUVsOf(o)})}catch(e){}},700)}};
 window.mtG=G;window.mtCache=cache;window.mtBump=k=>{const g=G.find(x=>x.k===k);return g?tex(g).h:null};window.mtCanvas=k=>{const g=G.find(x=>x.k===k);return g?tex(g).c:null};window.mtApply=apply;window.mtSet=setMt;window.mtKinds=G.map(g=>g.k);
 })();
 ;(function(){const s=document.createElement("script");s.src="models-data/md-lit.js";document.body.appendChild(s)})();

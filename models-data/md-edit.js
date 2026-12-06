@@ -255,7 +255,7 @@ function enter(o,meshHint){
  let tot=0;ms.forEach(m=>{tot+=(m.geometry.index?m.geometry.index.count:m.geometry.attributes.position.count)});
  if(tot>240000){const big=bigMesh(o);ms=big?[big]:ms.slice(0,1)}
  obj=o;meshes=ms;mesh=ms[0];
- try{ms.forEach(m=>{try{healUVs(m)}catch(e){}})}catch(e){}
+ try{window.healUVsOf(o)}catch(e){}
  core=buildCore(ms);
  if(!core.T.length){if(window.alert)alert('الشبكة دي مش قابلة للتعديل');obj=mesh=null;meshes=[];core=null;return false}
  on=true;selV.clear();selE.clear();selF.clear();seams.clear();
@@ -429,7 +429,8 @@ function planeUV(P,UV,q){
  return [UV[0][0]+s*(UV[1][0]-UV[0][0])+t*(UV[2][0]-UV[0][0]),
          UV[0][1]+s*(UV[1][1]-UV[0][1])+t*(UV[2][1]-UV[0][1])];
 }
-// ---- uv self-heal: an old extrude left faces whose corners share one uv (a flat colour) ----
+// ---- uv self-heal: a face whose mapping does not sit on its own plane, or that collapses to
+// one texel, is a legacy defect. Rebuild just those faces, from the object's own projection ----
 // switch it off here, one line: false
 const HEAL_UV=true;
 function boxUVat(x,y,z,nx,ny,nz){
@@ -438,9 +439,11 @@ function boxUVat(x,y,z,nx,ny,nz){
  if(ax>=az)return [z,y];
  return [x,y];
 }
-function healUVs(m){
+function healUVs(m,force){
  if(!HEAL_UV)return 0;
- const g=m&&m.geometry;if(!g||!g.attributes||!g.attributes.uv)return 0;
+ if(!m||!m.geometry)return 0;
+ if(!force&&m.userData&&m.userData._uvh)return 0;
+ const g=m.geometry;if(!g.attributes||!g.attributes.uv)return 0;
  const mat=m.material;const textured=Array.isArray(mat)?mat.some(x=>x&&x.map):!!(mat&&mat.map);
  if(!textured)return 0; // a flat colour on an untextured material is a look, not a defect
  const pos=g.attributes.position,uv=g.attributes.uv,nor=g.attributes.normal;
@@ -449,10 +452,36 @@ function healUVs(m){
  for(let i=0;i+2<n;i+=3)tri.push([idx?idx[i]:i,idx?idx[i+1]:i+1,idx?idx[i+2]:i+2]);
  if(!tri.length)return 0;
  const P=i=>new THREE.Vector3().fromBufferAttribute(pos,i);
+ const UV=i=>[uv.getX(i),uv.getY(i)];
  const eq=(i,j)=>Math.abs(uv.getX(i)-uv.getX(j))<1e-6&&Math.abs(uv.getY(i)-uv.getY(j))<1e-6;
- const bad=tri.map(t=>eq(t[0],t[1])||eq(t[1],t[2])||eq(t[0],t[2]));
- if(!bad.some(x=>x))return 0;
- // a face that leans on a collapsed corner is broken too, so the damage spreads over the patch
+ const bad=tri.map(t=>eq(t[0],t[1])||eq(t[1],t[2])||eq(t[0],t[2])); // collapsed to one texel
+ // a face whose two triangles do not share one mapping across their common edge is broken too
+ const V=tri.map(t=>[P(t[0]),P(t[1]),P(t[2])]);
+ const em=new Map();
+ tri.forEach((t,ti)=>{for(let k=0;k<3;k++){const a=t[k],b=t[(k+1)%3];const kk=a<b?a+'_'+b:b+'_'+a;let r=em.get(kk);if(!r){r=[];em.set(kk,r)}r.push(ti)}});
+ em.forEach(list=>{
+  if(list.length!==2)return;
+  const [ti,tj]=list;if(bad[ti]&&bad[tj])return;
+  const T=tri[tj],A=V[ti];
+  // the corner of the second triangle that the first does not have
+  const far=T.find(ci=>ci!==tri[ti][0]&&ci!==tri[ti][1]&&ci!==tri[ti][2]);
+  if(far===undefined)return;
+  const q=P(far);
+  const nn=new THREE.Vector3().subVectors(A[1],A[0]).cross(new THREE.Vector3().subVectors(A[2],A[0]));
+  const area=nn.length();
+  if(area<1e-9)return;
+  nn.normalize();
+  // only judge faces that lie in one plane: a curved surface is not a defect
+  let planar=true;
+  T.forEach(ci=>{if(Math.abs(new THREE.Vector3().subVectors(P(ci),A[0]).dot(nn))>1e-4*Math.max(1,area))planar=false});
+  if(!planar)return;
+  const pred=planeUV(A,[UV(tri[ti][0]),UV(tri[ti][1]),UV(tri[ti][2])],q);
+  if(!pred)return;
+  const au=UV(far);
+  if(Math.abs(pred[0]-au[0])>2e-3||Math.abs(pred[1]-au[1])>2e-3){bad[ti]=true;bad[tj]=true}
+ });
+ if(!bad.some(x=>x)){if(m.userData)m.userData._uvh=1;return 0}
+ // a face that leans on a broken corner is broken too, so the damage spreads over the patch
  for(let pass=0;pass<3;pass++){
   const dirty=new Set();
   tri.forEach((t,ti)=>{if(bad[ti])t.forEach(ci=>dirty.add(ci))});
@@ -460,14 +489,12 @@ function healUVs(m){
   tri.forEach((t,ti)=>{if(bad[ti])return;if(t.some(ci=>dirty.has(ci))){bad[ti]=true;grew++}});
   if(!grew)break;
  }
- const V=tri.map(t=>[P(t[0]),P(t[1]),P(t[2])]);
  const N=V.map(v=>new THREE.Vector3().subVectors(v[1],v[0]).cross(new THREE.Vector3().subVectors(v[2],v[0])).normalize());
  const boxOf=(ti,k,NN2)=>{const p=V[ti][k];return boxUVat(p.x,p.y,p.z,NN2.x,NN2.y,NN2.z)};
  // where the object's healthy faces sit in uv, so a healed face lines up with them
  let ou=0,ov=0,on=0;
  tri.forEach((t,ti)=>{if(bad[ti])return;for(let k=0;k<3;k++){const b2=boxOf(ti,k,N[ti]);ou+=uv.getX(t[k])-b2[0];ov+=uv.getY(t[k])-b2[1];on++}});
- if(!on)return 0;
- ou/=on;ov/=on;
+ if(!on){ou=0;ov=0}else{ou/=on;ov/=on} // a whole patch can be dirty; then the plain box mapping is the reference
  const NP=[],NU=[],NN=[],NI=[],map=new Map();
  const addCorner=(ci,u,v2)=>{
   const key=ci+'|'+u.toFixed(5)+'|'+v2.toFixed(5);
@@ -476,15 +503,16 @@ function healUVs(m){
   if(nor)NN.push(nor.getX(ci),nor.getY(ci),nor.getZ(ci));
   map.set(key,id);return id;
  };
- let healed=0;
+ let healed=0,hf=0;
  tri.forEach((t,ti)=>{
+  if(bad[ti])hf++;
   for(let k=0;k<3;k++){
    const ci=t[k];let u=uv.getX(ci),v2=uv.getY(ci);
    if(bad[ti]){const b2=boxOf(ti,k,N[ti]);u=b2[0]+ou;v2=b2[1]+ov;healed++}
    NI.push(addCorner(ci,u,v2));
   }
  });
- if(!healed)return 0;
+ if(!healed){if(m.userData)m.userData._uvh=1;return 0}
  const ng=new THREE.BufferGeometry();
  ng.setAttribute('position',new THREE.Float32BufferAttribute(NP,3));
  ng.setAttribute('uv',new THREE.Float32BufferAttribute(NU,2));
@@ -494,8 +522,16 @@ function healUVs(m){
  try{ng.computeBoundingSphere();ng.computeBoundingBox()}catch(e){}
  if(m.geometry!==ng)m.geometry.dispose();
  m.geometry=ng;
- return healed;
+ if(m.userData)m.userData._uvh=1;
+ return hf; // faces repaired
 }
+// heal every mesh of an object; returns how many faces were repaired
+window.healUVsOf=function(o,force){
+ let n=0;if(!o)return 0;
+ try{const ms=[];o.traverse(x=>{if(x.isMesh&&!x.userData.shadow&&x.geometry&&x.geometry.attributes&&x.geometry.attributes.uv)ms.push(x)});
+  ms.forEach(m=>{try{n+=healUVs(m,force)}catch(e){}})}catch(e){}
+ return n;
+};
 function commitMesh(m,verts,tris,skip){
  const g=m.geometry,pos=g.attributes.position,uvA=g.attributes.uv,norA=g.attributes.normal;
  const idx=g.index?g.index.array:[...Array(pos.count).keys()];
