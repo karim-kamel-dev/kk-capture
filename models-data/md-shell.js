@@ -35,7 +35,7 @@ const MODES=[
   {k:'mdl',n:'مودلينج',i:IC.mesh,items:[['مودلينج+','🔷 مودلينج+']]},
   {k:'faces',n:'الفيسات',i:IC.layers,items:[['تعديل الشبكة','#edopen'],['محرر الفيسات','#qdopen'],['خامة فيس','🧱 خامة فيس']]},EDITT]},
  {k:'look',n:'خامات',i:IC.look,pat:/خامة|خامات|إضاءة|لمب|بيئة|ظلال|سماء|ضباب/,tools:[
-  {k:'room',n:'الغرفة',i:IC.room,room:true,items:[['وش خارجي','#xout'],['صور الوجوه','#bf'],['منظور داخلي','#bv'],['حرّر الغرفة','#redit']]},
+  {k:'room',n:'الغرفة',i:IC.room,room:true,items:[['إضافة غرفة','#roomadd'],['مسح الغرفة','#roomdel'],['وش خارجي','#xout'],['صور الوجوه','#bf'],['منظور داخلي','#bv'],['حرّر الغرفة','#redit']]},
   {k:'mat',n:'الخامات',i:IC.mat,items:[['خامات','#mtopen'],['لون','#col']]},
   {k:'light',n:'الإضاءة',i:IC.light,items:[['إضاءة','#bli'],['بيئة','#enopen'],['نجوم','⭐ نجوم*']]},
   {k:'qual',n:'الجودة',i:IC.quality,items:[['جودة','#bq'],['أداء','⚙ أداء']]}]},
@@ -221,7 +221,10 @@ function renderTab(t){cur=t;title.textContent=t.n;grid.innerHTML='';body.classLi
    MODES.forEach(m=>{const all=[];m.tools.forEach(tt=>{if(tt.edit){if(m.k==='create')EDIT.forEach(x=>all.push(x));return}tt.items.forEach(x=>all.push(x))});const its=all.filter(x=>!f||x[0].includes(f));if(!its.length)return;$('h4',null,grid,m.n);its.forEach(([l,tg])=>itemBtn(grid,l,tg,m.k))});
    if(!f||'فتح ملف'.includes(f)){$('h4',null,grid,'ملف');itemBtn(grid,'فتح ملف','#bl');const s=$('button',null,grid,iconOf('الإعدادات')+'<span>الإعدادات</span>');s.onclick=()=>{const g=document.querySelector('#ku-top>button');g&&g.click()}}};
   q.oninput=()=>draw(q.value.trim());draw('')}
- else{if(curMode)$('h4',null,grid,curMode.n+' · '+t.n);const items=t.edit?EDIT.concat(t.items):t.items;items.forEach(([l,tg])=>itemBtn(grid,l,tg))}
+ else{if(curMode)$('h4',null,grid,curMode.n+' · '+t.n);const items=t.edit?EDIT.concat(t.items):t.items;
+  const hasRoom=!!(window.getRoom&&window.getRoom());
+  const its=t.room?(hasRoom?items.filter(x=>x[1]!=='#roomadd'):items.filter(x=>x[1]==='#roomadd')):items;
+  its.forEach(([l,tg])=>itemBtn(grid,l,tg))}
  roomBox.style.display=t.room?'grid':'none';vw.style.display=t.view?'block':'none';
  [...tabs.children].forEach((b,i)=>b.classList.toggle('on',curMode&&curMode.tools[i]===t));hideCards();
  autoOpen()}

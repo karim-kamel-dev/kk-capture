@@ -54,6 +54,7 @@ window.addShape=function(name,x,z,ry=0,sc=1,col=null){
  if(col!=null)tint(G,col);shade(G);addShadow(G);furn.add(G);items.push(G);select(G);frameIt(G);return G};
 window.geoDump=function(o){const m=smesh(o);const p=m.geometry.attributes.position.array;return{p:[...p].map(v=>+v.toFixed(3)),i:m.geometry.index?[...m.geometry.index.array]:null}};
 window.pcDump=function(o){const ms=meshList(o);return (o.userData.pieces||[]).map(p=>({h:ms.indexOf(p.host),a:p.a,s:p.s,d:+p.depth.toFixed(3)}))};
+try{if(!items.length&&window.getRoom&&!window.getRoom())addShape('مكعب')}catch(e){}
 window.shapeLoad=function(i){const G=addShape(i.shp,i.x,i.z,i.r,i.s,i.c);if(!G)return;const m=smesh(G);
  if(i.g&&i.g.p){const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(i.g.p,3));if(i.g.i)g.setIndex(i.g.i);g.computeVertexNormals();g.computeBoundingBox();m.geometry.dispose();m.geometry=g;m.position.y=-g.boundingBox.min.y}
  G.rotation.x=i.rx||0;G.rotation.z=i.rz||0;

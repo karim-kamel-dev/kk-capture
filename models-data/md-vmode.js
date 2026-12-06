@@ -15,7 +15,7 @@ const greyOf=m=>grey(m.side===THREE.DoubleSide?THREE.DoubleSide:THREE.FrontSide,
 let mode='solid';try{const v=localStorage.getItem('rs_view');if(MODES[v])mode=v}catch(e){}
 const eligible=m=>m&&!m.isShaderMaterial&&m.depthTest!==false&&!(m.isMeshBasicMaterial&&!m.map)&&!m.isLineBasicMaterial&&!m.isPointsMaterial&&!m.isSpriteMaterial;
 const saved=[];
-function swap(root){root.traverse(o=>{if(!(o.isMesh||o.isSkinnedMesh)||!o.visible)return;const m=o.material;if(!m)return;if(o.userData.marker||o.userData.lit)return;
+function swap(root){root.traverse(o=>{if(!(o.isMesh||o.isSkinnedMesh)||!o.visible)return;if(o.userData.shadow||o.userData.gridFloor)return;const m=o.material;if(!m)return;if(o.userData.marker||o.userData.lit)return;
  if(Array.isArray(m)){if(!m.some(eligible))return;saved.push(o,m);o.material=m.map(x=>eligible(x)?greyOf(x):x);return}
  if(!eligible(m))return;saved.push(o,m);o.material=greyOf(m)})}
 function restore(){for(let i=0;i<saved.length;i+=2)saved[i].material=saved[i+1];saved.length=0}
