@@ -1563,23 +1563,58 @@ function bevelSel(){
   });
   const touchedV=new Set();
   core.E.forEach(e=>{if(bev.has(ek2(e.a,e.b))){touchedV.add(e.a);touchedV.add(e.b)}});
-  const vmP=new Map();
-  const cell=(ei,fi,vi)=>{
-   const k=ei+'|'+fi+'|'+vi;
-   let p=vmP.get(k);if(p)return p;
-   const e=core.E[ei],v=core.V[vi].p,o=core.V[e.a===vi?e.b:e.a].p;
-   const dir=new THREE.Vector3().subVectors(o,v);
-   const L=dir.length();dir.multiplyScalar(1/Math.max(L,1e-9));
-   const N=core.F[fi].n;
-   const inF=new THREE.Vector3().crossVectors(N,dir);
-   if(inF.dot(cenF.get(fi).clone().sub(v))<0)inF.negate();
-   inF.normalize();
-   const d=Math.min(D,L*0.42);
-   p=v.clone().addScaledVector(inF,d);
-   vmP.set(k,p);return p;
-  };
   const dirTo=(vi,wi)=>{const d=new THREE.Vector3().subVectors(core.V[wi].p,core.V[vi].p);const L=d.length();if(L<1e-9)return d.set(0,0,0);return d.multiplyScalar(1/L)};
   const cutPt=(vi,wi)=>core.V[vi].p.clone().addScaledVector(dirTo(vi,wi),Math.min(D,core.V[wi].p.distanceTo(core.V[vi].p)*0.42));
+  const loopAt=new Map();
+  loops.forEach((l,fi)=>{const n=l.length;l.forEach((vi,i)=>loopAt.set(fi+'|'+vi,{pr:l[(i-1+n)%n],nx2:l[(i+1)%n]}))});
+  // offset_meet: where the two offsets a face makes at a corner cross. Both of the face's edges
+  // beveled and the corner sharp -> they meet at ONE point, and that single point is what lets a
+  // fully beveled corner close with no duplicate edges. A nearly straight corner (a cylinder rim
+  // is about 165 degrees) sends the crossing far away, so it keeps the two point cut.
+  const vmCell=new Map();
+  const meetP=(fi,vi)=>{
+   const k=fi+'|'+vi;const got=vmCell.get(k);if(got)return got;
+   const L=loopAt.get(k);if(!L){const a2=[core.V[vi].p.clone()];vmCell.set(k,a2);return a2}
+   const pr=L.pr,nx2=L.nx2;
+   const b1=bev.has(ek2(pr,vi)),b2=bev.has(ek2(vi,nx2));
+   const v=core.V[vi].p,N=core.F[fi].n,C=cenF.get(fi);
+   const l1=core.V[pr].p.distanceTo(v),l2=core.V[nx2].p.distanceTo(v);
+   if(l1<1e-9||l2<1e-9){const a2=[v.clone()];vmCell.set(k,a2);return a2}
+   const dir1=dirTo(vi,pr),dir2=dirTo(vi,nx2);
+   const in1=new THREE.Vector3().crossVectors(N,dir1);if(in1.dot(C.clone().sub(v))<0)in1.negate();in1.normalize();
+   const in2=new THREE.Vector3().crossVectors(N,dir2);if(in2.dot(C.clone().sub(v))<0)in2.negate();in2.normalize();
+   const d1=Math.min(D,l1*0.42),d2=Math.min(D,l2*0.42);
+   let out;
+   if(b1&&b2&&dir1.dot(dir2)>-0.7){
+    const A1=v.clone().addScaledVector(in1,d1),A2=v.clone().addScaledVector(in2,d2);
+    let pt=v.clone();
+    const den=new THREE.Vector3().crossVectors(dir1,dir2).dot(N);
+    if(Math.abs(den)>1e-7){
+     const w3=new THREE.Vector3().subVectors(A2,A1);
+     const sc=new THREE.Vector3().crossVectors(w3,dir2).dot(N)/den;
+     pt=A1.clone().addScaledVector(dir1,sc);
+    }
+    if(pt.distanceTo(v)>2.2*D){
+     const bis=in1.clone().add(in2);
+     if(bis.lengthSq()>1e-12)bis.normalize();else bis.copy(in1);
+     pt=v.clone().addScaledVector(bis,D);
+    }
+    out=[pt];
+   } else if(b1&&b2) out=[v.clone().addScaledVector(dir1,d1),v.clone().addScaledVector(dir2,d2)];
+   else if(b1) out=[v.clone().addScaledVector(in1,d1),cutPt(vi,nx2)];
+   else if(b2) out=[cutPt(vi,pr),v.clone().addScaledVector(in2,d2)];
+   else out=touchedV.has(vi)?[cutPt(vi,pr),cutPt(vi,nx2)]:[v.clone()];
+   vmCell.set(k,out);return out;
+  };
+  // the point a strip for edge ei takes from face fi at vertex vi
+  const stripCorner=(fi,vi,ei)=>{
+   const a2=meetP(fi,vi);
+   if(a2.length<2)return a2[0];
+   const L=loopAt.get(fi+'|'+vi);if(!L)return a2[0];
+   const e=core.E[ei];
+   return ek2(L.pr,vi)===ek2(e.a,e.b)?a2[0]:a2[1];
+  };
+  const cell=(ei,fi,vi)=>stripCorner(fi,vi,ei);
   const facePts=new Map(),rebuilt=new Set();
   const DBG=window.__vmdbg={F:core.F.length,loops:loops.size,noLoop:[],miss:[],rings:[],strips:0,skipT:0,rebuiltT:0,faceOut:[]};
   core.F.forEach((f,fi)=>{
@@ -1592,20 +1627,7 @@ function bevelSel(){
    const n=l.length,out=[];
    for(let i=0;i<n;i++){
     const vi=l[i],pr=l[(i-1+n)%n],nx2=l[(i+1)%n];
-    const k1=ek2(pr,vi),k2=ek2(vi,nx2);
-    const e1=eiOf.get(k1),e2=eiOf.get(k2);
-    const b1=e1!==undefined&&bev.has(k1),b2=e2!==undefined&&bev.has(k2);
-    const pts=[];
-    if(b1)pts.push(cell(e1,fi,vi));else if(b2)pts.push(cutPt(vi,pr));
-    if(b2)pts.push(cell(e2,fi,vi));else if(b1)pts.push(cutPt(vi,nx2));
-    if(!pts.length){
-     // the bevel does not run along either edge of this face at this vertex, but the vertex is
-     // touched by a bevel elsewhere: the square corner here would stay under the chamfer, and the
-     // split points the neighbouring faces put on its edges would have nothing to meet
-     if(touchedV.has(vi)){pts.push(cutPt(vi,pr));pts.push(cutPt(vi,nx2))}
-     else pts.push(core.V[vi].p.clone());
-    }
-    out.push({vi,pts});
+    out.push({vi,pts:meetP(fi,vi).slice()});
    }
    facePts.set(fi,out);
   });
@@ -1666,45 +1688,34 @@ function bevelSel(){
   const pk=q=>Math.round(q.x*1e4)+','+Math.round(q.y*1e4)+','+Math.round(q.z*1e4);
   touchedV.forEach(vi=>{
    const fs=fv.get(vi)||[];
-   const node=new Map(),seg=new Map();
-   const addNode=q=>{const k=pk(q);if(!node.has(k))node.set(k,q.clone());return k};
-   const mark=(a2,b2)=>{const ka=addNode(a2),kb=addNode(b2);if(ka===kb)return;
-    const kk=ka<kb?ka+'~'+kb:kb+'~'+ka;seg.set(kk,(seg.get(kk)||0)+1)};
+   // the ring is the distinct points this vertex owns: the cells its faces kept, plus the end of
+   // each strip. Dedupe by position first - the same physical point is reached through several
+   // pieces - then order it round the corner.
+   const pts=[];
    fs.forEach(fi=>{
     const out=facePts.get(fi);if(!out)return;
-    const o=out.find(z=>z.vi===vi);if(!o||o.pts.length<2)return;
-    for(let i=0;i+1<o.pts.length;i++)mark(o.pts[i],o.pts[i+1]);
+    const o=out.find(z=>z.vi===vi);if(!o)return;
+    o.pts.forEach(q=>pts.push(q));
    });
    core.E.forEach((e,ei)=>{
     if(!bev.has(ek2(e.a,e.b)))return;
     if(e.a!==vi&&e.b!==vi)return;
     const col=stripEnd.get(ei+'|'+vi);if(!col)return;
-    for(let i=0;i+1<col.length;i++)mark(col[i],col[i+1]);
+    col.forEach(q=>pts.push(q));
    });
-   // a segment two pieces already share is not a hole: the chamfer strip and the face's cut
-   // coincide at a corner where every edge is beveled, and that corner needs no patch at all
-   const adj=new Map();
-   seg.forEach((c,kk)=>{if(c!==1)return;const [ka,kb]=kk.split('~');
-    if(!adj.has(ka))adj.set(ka,[]);if(!adj.has(kb))adj.set(kb,[]);
-    adj.get(ka).push(kb);adj.get(kb).push(ka)});
-   if(!adj.size)return;
-   let bad=0;adj.forEach(a2=>{if(a2.length!==2)bad++});
-   if(bad){DBG.miss.push([vi,'deg'+bad]);return}
-   const keys=[...adj.keys()];
-   if(keys.length<3){DBG.miss.push([vi,'n'+keys.length]);return}
-   const ring=[];const seen=new Set();
-   let cur=keys[0],prev=null;
-   for(let g=0;g<keys.length+2;g++){
-    if(seen.has(cur))break;
-    seen.add(cur);ring.push(node.get(cur));
-    const nb=adj.get(cur);
-    const nx3=nb[0]===prev?nb[1]:nb[0];
-    prev=cur;cur=nx3;
-    if(cur===keys[0])break;
-   }
-   if(ring.length<3||seen.size!==keys.length){DBG.miss.push([vi,'walk'+ring.length+'/'+keys.length]);return}
+   if(!pts.length){DBG.miss.push([vi,'nopts']);return}
+   const uniq=[];
+   pts.forEach(q=>{if(!uniq.some(z=>z.distanceToSquared(q)<1e-18))uniq.push(q)});
+   if(uniq.length<3){DBG.miss.push([vi,'n'+uniq.length]);return}
    const n=new THREE.Vector3();fs.forEach(fi=>{if(core.F[fi])n.add(core.F[fi].n)});
    if(n.lengthSq()<1e-12)return;n.normalize();
+   // order it round the corner: project every point on the plane across the corner normal
+   const vp=core.V[vi].p;
+   const uu=new THREE.Vector3(Math.abs(n.x)>.9?0:1,Math.abs(n.x)>.9?1:0,0);
+   uu.crossVectors(n,uu).normalize();
+   const ww=new THREE.Vector3().crossVectors(n,uu);
+   const ang=q=>Math.atan2(q.clone().sub(vp).dot(ww),q.clone().sub(vp).dot(uu));
+   const ring=[...uniq].sort((x1,y1)=>ang(x1)-ang(y1));
    // the patch must run against the strips it meets: a strip end at the edge's first vertex goes
    // from the first face to the second, so the patch has to go the other way or the two triangles
    // sharing that edge would both run the same way round
@@ -1733,7 +1744,7 @@ function bevelSel(){
    const mat=matOf(mm,core.T[mt].g);
    for(let i=0;i<ids.length;i++){const a2=ids[i],b2=ids[(i+1)%ids.length];if(a2===b2)continue;tri(rec,ci,a2,b2,mat,n,1,'cap');patchN++}
   });
-  window.__vm={cells:vmP.size,faces:rebuilt.size,patches:patchN,seg:SEG};
+  window.__vm={cells:vmCell.size,faces:rebuilt.size,patches:patchN,seg:SEG};
   const tops=[];
   perMesh.forEach((rec,m)=>{if(!rec.tris.length)return;commitMesh(m,rec.verts,rec.tris,rec.skip).forEach(t=>tops.push(t))});
   if(!tops.length)return false;
