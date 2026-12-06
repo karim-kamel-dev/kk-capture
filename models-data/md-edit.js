@@ -182,7 +182,15 @@ function bar_(){
  const x=document.createElement('button');x.id='ed-x';x.textContent='✕ خروج';x.onclick=()=>exit();r1.appendChild(x);
  const r2=document.createElement('div');r2.className='row';
  const ex=document.createElement('button');ex.id='ed-ex';ex.textContent='سحب +';ex.onclick=()=>extrudeSel();r2.appendChild(ex);
- const ins=document.createElement('button');ins.id='ed-in';ins.textContent='إنسِت';ins.onclick=()=>insetSel();r2.appendChild(ins);
+ const ins=document.createElement('button');ins.id='ed-in';ins.textContent='إنسِت';
+ let ipx=null,ipd=false;
+ ins.addEventListener('pointerdown',ev=>{if(!inSnap||inObj!==obj){insetSel()}ipx=ev.clientX;ipd=false;try{ins.setPointerCapture(ev.pointerId)}catch(e){}});
+ ins.addEventListener('pointermove',ev=>{if(ipx===null)return;const dx=ev.clientX-ipx;
+  if(Math.abs(dx)>4)ipd=true;
+  if(ipd){const f=Math.max(.05,Math.min(.6,.24+dx/Math.max(200,innerWidth*.8)));insetSlide(f)}});
+ ins.addEventListener('pointerup',()=>{if(ipx===null)return;const mv=ipd;ipx=null;ipd=false;if(!mv)insetSel()});
+ ins.addEventListener('pointercancel',()=>{ipx=null;ipd=false});
+ r2.appendChild(ins);
  const bv=document.createElement('button');bv.id='ed-bv';bv.textContent='شطف';bv.onclick=()=>bevelSel();r2.appendChild(bv);
  const lp=document.createElement('button');lp.id='ed-lc';lp.textContent='حلقة';
  let lpx=null,lpd=false;
@@ -233,7 +241,7 @@ function enter(o,meshHint){
  return true;
 }
 function exit(){
- lcSnap=null;lcObj=null;
+ lcSnap=null;lcObj=null;inSnap=null;inObj=null;
  if(!on)return;
  clearRoot();
  if(root&&mesh)mesh.remove(root);
@@ -547,9 +555,28 @@ function doLoopCut(t){
  return true;
 }
 // ---- inset: shrink the selected faces and bridge the gap with a ring ----
-function insetSel(){
+// ---- inset slide: keep the pre-inset mesh so the thickness can be dragged ----
+let inSnap=null,inObj=null;
+function insetSel(f){
  if(!selF.size){if(window.alert)alert('اختار وش الأول (وضع الوش) وبعدين إنسِت');return false}
- const F=0.24;
+ if(!inSnap||inObj!==obj){
+  try{inSnap={g:core.meshes.map(m=>({m,g:m.geometry.clone()})),seams:[...seams],sel:[...selF]};inObj=obj}catch(e){inSnap=null}
+ }
+ return doInset(f===undefined?.24:f);
+}
+function insetSlide(f){
+ if(!inSnap||inObj!==obj||!on)return false;
+ try{inSnap.g.forEach(sn=>{try{sn.m.geometry.dispose()}catch(e){}sn.m.geometry=sn.g.clone()})}catch(e){return false}
+ seams.clear();inSnap.seams.forEach(k=>seams.add(k));
+ selE.clear();selF.clear();selV.clear();
+ core=buildCore(core.meshes);paintBase();
+ inSnap.sel.forEach(i=>{if(core.F[i])selF.add(i)});
+ paintSel();hud();
+ return doInset(f);
+}
+function doInset(fct){
+ if(!selF.size){if(window.alert)alert('اختار وش الأول (وضع الوش) وبعدين إنسِت');return false}
+ const F=(fct===undefined||fct===null)?.24:Math.max(.05,Math.min(.6,fct));
  core.meshes.forEach(m=>m.updateWorldMatrix(true,false));
  const perMesh=new Map();
  core.meshes.forEach(m=>perMesh.set(m,{verts:[],tris:[],vmap:new Map(),inv:new THREE.Matrix4().copy(m.matrixWorld).invert(),skip:new Set()}));
@@ -812,7 +839,7 @@ function bevelSel(){
  return true;
 }
 
-window.edApi={enter,exit,isOn:()=>on,mode:()=>mode,setMode,tapAt,extrude:extrudeSel,inset:insetSel,bevel:bevelSel,loopcut:loopCutSel,loopslide:loopSlide,lock:(a)=>{lockAxis=a||null;paintBar();return lockAxis},lockAxis:()=>lockAxis,screen:()=>core?core.V.map(v=>{const s=scr(v.p);return [Math.round(s.x),Math.round(s.y)]}):[],pts:()=>selVerts().map(i=>({i,p:core.V[i].p.toArray().map(v=>+v.toFixed(3))})),moves:()=>window.__edMoves||0,state:()=>({on,mode,obj:obj&&obj.userData&&obj.userData.name,v:selV.size,e:selE.size,f:selF.size,V:core?core.V.length:0,E:core?core.E.length:0,F:core?core.F.length:0,T:core?core.T.length:0}),clearSel};
+window.edApi={enter,exit,isOn:()=>on,mode:()=>mode,setMode,tapAt,extrude:extrudeSel,inset:insetSel,insetslide:insetSlide,bevel:bevelSel,loopcut:loopCutSel,loopslide:loopSlide,lock:(a)=>{lockAxis=a||null;paintBar();return lockAxis},lockAxis:()=>lockAxis,screen:()=>core?core.V.map(v=>{const s=scr(v.p);return [Math.round(s.x),Math.round(s.y)]}):[],pts:()=>selVerts().map(i=>({i,p:core.V[i].p.toArray().map(v=>+v.toFixed(3))})),moves:()=>window.__edMoves||0,state:()=>({on,mode,obj:obj&&obj.userData&&obj.userData.name,v:selV.size,e:selE.size,f:selF.size,V:core?core.V.length:0,E:core?core.E.length:0,F:core?core.F.length:0,T:core?core.T.length:0}),clearSel};
 })();
 
 // hidden hook so the sheet can reach the loop cut from anywhere
@@ -825,3 +852,13 @@ try{const lh=document.createElement('button');lh.id='loopcut';lh.style.display='
   loopCutSel(.5);
  }catch(e){}};
  document.body.appendChild(lh)}catch(e){}
+
+// hidden hook so the sheet can reach inset from anywhere
+try{const ih=document.createElement('button');ih.id='inset';ih.style.display='none';
+ ih.onclick=()=>{try{
+  const o=(on&&obj)?obj:((typeof items!=='undefined'&&items&&items.length)?items[0]:null);
+  if(!o){if(window.alert)alert('ضيف مجسم الأول');return}
+  if(!on){enter(o);if(window.alert)alert('اختار وش (وضع الوش) وبعدين إنسِت');return}
+  insetSel();
+ }catch(e){}};
+ document.body.appendChild(ih)}catch(e){}
