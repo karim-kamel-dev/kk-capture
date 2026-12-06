@@ -100,45 +100,78 @@ function doMerge(){const qe=cur();if(!qe)return;const Q=quadsFromOps(qe.ops);con
  if(n<2){msg('اختار رأسين أو أكتر (نمط رأس/حافة)');return}pushX({k:'mrg',pts:qe.vsel.map(x=>[x[0],x[1]])});msg('اتدمج '+n+' رأس')}
 // ---------- بانل ----------
 const pd=document.createElement('div');pd.id='qxp';
-pd.style.cssText='display:none;position:fixed;top:130px;left:250px;z-index:8;background:#161b24ee;border:1px solid #2a3550;border-radius:10px;padding:8px;flex-direction:column;gap:5px;color:#dde;font-size:13px;width:232px;max-height:70vh;overflow-y:auto';
+pd.style.cssText='display:none;position:fixed;top:130px;left:250px;z-index:9200;background:#161b24ee;border:1px solid #2a3550;border-radius:10px;padding:8px;flex-direction:column;gap:5px;color:#dde;font-size:13px;width:232px;max-height:70vh;overflow-y:auto';
 document.body.appendChild(pd);let dr=null,mside=1,mdist=.03,info;
 const B=(t,f)=>{const b=document.createElement('button');b.textContent=t;b.onclick=f;b.style.cssText='min-height:38px;flex:1 1 60px';return b};
 const row=(...a)=>{const r=document.createElement('div');r.style.cssText='display:flex;gap:4px;flex-wrap:wrap;align-items:center';a.forEach(x=>r.appendChild(x));return r};
 const lab=t=>{const d=document.createElement('div');d.textContent=t;d.style.cssText='font-size:11px;color:#9ab';return d};
-function build(){pd.innerHTML='';
+// ---------- حالة اللوحة: كل زرار بيعرف محتاج ايه ----------
+let EN=[],stat=null;
+function qxEnv(){
+ const G=(typeof sel!=='undefined'&&sel&&sel.userData&&sel.userData.qed)?sel:null;
+ const qe=G?G.userData.qed:null;
+ const nf=qe?qe.sel.size:0;
+ const nv=qe?Math.floor(qe.vsel.length/2):0;
+ let many=0;try{many=(typeof opsGroup==='function'?opsGroup():[]).filter(o=>o.userData&&o.userData.qed).length}catch(e){}
+ return {G,qe,nf,nv,many,ed:!!window.__edOn,name:G?(G.userData.name||'شكل'):''};
+}
+function qxRefresh(){
+ if(!pd||pd.style.display==='none')return;
+ const e=qxEnv();
+ EN.forEach(x=>{const ok=x.needs(e);x.el.disabled=!ok;x.el.style.opacity=ok?'1':'.38';x.el.style.pointerEvents=ok?'auto':'none'});
+ if(stat){
+  if(e.ed)stat.textContent='انت جوه وضع التعديل. اللوحة دي بتشتغل على مجسمات «شكل» بس — لتعديل الغرفة والموديلات استخدم البار اللي تحت.';
+  else if(!e.G)stat.textContent='مفيش مجسم «شكل» مختار، فكل اللوحة مقفولة. اختار شكل من إضافة > أشكال.';
+  else stat.textContent='شغالة على: '+e.name+' — فيسات مختارة: '+e.nf+' / ضلوع مختارة: '+e.nv;
+  stat.style.color=(e.G&&!e.ed)?'#9fd8ff':'#ffc98a';
+ }
+}
+function build(){EN=[];
+ pd.innerHTML='';
  const h=document.createElement('div');h.textContent='⠿ اسحب من هنا';h.style.cssText='background:#2a3550;border-radius:6px;text-align:center;padding:6px;font-size:11px;color:#9ab;touch-action:none;cursor:grab';
  h.onpointerdown=e=>{const r=pd.getBoundingClientRect();dr={dx:e.clientX-r.left,dy:e.clientY-r.top};h.setPointerCapture&&h.setPointerCapture(e.pointerId)};
  h.onpointermove=e=>{if(!dr)return;pd.style.left=Math.max(0,e.clientX-dr.dx)+'px';pd.style.top=Math.max(0,e.clientY-dr.dy)+'px'};h.onpointerup=()=>{dr=null};pd.appendChild(h);
  const t=document.createElement('div');t.style.cssText='display:flex;justify-content:space-between';t.innerHTML='<b>🔷 مودلينج+</b>';const x=B('×',()=>pd.style.display='none');x.style.flex='none';x.style.minHeight='0';t.appendChild(x);pd.appendChild(t);
- pd.appendChild(lab('تناسق (Mirror): عدّل نص المجسم، وبعدين اضغط. بينسخ الجهة المختارة للجهة التانية (بيمسح الجهة التانية)'));
+ stat=document.createElement('div');stat.style.cssText='font-size:11px;line-height:1.45;padding:4px 2px 2px';pd.appendChild(stat);
+ // زرار بشرط: mk(نص, محتاج ايه, على الضغط)
+ const mk=(txt,needs,fn)=>{const b=B(txt,fn);EN.push({el:b,needs});return b};
+ const qed=e=>!!e.G, edge=e=>!!e.G&&e.nv>=2, face=e=>!!e.G&&e.nf>=1, two=e=>!!e.G&&e.nv>=2, many=e=>e.many>=2;
+ pd.appendChild(lab('اعكس (مرايا): عدّل نص المجسم، وبعدين اضغط — بينسخ اللي عدّلته على الجهة التانية (بيمسح الجهة التانية)'));
  const sb=B('الجهة: +',()=>{mside=-mside;sb.textContent='الجهة: '+(mside>0?'+':'−')});pd.appendChild(row(sb));
- pd.appendChild(row(B('تناسق X',()=>pushX({k:'mir',a:0,s:mside})),B('تناسق Y',()=>pushX({k:'mir',a:1,s:mside})),B('تناسق Z',()=>pushX({k:'mir',a:2,s:mside}))));
- pd.appendChild(lab('اختيار حلقة (محتاج نمط «حافة» وحافة مختارة)'));
- pd.appendChild(row(B('⭕ حلقة حواف',()=>doEdge('loop')),B('▭ حلقة عرضية',()=>doEdge('ring'))));
- pd.appendChild(lab('صف فيسات (من الفيس المختار)'));
- pd.appendChild(row(B('صف →',()=>doRow('u')),B('صف ↑',()=>doRow('v'))));
- pd.appendChild(lab('دمج رؤوس'));
- pd.appendChild(row(B('دمج المختار في نقطة',doMerge)));
+ pd.appendChild(row(mk('اعكس X',qed,()=>pushX({k:'mir',a:0,s:mside})),mk('اعكس Y',qed,()=>pushX({k:'mir',a:1,s:mside})),mk('اعكس Z',qed,()=>pushX({k:'mir',a:2,s:mside}))));
+ pd.appendChild(lab('حلقة الضلوع: محتاجة ضلع مختار (نمط ضلع)'));
+ pd.appendChild(row(mk('⭕ حلقة الضلوع',edge,()=>doEdge('loop')),mk('▭ شريط عرضي',edge,()=>doEdge('ring'))));
+ pd.appendChild(lab('زوّد صف فيسات من الفيس المختار'));
+ pd.appendChild(row(mk('صف جنب ←',face,()=>doRow('u')),mk('صف فوق ↑',face,()=>doRow('v'))));
+ pd.appendChild(lab('لمّ رؤوس: رأسين أو أكتر'));
+ pd.appendChild(row(mk('لمّ المختار في نقطة',two,doMerge)));
  const sl=document.createElement('input');sl.type='range';sl.min='1';sl.max='20';sl.value='3';sl.style.cssText='flex:1;padding:0';const sv=document.createElement('span');sv.textContent='0.03';
  sl.oninput=()=>{mdist=sl.value/100;sv.textContent=mdist.toFixed(2)};
- pd.appendChild(row(sl,sv,B('دمج بالمسافة',()=>pushX({k:'mbd',d:mdist}))));
- pd.appendChild(lab('تحرير تدريجي (Proportional): النقل بالأسهم بيسحب اللي حوالين المختار بتأثير بيقل مع المسافة'));
+ pd.appendChild(row(sl,sv,mk('لمّ القريب من بعضه',two,()=>pushX({k:'mbd',d:mdist}))));
+ pd.appendChild(lab('سحب بالراحة: اللي حوالين المختار بيتسحب معاه، والتأثير بيقل بالبعد'));
  const ps=document.createElement('input');ps.type='range';ps.min='0';ps.max='150';ps.value=String((window.qPr||0)*100);ps.style.cssText='flex:1;padding:0';const pv=document.createElement('span');pv.textContent=window.qPr?window.qPr.toFixed(2):'إيقاف';ps.oninput=()=>{window.qPr=ps.value/100;pv.textContent=window.qPr?window.qPr.toFixed(2):'إيقاف'};pd.appendChild(row(ps,pv));
- pd.appendChild(lab('تنعيم السطح (Subdivision): كل ضغطة بتنعّم وتضاعف الفيسات ×4'));
- pd.appendChild(row(B('◠ نعّم',()=>pushX({k:'sd'}))));
- pd.appendChild(lab('سكين: قطع المجسم بمستوى على محور (بيقسم كل فيس بيعدّي عليه)'));
+ pd.appendChild(lab('نعّم: كل ضغطة بتنعّم وتضاعف الفيسات ×4'));
+ pd.appendChild(row(mk('◠ نعّم',qed,()=>pushX({k:'sd'}))));
+ pd.appendChild(lab('قطّع بمستوى على محور (بيقسم كل فيس بيعدّي عليه)'));
  const cs=document.createElement('input');cs.type='range';cs.min='-50';cs.max='50';cs.value='0';cs.style.cssText='flex:1;padding:0';const cv=document.createElement('span');cv.textContent='0.00';cs.oninput=()=>{cv.textContent=(cs.value/100).toFixed(2)};
  pd.appendChild(row(cs,cv));
- pd.appendChild(row(B('✂ X',()=>pushX({k:'cut',a:0,c:cs.value/100})),B('✂ Y',()=>pushX({k:'cut',a:1,c:cs.value/100})),B('✂ Z',()=>pushX({k:'cut',a:2,c:cs.value/100}))));
- pd.appendChild(lab('ضم مجسمين شبكة في واحد (اختارهم بالاختيار المتعدد)'));
- pd.appendChild(row(B('⊕ ضم المحدد',doJoin)));
- pd.appendChild(lab('سناب (شبكة تثبيت): للنقل بالأسهم وللمجسمات على الأرض'));
+ pd.appendChild(row(mk('✂ X',qed,()=>pushX({k:'cut',a:0,c:cs.value/100})),mk('✂ Y',qed,()=>pushX({k:'cut',a:1,c:cs.value/100})),mk('✂ Z',qed,()=>pushX({k:'cut',a:2,c:cs.value/100}))));
+ pd.appendChild(lab('اضم شبكتين في واحدة: محتاج مجسمين «شكل» بالاختيار المتعدد'));
+ pd.appendChild(row(mk('⊕ اضم المحدد',many,doJoin)));
+ pd.appendChild(lab('تثبيت على الشبكة: للنقل بالأسهم وللمجسمات على الأرض'));
  const snb=[0,.05,.1,.25,.5].map(v=>{const b=B(v?String(v):'إيقاف',()=>{window.qSn=v;setSnap(v)});b.dataset.v=v;return b});pd.appendChild(row(...snb));window.__snb=snb;
- info=document.createElement('div');info.style.cssText='font-size:11px;color:#9ab';pd.appendChild(info);setSnap(window.qSn||0)}
+ info=document.createElement('div');info.style.cssText='font-size:11px;color:#9ab';pd.appendChild(info);setSnap(window.qSn||0);
+ qxRefresh();
+}
 function setSnap(v){window.qSn=v;(window.__snb||[]).forEach(b=>b.style.background=(+b.dataset.v===v)?'#2b6a3a':'')}
 let tm;function msg(t){if(info){info.textContent=t;clearTimeout(tm);tm=setTimeout(()=>info.textContent='',2500)}}
 const dl=$('del'),ob=document.createElement('button');ob.textContent='🔷 مودلينج+';dl.parentNode.insertBefore(ob,dl);
-ob.onclick=()=>{if(pd.style.display==='flex')pd.style.display='none';else{build();pd.style.display='flex'}};
+ob.onclick=()=>{if(pd.style.display==='flex'){pd.style.display='none';return}
+ build();
+ const w=Math.min(348,innerWidth-16);pd.style.width=w+'px';pd.style.left=Math.max(6,Math.round((innerWidth-w)/2))+'px';pd.style.top='140px';
+ pd.style.display='flex'};
+setInterval(qxRefresh,400);
+window.qxRefresh=qxRefresh;
 // سناب للمجسمات الكبيرة: يلزق مكان السحب على الشبكة
 $('c').addEventListener('pointermove',()=>{const s=window.qSn;if(!s||typeof drag==='undefined'||!drag||!drag.o||drag.o.userData.light)return;const o=drag.o;o.position.x=Math.round(o.position.x/s)*s;o.position.z=Math.round(o.position.z/s)*s});
 // تلوين الحواف المختارة (خط أخضر فوق الكل)
