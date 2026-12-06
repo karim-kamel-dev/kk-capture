@@ -45,6 +45,7 @@ grid.userData.gridFloor=1;
 S.add(grid);
 // follow the camera; hide in render mode (and in PNG export) the way Blender hides overlays
 function modeNow(){try{const b=document.querySelector('#rs-vm button[data-k].on');return b?b.dataset.k:''}catch(e){return ''}}
+let _lastDist=-1;
 function tick(){
  const m=modeNow();
  const show=m!=='render'&&!window.__vmExport;
@@ -53,6 +54,11 @@ function tick(){
  const cx=Math.round(cam.position.x/50)*50,cz=Math.round(cam.position.z/50)*50;
  grid.position.x=cx;grid.position.z=cz;
  mat.uniforms.uCam.value.set(cam.position.x,0,cam.position.z);
+ try{if(typeof applyLight==='function'&&typeof tgt!=='undefined'&&tgt&&typeof sun!=='undefined'){
+  const c=sun.target.position,rr=sun.shadow.camera.right||10;
+  const drift=Math.hypot(c.x-tgt.x,c.z-tgt.z)>Math.max(2,rr*.25);
+  let zoom=false;try{zoom=_lastDist<0||Math.abs(dist-_lastDist)>Math.max(2,_lastDist*.3)}catch(e){}
+  if(drift||zoom){applyLight();try{_lastDist=dist}catch(e){}}}}catch(e){}
 }
 const od=window.draw;
 if(typeof od==='function')window.draw=function(){tick();return od.apply(this,arguments)};

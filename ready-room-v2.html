@@ -997,8 +997,10 @@ const hemi=new THREE.HemisphereLight(0xffffff,0x888888,1.1);S.add(hemi);
 const sun=new THREE.DirectionalLight(0xffffff,.5);sun.position.set(2,5,3);sun.castShadow=true;sun.shadow.mapSize.set(1024,1024);sun.shadow.bias=-.0006;sun.shadow.normalBias=.02;S.add(sun);S.add(sun.target);
 const LS={hemi:1.1,sun:.5,az:35,el:55,shadows:true,hc:0xffffff,sc:0xffffff};
 function applyLight(){hemi.intensity=LS.hemi;hemi.color.setHex(LS.hc);sun.intensity=LS.sun;sun.color.setHex(LS.sc);sun.visible=LS.sun>0.01;
- const w=+$('W').value,l=+$('L').value,h=+$('H').value,r=Math.max(w,l,h)*1.2,az=LS.az*Math.PI/180,el=LS.el*Math.PI/180;
- sun.position.set(Math.sin(az)*Math.cos(el)*r*1.5,h/2+Math.sin(el)*r*1.5,Math.cos(az)*Math.cos(el)*r*1.5);sun.target.position.set(0,h/2,0);sun.target.updateMatrixWorld();
+ const w=+$('W').value,l=+$('L').value,h=+$('H').value,roomR=Math.max(w,l,h)*1.2,az=LS.az*Math.PI/180,el=LS.el*Math.PI/180;
+ let r=roomR;try{if(typeof dist!=='undefined')r=Math.max(roomR,Math.min(170,dist*1.35))}catch(e){}
+ let tx=0,ty=h/2,tz=0;try{if(typeof tgt!=='undefined'&&tgt){tx=tgt.x;ty=tgt.y+h*.25;tz=tgt.z}}catch(e){}
+ sun.position.set(tx+Math.sin(az)*Math.cos(el)*r*1.5,ty+Math.sin(el)*r*1.5,tz+Math.cos(az)*Math.cos(el)*r*1.5);sun.target.position.set(tx,ty,tz);sun.target.updateMatrixWorld();
  const c=sun.shadow.camera;c.left=-r;c.right=r;c.top=r;c.bottom=-r;c.near=.1;c.far=r*5;c.updateProjectionMatrix();
  sun.castShadow=LS.shadows;S.traverse(o=>{if(o.isPointLight)o.castShadow=false});
  $('lh').value=LS.hemi;$('ls').value=LS.sun;$('laz').value=LS.az;$('lel').value=LS.el;$('lsh').classList.toggle('on',LS.shadows)}
