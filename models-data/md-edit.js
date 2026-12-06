@@ -1,3 +1,15 @@
+// the deployed page can switch the new bevel on from the address bar, so it can be felt on the
+// real thing before the default changes: ready-room-v2.html?vm=1 (and ?seg=3 for segments).
+// Off unless asked for.
+try{
+ const q=new URLSearchParams(location.search);
+ const v=q.get('vm');
+ if(v==='1'||v==='on'||v==='true'){
+  window.BEVEL_VM=1;
+  const sg=+(q.get('seg')||1);
+  if(sg>1)window.BEVEL_SEG=Math.min(8,sg|0);
+ }
+}catch(e){}
 // v2 only: وضع تعديل الشبكة (Edit Mode) — أساس: نقط / أضلاع / أوش على أي مجسم
 // بيانات قابلة للتعديل (رؤوس موحّدة + أضلاع + أوش + جيران) قبل أي أداة.
 (function(){
