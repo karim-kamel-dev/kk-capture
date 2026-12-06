@@ -4,11 +4,42 @@ const SHAPES={'مستوى':()=>new THREE.PlaneGeometry(1,1),'دايرة':()=>new
 const FLAT=new Set(['مستوى','دايرة','شبكة مسطحة']);
 function smesh(G){let m=null;G.traverse(o=>{if(!m&&o.isMesh&&!o.userData.shadow)m=o});return m}
 function meshList(G){const ms=[];G.traverse(c=>{if(c.isMesh&&!c.userData.shadow)ms.push(c)});return ms}
-window.addShape=function(name,x=0,z=0,ry=0,sc=1,col=null){
+function placeSpot(){
+ try{
+  const d=new THREE.Vector3();cam.getWorldDirection(d);d.y=0;
+  if(d.lengthSq()<1e-6)d.set(0,0,-1);d.normalize();
+  let p;
+  try{p=(typeof tgt!=='undefined'&&tgt)?tgt.clone():cam.position.clone().addScaledVector(d,2.5)}catch(e){p=cam.position.clone().addScaledVector(d,2.5)}
+  if(Math.hypot(p.x-cam.position.x,p.z-cam.position.z)<1.4)p.copy(cam.position.clone().addScaledVector(d,2.4));
+  p.y=0;
+  try{const b=window.roomBox;const out=window.getOutside&&window.getOutside();
+   if(b&&!out){p.x=Math.min(Math.max(p.x,b.x0+.55),b.x1-.55);p.z=Math.min(Math.max(p.z,b.z0+.55),b.z1-.55)}}catch(e){}
+  try{
+   const b2=window.roomBox,out2=window.getOutside&&window.getOutside();
+   const fit=q=>{if(b2&&!out2){q.x=Math.min(Math.max(q.x,b2.x0+.55),b2.x1-.55);q.z=Math.min(Math.max(q.z,b2.z0+.55),b2.z1-.55)}return q};
+   const busy=q=>items.some(o=>o&&o.position&&Math.hypot(o.position.x-q.x,o.position.z-q.z)<1.15);
+   const o0=p.clone();fit(o0);
+   if(busy(o0)){let done=false;
+    for(let i=1;i<40&&!done;i++){const a=i*2.399,r=1.35*Math.sqrt(i);const q=new THREE.Vector3(o0.x+Math.cos(a)*r,0,o0.z+Math.sin(a)*r);fit(q);
+     if(!busy(q)){p.copy(q);done=true}}
+   }else p.copy(o0);
+  }catch(e){}
+  return p
+ }catch(e){return new THREE.Vector3(0,0,0)}
+}
+function frameIt(G){
+ try{
+  try{if(typeof tgt!=='undefined'&&tgt)tgt.set(G.position.x,G.position.y+.45,G.position.z)}catch(e){}
+  try{if(typeof dist!=='undefined'&&dist>5.5)dist=5}catch(e){}
+  try{updCam()}catch(e){}
+ }catch(e){}
+}
+window.addShape=function(name,x,z,ry=0,sc=1,col=null){
+ if(x===undefined||x===null||(x===0&&z===0)){const q=placeSpot();x=q.x;z=q.z}
  const geo=SHAPES[name]();if(!geo)return null;geo.computeBoundingBox();
  const m=new THREE.Mesh(geo,new THREE.MeshStandardMaterial({color:0x4a6fa5,roughness:.8}));
  if(FLAT.has(name))m.material.side=THREE.DoubleSide;
- m.userData.tint=1;m.position.y=-geo.boundingBox.min.y;
+ m.userData.tint=1;m.position.y=-geo.boundingBox.min.y+0.02;
  const G=new THREE.Group();G.add(m);
  G.userData={name,sc,col,shape:name,ax:[1,1,1],pieces:[],geo0:[...geo.attributes.position.array],geo0i:geo.index?[...geo.index.array]:null};
  if(name==='شبكة مسطحة'){const segs=[],pa=geo.attributes.position,ix=geo.index?geo.index.array:null,seen=new Set();
@@ -20,7 +51,7 @@ window.addShape=function(name,x=0,z=0,ry=0,sc=1,col=null){
    segs.push([pa.getX(a),pa.getY(a),pa.getZ(a),pa.getX(b),pa.getY(b),pa.getZ(b)])}}}
   G.userData.edSeams=segs}
  G.position.set(x,0,z);G.rotation.y=ry;G.scale.setScalar(sc);
- if(col!=null)tint(G,col);shade(G);addShadow(G);furn.add(G);items.push(G);select(G);return G};
+ if(col!=null)tint(G,col);shade(G);addShadow(G);furn.add(G);items.push(G);select(G);frameIt(G);return G};
 window.geoDump=function(o){const m=smesh(o);const p=m.geometry.attributes.position.array;return{p:[...p].map(v=>+v.toFixed(3)),i:m.geometry.index?[...m.geometry.index.array]:null}};
 window.pcDump=function(o){const ms=meshList(o);return (o.userData.pieces||[]).map(p=>({h:ms.indexOf(p.host),a:p.a,s:p.s,d:+p.depth.toFixed(3)}))};
 window.shapeLoad=function(i){const G=addShape(i.shp,i.x,i.z,i.r,i.s,i.c);if(!G)return;const m=smesh(G);
