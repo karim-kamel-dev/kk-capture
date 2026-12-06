@@ -172,7 +172,7 @@ function bar_(){
 #ed-bar button svg{width:17px;height:17px;display:block}
 #ed-bar #ed-tip{position:absolute;top:-27px;right:50%;transform:translateX(50%);background:rgba(10,11,13,.97);border:1px solid rgba(255,255,255,.18);border-radius:8px;padding:3px 10px;font:600 11px system-ui,sans-serif;color:#e6eaf0;opacity:0;transition:opacity .12s;pointer-events:none}
 #ed-bar #ed-tip.on{opacity:1}
-#ed-bar button{touch-action:none;flex:0 0 auto;min-height:36px;padding:0 11px;border-radius:10px;background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.12);color:#e6eaf0;font:600 12px system-ui,sans-serif}
+#ed-bar button{touch-action:none;-webkit-touch-callout:none;-webkit-user-select:none;user-select:none;flex:0 0 auto;min-height:36px;padding:0 11px;border-radius:10px;background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.12);color:#e6eaf0;font:600 12px system-ui,sans-serif}
 #ed-bar button.on{background:rgba(76,201,240,.22);border-color:rgba(76,201,240,.65);color:#bfe8ff}
 #ed-bar button.ax{min-width:34px;padding:0 8px;font-size:11px;opacity:.6}
 #ed-bar button.ax.on{opacity:1}
@@ -239,18 +239,19 @@ function bar_(){
   s.sv.forEach(i=>selV.add(i));s.se.forEach(i=>selE.add(i));s.sf.forEach(i=>selF.add(i));
   setMode(s.mode);paintBase();paintSel();hud();
  };
- bv.addEventListener('pointerdown',ev=>{
-  if(!obj)return;
-  ev.preventDefault();ev.stopPropagation();
-  bvPx=ev.clientX;bvMoved=false;bvDid=false;bvSnap=bvSave();
+ // one gesture, driven from pointer events for a mouse and from touch events for a finger: Chrome
+ // on Android can cancel a pointer stream that starts on a button, and a cancelled stream would
+ // leave the drag dead while the tap still worked, so touch never goes through the pointer path.
+ const bvDown=x=>{
+  if(!obj||bvPx!==null)return;
+  bvPx=x;bvMoved=false;bvDid=false;bvSnap=bvSave();
   if(window.BEVEL_D>0)bvBase=+window.BEVEL_D;
   else{bevelSel();bvDid=true;bvBase=(window.__vmD>0?window.__vmD:0.1)}
   bvLast=bvBase;
-  try{bv.setPointerCapture(ev.pointerId)}catch(e){}
- });
- bv.addEventListener('pointermove',ev=>{
+ };
+ const bvMove=x=>{
   if(bvPx===null||!bvSnap)return;
-  const dx=ev.clientX-bvPx;
+  const dx=x-bvPx;
   if(!bvMoved&&Math.abs(dx)<6)return;
   bvMoved=true;
   const d=Math.max(1e-4,bvBase*(1+dx/220));
@@ -259,7 +260,7 @@ function bar_(){
   bevelSel();bvDid=true;
   bvLast=(window.__vmD>0?window.__vmD:d);
   tip.textContent='العرض '+bvLast.toFixed(3);tip.classList.add('on');
- });
+ };
  const bvEnd=()=>{
   if(bvPx===null)return;
   const moved=bvMoved,did=bvDid;
@@ -267,8 +268,20 @@ function bar_(){
   if(!moved&&!did)bevelSel();          // a plain tap is the plain bevel, at the field values
   setTimeout(()=>tip.classList.remove('on'),800);
  };
- bv.addEventListener('pointerup',bvEnd);
- bv.addEventListener('pointercancel',bvEnd);
+ bv.addEventListener('pointerdown',ev=>{
+  if(ev.pointerType==='touch')return;   // the touch handlers below own the finger
+  ev.preventDefault();ev.stopPropagation();
+  try{bv.setPointerCapture(ev.pointerId)}catch(e){}
+  bvDown(ev.clientX);
+ });
+ bv.addEventListener('pointermove',ev=>{if(ev.pointerType==='touch')return;bvMove(ev.clientX)});
+ bv.addEventListener('pointerup',ev=>{if(ev.pointerType==='touch')return;bvEnd()});
+ bv.addEventListener('pointercancel',ev=>{if(ev.pointerType==='touch')return;bvEnd()});
+ bv.addEventListener('touchstart',ev=>{ev.preventDefault();const t=ev.touches[0];if(t)bvDown(t.clientX)},{passive:false});
+ bv.addEventListener('touchmove',ev=>{ev.preventDefault();const t=ev.touches[0];if(t)bvMove(t.clientX)},{passive:false});
+ bv.addEventListener('touchend',ev=>{ev.preventDefault();bvEnd()},{passive:false});
+ bv.addEventListener('touchcancel',()=>bvEnd());
+ bv.addEventListener('contextmenu',ev=>ev.preventDefault());
  // the bevel's numbers, set before شطف is pressed: width (blank = automatic), segments, profile.
  const r3=document.createElement('div');r3.className='row';
  const mkNum=(label,val,step,min,max,ph,set)=>{
