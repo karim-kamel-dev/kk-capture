@@ -32,6 +32,9 @@ function gateToast(){
  g.__gated=1;window.rsToast=g;
 }
 setInterval(gateToast,400);gateToast();applySet();
+let langFixed=0;
+setInterval(()=>{if(langFixed||!window.kuT||!kuT.set)return;langFixed=1;
+ try{if(kuT.cur()!=='ar')kuT.set('ar')}catch(e){}},500);
 const $=(t,c,p,h)=>{const e=document.createElement(t);if(c)e.className=c;if(h!=null)e.innerHTML=h;if(p)p.appendChild(e);return e};
 const G=[
 ['build','🧱','ابنِ',[['➕','إضافة','#add'],['🏺','واقعي','🏺 واقعي'],['🚗','عربيات','🚗 عربيات'],['📥','استيراد GLB','#glb'],['🔷','مودلينج+','🔷 مودلينج+'],['🧱','خامة فيس','🧱 خامة فيس'],['🔶','محرر الفيسات','#qdopen'],['🗂','طبقات','#lyopen'],['🎨','خامات','#mtopen'],['🧰','أدوات','🧰 أدوات']]],
@@ -122,7 +125,7 @@ q.oninput=()=>draw(q.value.trim());draw('')}
 function mkRoom(){const ids=['W','L','H','rshp','renv'];if(!document.getElementById('W'))return false;[['العرض','W'],['الطول','L'],['الارتفاع','H'],['الشكل','rshp'],['البيئة','renv']].forEach(([l,i])=>{const e=document.getElementById(i);if(!e)return;const lb=$('label',0,room,l+' ');lb.style.cssText='font-size:12px;color:#9aa';lb.appendChild(e)});return true}
 function setUI(){set.innerHTML='<div style="display:flex;justify-content:space-between;align-items:center"><b style="font-size:16px">⚙ الإعدادات</b></div>';
 const x=$('button',0,set,'✕');x.style.cssText='position:absolute;inset-inline-end:10px;top:10px';x.onclick=close;
-$('h3',0,set,'اللغة');const ls=$('select',0,set);ls.style.cssText='width:100%;font-size:15px';(window.kuT?kuT.LANGS:[]).forEach(([c,n])=>{const o=$('option',0,ls);o.value=c;o.textContent=n;o.dataset.noTr=1;if(kuT.cur()===c)o.selected=true});ls.onchange=()=>{kuT.set(ls.value);paint();setUI();set.classList.add('show')};$('h3',0,set,'التنبيهات');
+$('h3',0,set,'التنبيهات');
 [['toast','تنبيهات على الشاشة'],['hints','تلميحات الأزرار']].forEach(([k,l])=>{const c=$('label',0,set,`<input type=checkbox ${SET[k]?'checked':''}> ${l}`);c.firstChild.onchange=e=>{SET[k]=e.target.checked?1:0;saveSet();applySet()}});
 $('h3',0,set,'السناب');
 {const c=$('label',0,set,`<input type=checkbox ${SET.snap?'checked':''}> السناب شغال`);c.firstChild.onchange=e=>{SET.snap=e.target.checked?1:0;saveSet();applySet()};
