@@ -184,7 +184,15 @@ function bar_(){
  const ex=document.createElement('button');ex.id='ed-ex';ex.textContent='سحب +';ex.onclick=()=>extrudeSel();r2.appendChild(ex);
  const ins=document.createElement('button');ins.id='ed-in';ins.textContent='إنسِت';ins.onclick=()=>insetSel();r2.appendChild(ins);
  const bv=document.createElement('button');bv.id='ed-bv';bv.textContent='شطف';bv.onclick=()=>bevelSel();r2.appendChild(bv);
- const lp=document.createElement('button');lp.id='ed-lc';lp.textContent='حلقة';lp.onclick=()=>loopCutSel(.5);r2.appendChild(lp);
+ const lp=document.createElement('button');lp.id='ed-lc';lp.textContent='حلقة';
+ let lpx=null,lpd=false;
+ lp.addEventListener('pointerdown',ev=>{if(!lcSnap||lcObj!==obj){loopCutSel(.5)}lpx=ev.clientX;lpd=false;try{lp.setPointerCapture(ev.pointerId)}catch(e){}});
+ lp.addEventListener('pointermove',ev=>{if(lpx===null)return;const dx=ev.clientX-lpx;
+  if(Math.abs(dx)>4)lpd=true;
+  if(lpd){const t=Math.max(.05,Math.min(.95,.5+dx/Math.max(140,innerWidth*.55)));loopSlide(t)}});
+ lp.addEventListener('pointerup',()=>{if(lpx===null)return;const mv=lpd;lpx=null;lpd=false;if(!mv)loopCutSel(.5)});
+ lp.addEventListener('pointercancel',()=>{lpx=null;lpd=false});
+ r2.appendChild(lp);
  [['','حر'],['x','X'],['y','Y'],['z','Z']].forEach(([k,n])=>{const b=document.createElement('button');b.dataset.ax=k;b.textContent=n;b.className='ax';b.onclick=()=>{lockAxis=k||null;paintBar()};r2.appendChild(b)});
  bar.appendChild(r1);bar.appendChild(r2);
  document.body.appendChild(bar);
@@ -225,6 +233,7 @@ function enter(o,meshHint){
  return true;
 }
 function exit(){
+ lcSnap=null;lcObj=null;
  if(!on)return;
  clearRoot();
  if(root&&mesh)mesh.remove(root);
@@ -435,7 +444,33 @@ function loopRing(ei){
  }
  return ring;
 }
+// ---- loop slide: keep the pre-cut mesh so the ring can move back and forth ----
+let lcSnap=null,lcObj=null;
 function loopCutSel(t){
+ if(!on||!obj)return false;
+ if(!lcSnap||lcObj!==obj){
+  try{const e0=core.E[[...selE][0]];
+   lcSnap={g:core.meshes.map(m=>({m,g:m.geometry.clone()})),seams:[...seams],
+    edge:e0?[core.V[e0.a].p.clone(),core.V[e0.b].p.clone()]:null};
+   lcObj=obj}catch(e){lcSnap=null}
+ }
+ return doLoopCut(t);
+}
+function loopSlide(t){
+ if(!lcSnap||lcObj!==obj||!on)return false;
+ try{lcSnap.g.forEach(sn=>{try{sn.m.geometry.dispose()}catch(e){}sn.m.geometry=sn.g.clone()})}catch(e){return false}
+ seams.clear();lcSnap.seams.forEach(k=>seams.add(k));
+ selE.clear();selF.clear();selV.clear();
+ core=buildCore(core.meshes);paintBase();
+ const pr=lcSnap.edge;if(!pr)return false;
+ let found=-1;
+ core.E.forEach((e,i)=>{if(found>=0)return;const A=core.V[e.a].p,B=core.V[e.b].p;
+  if((A.distanceTo(pr[0])<1e-4&&B.distanceTo(pr[1])<1e-4)||(A.distanceTo(pr[1])<1e-4&&B.distanceTo(pr[0])<1e-4))found=i});
+ if(found<0)return false;
+ selE.add(found);paintSel();hud();
+ return doLoopCut(t);
+}
+function doLoopCut(t){
  if(!selE.size){if(window.alert)alert('اختار ضلع الأول (وضع الضلع) وبعدها حلقة');return false}
  if(t===undefined||t===null)t=.5;
  t=Math.max(.05,Math.min(.95,t));
@@ -777,7 +812,7 @@ function bevelSel(){
  return true;
 }
 
-window.edApi={enter,exit,isOn:()=>on,mode:()=>mode,setMode,tapAt,extrude:extrudeSel,inset:insetSel,bevel:bevelSel,loopcut:loopCutSel,lock:(a)=>{lockAxis=a||null;paintBar();return lockAxis},lockAxis:()=>lockAxis,screen:()=>core?core.V.map(v=>{const s=scr(v.p);return [Math.round(s.x),Math.round(s.y)]}):[],pts:()=>selVerts().map(i=>({i,p:core.V[i].p.toArray().map(v=>+v.toFixed(3))})),moves:()=>window.__edMoves||0,state:()=>({on,mode,obj:obj&&obj.userData&&obj.userData.name,v:selV.size,e:selE.size,f:selF.size,V:core?core.V.length:0,E:core?core.E.length:0,F:core?core.F.length:0,T:core?core.T.length:0}),clearSel};
+window.edApi={enter,exit,isOn:()=>on,mode:()=>mode,setMode,tapAt,extrude:extrudeSel,inset:insetSel,bevel:bevelSel,loopcut:loopCutSel,loopslide:loopSlide,lock:(a)=>{lockAxis=a||null;paintBar();return lockAxis},lockAxis:()=>lockAxis,screen:()=>core?core.V.map(v=>{const s=scr(v.p);return [Math.round(s.x),Math.round(s.y)]}):[],pts:()=>selVerts().map(i=>({i,p:core.V[i].p.toArray().map(v=>+v.toFixed(3))})),moves:()=>window.__edMoves||0,state:()=>({on,mode,obj:obj&&obj.userData&&obj.userData.name,v:selV.size,e:selE.size,f:selF.size,V:core?core.V.length:0,E:core?core.E.length:0,F:core?core.F.length:0,T:core?core.T.length:0}),clearSel};
 })();
 
 // hidden hook so the sheet can reach the loop cut from anywhere
