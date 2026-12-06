@@ -1528,49 +1528,87 @@ function bevelSel(){
   while(g++<20000){loop.push(cur);const n2=nx.get(cur);if(n2===undefined)return null;if(n2===st)break;cur=n2}
   return loop.length>=3?loop:null;
  };
- // 1) every face that touches a selected edge shrinks along that edge, as one piece
- const cpF=new Map(),shrunkF=new Set(),F0=core.F;
- for(let fi=0;fi<F0.length;fi++){
-  const F=F0[fi],loop=faceLoop(fi);if(!loop)continue;
-  let any=false;
-  for(let i=0;i<loop.length;i++)if(bev.has(BK(loop[i],loop[(i+1)%loop.length]))){any=true;break}
-  if(!any)continue;
+ // 1) every face that touches a selected edge shrinks along it. A corner the bevel reaches either
+ // slides to one point (the offsets meet inside the face) or is cut across two points (the chamfer
+ // ends on that face), so no face keeps its old square corner underneath the chamfer
+ const cpF=new Map();   // face -> vertex -> the point where the chamfer meets that face
+ const cutF=new Map();  // face -> vertex -> the points that corner turns into, in boundary order
+ const shrunkF=new Set(),F0=core.F;
+ const touchedV=new Set();
+ core.E.forEach(e=>{if(bev.has(BK(e.a,e.b))){touchedV.add(e.a);touchedV.add(e.b)}});
+ const edgeFaces=new Map();
+ core.E.forEach(e=>{const st2=new Set();(e.t||[]).forEach(ti=>{const fi=core.fOf[ti];if(fi!==undefined)st2.add(fi)});edgeFaces.set(BK(e.a,e.b),st2)});
+ const boundsShrunk=(vi,w)=>{const st2=edgeFaces.get(BK(vi,w));if(!st2)return false;for(const fi of st2)if(shrunkF.has(fi))return true;return false};
+ const doShrink=fi=>{
+  if(shrunkF.has(fi))return false;
+  const F=F0[fi],loop=faceLoop(fi);if(!loop)return false;
   shrunkF.add(fi);
   const N=F.n,C=new THREE.Vector3();
   loop.forEach(vi=>C.add(core.V[vi].p));C.multiplyScalar(1/loop.length);
-  const m=new Map(),n=loop.length;
+  const n=loop.length,mp=new Map(),mc=new Map();
   for(let i=0;i<n;i++){
-   const vi=loop[i],pv=core.V[vi].p,pr=core.V[loop[(i-1+n)%n]].p,nx2=core.V[loop[(i+1)%n]].p;
-   const d1=new THREE.Vector3().subVectors(pr,pv),d2=new THREE.Vector3().subVectors(nx2,pv);
+   const vi=loop[i],pv=core.V[vi].p;
+   const pr=loop[(i-1+n)%n],nx2=loop[(i+1)%n];
+   const b1=bev.has(BK(vi,pr)),b2=bev.has(BK(vi,nx2));
+   const d1=new THREE.Vector3().subVectors(core.V[pr].p,pv),d2=new THREE.Vector3().subVectors(core.V[nx2].p,pv);
    const l1=d1.length(),l2=d2.length();
-   if(l1<1e-9||l2<1e-9){m.set(vi,pv.clone());continue}
+   if(l1<1e-9||l2<1e-9){mc.set(vi,[pv.clone()]);continue}
    d1.multiplyScalar(1/l1);d2.multiplyScalar(1/l2);
-   const in1=new THREE.Vector3().crossVectors(N,d1);if(in1.dot(C.clone().sub(pv))<0)in1.negate();in1.normalize();
-   const in2=new THREE.Vector3().crossVectors(N,d2);if(in2.dot(C.clone().sub(pv))<0)in2.negate();in2.normalize();
-   const o1=bev.has(BK(vi,loop[(i-1+n)%n]))?D:0;
-   const o2=bev.has(BK(vi,loop[(i+1)%n]))?D:0;
-   const A1=pv.clone().addScaledVector(in1,o1),A2=pv.clone().addScaledVector(in2,o2);
-   let pt=pv.clone();
-   const den=new THREE.Vector3().crossVectors(d1,d2).dot(N);
-   if(Math.abs(den)>1e-7){
-    const w=new THREE.Vector3().subVectors(A2,A1);
-    const sc=new THREE.Vector3().crossVectors(w,d2).dot(N)/den;
-    pt=A1.clone().addScaledVector(d1,sc);
+   if(b1||b2){
+    const in1=new THREE.Vector3().crossVectors(N,d1);if(in1.dot(C.clone().sub(pv))<0)in1.negate();in1.normalize();
+    const in2=new THREE.Vector3().crossVectors(N,d2);if(in2.dot(C.clone().sub(pv))<0)in2.negate();in2.normalize();
+    const A1=pv.clone().addScaledVector(in1,b1?D:0),A2=pv.clone().addScaledVector(in2,b2?D:0);
+    let pt=pv.clone();
+    const den=new THREE.Vector3().crossVectors(d1,d2).dot(N);
+    if(Math.abs(den)>1e-7){
+     const w=new THREE.Vector3().subVectors(A2,A1);
+     const sc=new THREE.Vector3().crossVectors(w,d2).dot(N)/den;
+     pt=A1.clone().addScaledVector(d1,sc);
+    }
+    mp.set(vi,pt);mc.set(vi,[pt.clone()]);continue;
    }
-   m.set(vi,pt);
+   const tv=touchedV.has(vi),c1=tv&&boundsShrunk(vi,pr),c2=tv&&boundsShrunk(vi,nx2);
+   if(c1&&c2){const p1=pv.clone().addScaledVector(d1,D),p2=pv.clone().addScaledVector(d2,D);mc.set(vi,[p1,p2]);mp.set(vi,p1.clone())}
+   else if(c1){const p1=pv.clone().addScaledVector(d1,D);mc.set(vi,[p1]);mp.set(vi,p1.clone())}
+   else if(c2){const p2=pv.clone().addScaledVector(d2,D);mc.set(vi,[p2]);mp.set(vi,p2.clone())}
+   else mc.set(vi,[pv.clone()]);
   }
-  cpF.set(fi,m);
-  // emit the shrunk polygon
+  cutF.set(fi,mc);
+  if(mp.size)cpF.set(fi,mp);
   const t0=core.T[F.t[0]],mm=t0.m,rec=perMesh.get(mm);
-  if(!rec)continue;
+  if(!rec)return true;
   const mat=matOf(mm,t0.g);
+  const ids=[];
   const cen=addV(mm,C,localIdx(mm,loop[0]));
-  const ids=loop.map(vi=>addV(mm,m.get(vi),localIdx(mm,vi)));
-  if(cen<0||ids.some(i=>i<0))continue;
+  for(let i=0;i<n;i++){
+   const vi=loop[i],pts=mc.get(vi)||[core.V[vi].p.clone()];
+   for(const q of pts){const id=addV(mm,q,localIdx(mm,vi));if(id<0)return true;ids.push(id)}
+  }
+  if(cen<0||ids.length<3)return true;
   for(let i=0;i<ids.length;i++)tri(rec,cen,ids[i],ids[(i+1)%ids.length],mat,N,0,'shrink');
   F.t.forEach(ti=>{const r2=perMesh.get(core.T[ti].m);if(r2)r2.skip.add(core.T[ti].g)});
+  return true;
+ };
+ for(let fi=0;fi<F0.length;fi++){
+  const loop=faceLoop(fi);if(!loop)continue;
+  let any=false;
+  for(let i=0;i<loop.length;i++)if(bev.has(BK(loop[i],loop[(i+1)%loop.length]))){any=true;break}
+  if(any)doShrink(fi);
  }
- if(!cpF.size)return false;
+ // a face the bevel did not enter still loses the corner it used to own, or that old square corner
+ // stays under the chamfer as a doubled surface - the pale sliver on his corner
+ for(let round=0;round<6;round++){
+  let grew=0;
+  for(let fi=0;fi<F0.length;fi++){
+   if(shrunkF.has(fi))continue;
+   const loop=faceLoop(fi);if(!loop)continue;
+   const n2=loop.length;let any=false;
+   for(let i=0;i<n2;i++){const vi=loop[i];if(!touchedV.has(vi))continue;
+    if(boundsShrunk(vi,loop[(i-1+n2)%n2])||boundsShrunk(vi,loop[(i+1)%n2])){any=true;break}}
+   if(any&&doShrink(fi))grew++;
+  }
+  if(!grew)break;
+ }
  // 2) one chamfer quad per selected edge, between its two faces
  core.E.forEach(e=>{
   if(!bev.has(BK(e.a,e.b)))return;
@@ -1599,16 +1637,19 @@ function bevelSel(){
   tri(rec,iA1,iB2,iA2,mat,nAvg,1,'chamfer');
   });
  });
- // 3) cap the hole at every vertex the bevel touched
- const touched=new Set();
- core.E.forEach(e=>{if(bev.has(BK(e.a,e.b))){touched.add(e.a);touched.add(e.b)}});
- touched.forEach(vi=>{
-  const vp=core.V[vi].p,tris=core.vf[vi]||[],pts=[];let keepV=false;
+ // 3) where three chamfers meet at one corner, a small patch closes it; where a face was cut across
+ // two points the chamfer already closes the corner, so no patch is added there
+ touchedV.forEach(vi=>{
+  const vp=core.V[vi].p,tris=core.vf[vi]||[],pts=[];let two=false,kept=false;
   tris.forEach(ti=>{
-   const fi=core.fOf[ti],m=cpF.get(fi);
-   if(m&&m.has(vi))pts.push(m.get(vi));else keepV=true;
+   const fi=core.fOf[ti],mc=cutF.get(fi);
+   if(!mc||!mc.has(vi)){kept=true;return}
+   const arr=mc.get(vi);
+   if(arr.length>1)two=true;
+   arr.forEach(q=>pts.push(q));
   });
-  if(keepV)pts.push(vp.clone());
+  if(two)return;
+  if(kept)pts.push(vp.clone());
   const uniq=[];pts.forEach(q=>{if(!uniq.some(z=>z.distanceToSquared(q)<1e-12))uniq.push(q)});
   if(uniq.length<3)return;
   const n=new THREE.Vector3();tris.forEach(ti=>n.add(core.T[ti].n));
@@ -1617,8 +1658,8 @@ function bevelSel(){
   u.crossVectors(n,u).normalize();
   const w2=new THREE.Vector3().crossVectors(n,u);
   const ang=q=>Math.atan2(q.clone().sub(vp).dot(w2),q.clone().sub(vp).dot(u));
-  uniq.sort((a,b)=>ang(a)-ang(b));
-  let area=0;for(let i=0;i<uniq.length;i++){const a=uniq[i].clone().sub(vp),b=uniq[(i+1)%uniq.length].clone().sub(vp);area+=new THREE.Vector3().crossVectors(a,b).dot(n)}
+  uniq.sort((a2,b2)=>ang(a2)-ang(b2));
+  let area=0;for(let i=0;i<uniq.length;i++){const a2=uniq[i].clone().sub(vp),b2=uniq[(i+1)%uniq.length].clone().sub(vp);area+=new THREE.Vector3().crossVectors(a2,b2).dot(n)}
   if(area<0)uniq.reverse();
   let mm=null,mt=-1;tris.forEach(ti=>{if(!mm&&cpF.has(core.fOf[ti])){mm=core.T[ti].m;mt=ti}});
   if(!mm)return;
