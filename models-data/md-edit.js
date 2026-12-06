@@ -17,7 +17,8 @@ function buildCore(m){
   for(let k=0;k<3;k++){
    const p=new THREE.Vector3().fromBufferAttribute(pos,idx[i+k]);
    const kk=K(p.x,p.y,p.z);let id=vmap.get(kk);
-   if(id===undefined){id=V.length;V.push({p:p.clone()});vmap.set(kk,id)}
+   if(id===undefined){id=V.length;V.push({p:p.clone(),g:[]});vmap.set(kk,id)}
+   V[id].g.push(idx[i+k]);
    tri.push(id);
   }
   if(tri[0]===tri[1]||tri[1]===tri[2]||tri[0]===tri[2])continue;
@@ -183,21 +184,74 @@ function exit(){
  obj=mesh=core=null;
  const cv=document.getElementById('c');if(cv)cv.style.cursor='';
 }
+// ---- move tool: drag a selected vertex / edge / face ----
+let dragMv=null;
+function selVerts(){const s=new Set();
+ if(mode==='v')selV.forEach(i=>s.add(i));
+ else if(mode==='e')selE.forEach(ei=>{s.add(core.E[ei].a);s.add(core.E[ei].b)});
+ else selF.forEach(fi=>core.F[fi].t.forEach(ti=>core.T[ti].v.forEach(v=>s.add(v))));
+ return [...s]}
+function hitSel(x,y){
+ if(mode==='v'){const i=pickVertex(x,y);return i>=0&&selV.has(i)}
+ if(mode==='e'){const i=pickEdge(x,y);return i>=0&&selE.has(i)}
+ const f=pickFace(x,y);return f>=0&&selF.has(f);
+}
+function startMove(x,y){
+ const vs=selVerts();if(!vs.length)return false;
+ const base=vs.map(i=>core.V[i].p.clone());
+ const r=document.getElementById('c').getBoundingClientRect();
+ const wp=mesh.getWorldPosition(new THREE.Vector3());
+ const dist=cam.position.distanceTo(wp);
+ const hgt=2*Math.tan(cam.fov*Math.PI/360)*Math.max(.2,dist);
+ const wpp=hgt/r.height;
+ const inv=new THREE.Matrix4().copy(mesh.matrixWorld).invert();
+ const rl=new THREE.Vector3().setFromMatrixColumn(cam.matrixWorld,0).transformDirection(inv);
+ const ul=new THREE.Vector3().setFromMatrixColumn(cam.matrixWorld,1).transformDirection(inv);
+ dragMv={vs,base,x,y,wpp,rl,ul};return true;
+}
+function syncGeom(vs){
+ const pos=mesh.geometry.attributes.position;
+ vs.forEach(vi=>core.V[vi].g.forEach(gi=>{const p=core.V[vi].p;pos.setXYZ(gi,p.x,p.y,p.z)}));
+ pos.needsUpdate=true;
+ try{mesh.geometry.computeVertexNormals();mesh.geometry.computeBoundingSphere();mesh.geometry.computeBoundingBox()}catch(e){}
+}
+function refreshOverlay(){
+ if(!root)return;
+ const setP=(o,list)=>{if(!o)return;const a=o.geometry.attributes.position;
+  for(let i=0;i<list.length;i++)a.setXYZ(i,list[i].x,list[i].y,list[i].z);
+  a.needsUpdate=true;o.geometry.computeBoundingSphere()};
+ setP(pV,core.V.map(v=>v.p));
+ if(lE){const arr=[];core.E.forEach(e=>{arr.push(core.V[e.a].p);arr.push(core.V[e.b].p)});setP(lE,arr)}
+ if(pVH){const arr=[];selV.forEach(i=>arr.push(core.V[i].p));setP(pVH,arr)}
+ if(lEH){const arr=[];selE.forEach(i=>{const e=core.E[i];arr.push(core.V[e.a].p);arr.push(core.V[e.b].p)});setP(lEH,arr)}
+ if(fF){const arr=[];selF.forEach(fi=>core.F[fi].t.forEach(ti=>core.T[ti].v.forEach(vi=>arr.push(core.V[vi].p))));setP(fF,arr)}
+}
+function applyMove(x,y){
+ if(!dragMv)return;
+ window.__edMoves=(window.__edMoves||0)+1;
+ const dx=x-dragMv.x,dy=y-dragMv.y;
+ const d=dragMv.rl.clone().multiplyScalar(dx*dragMv.wpp).add(dragMv.ul.clone().multiplyScalar(-dy*dragMv.wpp));
+ dragMv.vs.forEach((vi,k)=>{core.V[vi].p.copy(dragMv.base[k]).add(d)});
+ syncGeom(dragMv.vs);refreshOverlay();
+}
 // taps: capture on window; a real drag still orbits (page handlers keep running)
 let d0=null;
 window.addEventListener('pointerdown',e=>{
  if(!on)return;
  if(e.target&&e.target.closest&&e.target.closest('#ed-bar,#rs,#rs-pie,#rs-nav,#rs-vm'))return;
  d0={x:e.clientX,y:e.clientY,id:e.pointerId,moved:0};
+ try{if(hitSel(e.clientX,e.clientY)&&startMove(e.clientX,e.clientY)){d0.mv=1;e.stopPropagation()}}catch(err){}
  setTimeout(()=>{try{drag=null}catch(err){}},0);
 },true);
 window.addEventListener('pointermove',e=>{
  if(!on||!d0||e.pointerId!==d0.id)return;
- if(Math.hypot(e.clientX-d0.x,e.clientY-d0.y)>8)d0.moved=1;
+ const d=Math.hypot(e.clientX-d0.x,e.clientY-d0.y);
+ if(d>3)d0.moved=1;
+ if(d0.mv&&d>2){applyMove(e.clientX,e.clientY);e.stopPropagation()}
 },true);
 window.addEventListener('pointerup',e=>{
  if(!on||!d0||e.pointerId!==d0.id)return;
- const wasTap=!d0.moved;d0=null;
+ const wasTap=!d0.moved,mv=d0.mv;d0=null;dragMv=null;
  if(wasTap)tapAt(e.clientX,e.clientY);
 },true);
 // keep the edited object selected while editing
@@ -205,5 +259,5 @@ const _sel=window.select;
 if(typeof _sel==='function')window.select=function(o){if(on&&o&&o!==obj)return;return _sel.apply(this,arguments)};
 // hidden trigger for the v2 shell
 {const b=document.createElement('button');b.id='edopen';b.style.display='none';b.onclick=()=>{if(on)exit();else enter()};document.body.appendChild(b)}
-window.edApi={enter,exit,isOn:()=>on,mode:()=>mode,setMode,tapAt,state:()=>({on,mode,obj:obj&&obj.userData&&obj.userData.name,v:selV.size,e:selE.size,f:selF.size,V:core?core.V.length:0,E:core?core.E.length:0,F:core?core.F.length:0,T:core?core.T.length:0}),clearSel};
+window.edApi={enter,exit,isOn:()=>on,mode:()=>mode,setMode,tapAt,pts:()=>selVerts().map(i=>({i,p:core.V[i].p.toArray().map(v=>+v.toFixed(3))})),moves:()=>window.__edMoves||0,state:()=>({on,mode,obj:obj&&obj.userData&&obj.userData.name,v:selV.size,e:selE.size,f:selF.size,V:core?core.V.length:0,E:core?core.E.length:0,F:core?core.F.length:0,T:core?core.T.length:0}),clearSel};
 })();
