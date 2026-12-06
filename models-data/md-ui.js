@@ -94,13 +94,7 @@ q.oninput=()=>draw(q.value.trim());draw('')}
 function mkRoom(){const ids=['W','L','H','rshp','renv'];if(!document.getElementById('W'))return false;[['العرض','W'],['الطول','L'],['الارتفاع','H'],['الشكل','rshp'],['البيئة','renv']].forEach(([l,i])=>{const e=document.getElementById(i);if(!e)return;const lb=$('label',0,room,l+' ');lb.style.cssText='font-size:12px;color:#9aa';lb.appendChild(e)});return true}
 function setUI(){set.innerHTML='<div style="display:flex;justify-content:space-between;align-items:center"><b style="font-size:16px">⚙ الإعدادات</b></div>';
 const x=$('button',0,set,'✕');x.style.cssText='position:absolute;inset-inline-end:10px;top:10px';x.onclick=close;
-$('h3',0,set,'وضع الوصول');[['A','شريط سفلي (Dock) + المزيد'],['B','تبويبات سفلية'],['C','شريط جانبي']].forEach(([m,l])=>{const lb=$('label',0,set,`<input type=radio name=kum ${st.mode===m?'checked':''}> ${l}`);lb.firstChild.onchange=()=>{st.mode=m;save();paint();close();setUI();set.classList.add('show')}});
-$('h3',0,set,'اللغة');const ls=$('select',0,set);ls.style.cssText='width:100%;font-size:15px';(window.kuT?kuT.LANGS:[]).forEach(([c,n])=>{const o=$('option',0,ls);o.value=c;o.textContent=n;o.dataset.noTr=1;if(kuT.cur()===c)o.selected=true});ls.onchange=()=>{kuT.set(ls.value);paint();setUI();set.classList.add('show')};
-$('h3',0,set,'اللون');const sw=$('div','ku-sws',set);SW.forEach((s,i)=>{const e=$('span',st.sw===i?'on':'',sw);e.title=s[0];e.style.background=`hsl(${s[1]},${s[2]}%,60%)`;e.onclick=()=>{st.sw=i;save();paint();setUI();set.classList.add('show')}});
-const sl=$('label',0,set,'درجة اللون <input type=range min=35 max=78 value='+st.L+' style="flex:1">');sl.lastChild.oninput=e=>{st.L=+e.target.value;save();paint()};
-const g=$('label',0,set,`<input type=checkbox ${st.grad?'checked':''}> تدرّج`);g.firstChild.onchange=e=>{st.grad=e.target.checked;save();paint()};
-$('h3',0,set,'الواجهة');
-[['selbar','شريط التحديد'],['small','كروت أصغر (35%)'],['icons','أيقونات بس']].forEach(([k,l])=>{const c=$('label',0,set,`<input type=checkbox ${st[k]?'checked':''}> ${l}`);c.firstChild.onchange=e=>{st[k]=e.target.checked;save();paint()}})}
+$('h3',0,set,'اللغة');const ls=$('select',0,set);ls.style.cssText='width:100%;font-size:15px';(window.kuT?kuT.LANGS:[]).forEach(([c,n])=>{const o=$('option',0,ls);o.value=c;o.textContent=n;o.dataset.noTr=1;if(kuT.cur()===c)o.selected=true});ls.onchange=()=>{kuT.set(ls.value);paint();setUI();set.classList.add('show')};}
 bs.onclick=()=>{const w=set.classList.contains('show');close();if(!w){setUI();set.classList.add('show')}};
 // selection bar
 function cur(){try{return typeof sel!=='undefined'&&sel&&sel.parent?sel:null}catch(e){return null}}
