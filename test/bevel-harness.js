@@ -92,11 +92,37 @@ async function fresh(prim){
  try{await pg.waitForFunction(()=>typeof items!=='undefined'&&typeof edApi!=='undefined'&&!!document.getElementById('add'),{timeout:13000})}catch(e){console.log('boot-timeout')}
  await w(3000);
  await pg.evaluate(()=>{window.alert=()=>{}});
- await pg.evaluate((pr)=>{const c=document.getElementById('cat'),x=document.getElementById('add');c.value=pr;x.click()},prim);await w(1700);
+ // Build the shape through the app's own builder. Setting #cat and clicking #add was a no-op: the
+ // select took the value but nothing was added, so every case measured whatever was already in the
+ // scene (a sofa) while its name said cube or cylinder.
+ await pg.evaluate((pr)=>{const nm=String(pr).replace(/^s:/,'');window.__t=window.addShape(nm,3+Math.random()*2,3)},prim);
+ await w(1300);
+ await pg.evaluate(()=>{const bs=[...document.querySelectorAll('button,div')].filter(e=>e.textContent.trim()==='تم'&&e.offsetParent);if(bs.length)bs[bs.length-1].click()});
+ await w(400);
  return pg}
+
+// What each primitive must report before any bevel runs: [verts, edges, faces, tris] from
+// edApi.state() on the object the metrics read (items[items.length-1]). A case whose pre-bevel
+// numbers do not match is not measuring the shape its name says, so it fails loudly instead of
+// printing numbers nobody can use.
+const EXPECT={'s:مكعب':[8,12,6,12],'s:مستوى':[4,4,1,2],'s:شبكة مسطحة':[25,40,16,32],'s:أسطوانة':[50,72,26,96]};
+let preFail=0;
+async function preCounts(pg,prim){
+ const st=await pg.evaluate(()=>{try{const it=items[items.length-1];window.edApi.enter(it);
+  const s=window.edApi.state();return {obj:s.obj,V:s.V,E:s.E,F:s.F,T:s.T,n:items.length}}catch(e){return {err:String(e).slice(0,90)}}});
+ const exp=EXPECT[prim];
+ const got=[st.V,st.E,st.F,st.T];
+ const ok=!exp||exp.every((v,i)=>v===got[i]);
+ console.log('  pre-bevel '+prim+' '+JSON.stringify(st)+(ok?'  OK':'  FAIL expected V/E/F/T '+JSON.stringify(exp)));
+ if(!ok)preFail++;
+ if(!exp)console.log('  pre-bevel '+prim+': no expectation recorded yet, these are the real counts');
+ return ok}
+
 const CASES=[
  ['control_cube','s:مكعب',null],
  ['control_cyl','s:أسطوانة',null],
+ ['control_plane','s:مستوى',null],
+ ['control_grid','s:شبكة مسطحة',null],
  ['cube_all12','s:مكعب',`const it=items[items.length-1];edApi.enter(it);edApi.setMode('e');
    const E=edApi.edges();edApi.selEset(E.map((e,i)=>i));edApi.bevel();`],
  ['cube_1edge','s:مكعب',`const it=items[items.length-1];edApi.enter(it);edApi.setMode('e');
@@ -123,6 +149,8 @@ const out={};
 const ONLY=process.argv[2]?process.argv[2].split(','):null;
 for(const [name,prim,code] of CASES){if(ONLY&&!ONLY.includes(name))continue;
  const pg=await fresh(prim);
+ const preOk=await preCounts(pg,prim);
+ if(!preOk){console.log(name+' SKIPPED: wrong shape');out[name]={skipped:'wrong shape'};await pg.close();continue}
  if(process.env.VM)await pg.evaluate('window.BEVEL_VM=1;window.BEVEL_SEG='+(process.env.SEG||1)+';window.BEVEL_PROF='+(process.env.PROF||0.5)+';'+(process.env.D?'window.BEVEL_D='+process.env.D+';':''));
  if(code)await pg.evaluate(`(()=>{${code}})()`);
  await w(700);
@@ -132,4 +160,5 @@ for(const [name,prim,code] of CASES){if(ONLY&&!ONLY.includes(name))continue;
  console.log(name,JSON.stringify(m));
  await pg.close();
 }
-await b.close()})()
+await b.close();
+if(preFail){console.log('PRE-BEVEL FAILURES: '+preFail);process.exitCode=1}})()
