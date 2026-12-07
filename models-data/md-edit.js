@@ -2957,6 +2957,32 @@ function subdivideSel(){
   cutPts.set(k,arr)});
  const ptsAlong=(a,b)=>{const k=a<b?a+'_'+b:b+'_'+a;const arr=cutPts.get(k);
   if(!arr)return null;return a<b?arr:arr.slice().reverse()};
+ // ===== a quad with one cut edge (Blender: quad_1edge, bmo_subdivide.cc:489) =====
+ // Blender does not fan this face. It puts the same cut points on the edge OPPOSITE the cut one and
+ // connects each to its partner, so the face becomes numcuts+1 quads. Those points land on an edge the
+ // user never selected, so the face on the other side of that edge takes them as boundary points and
+ // stays one face - which is what Blender leaves behind there too. Only when exactly one of the four
+ // edges is cut; two cut edges are Blender's quad_2edge_path, a separate item.
+ const ladderFaces=new Map();
+ // one and two cuts are the ladder above. Three or more cuts take Blender's odd-count rule (an extra
+ // connection through the middle point, quad_1edge_split bmo_subdivide.cc:489), which is not built yet:
+ // with three cuts the ladder left 4 open edges on a cube, so those still take the fan, which closes.
+ if(window.SUBD_GRID!==0&&CUTS<=2){
+  core.F.forEach((f,fi)=>{
+   const loop=core.loopOf(fi);if(!loop||loop.length!==4)return;
+   const ci=[];for(let i=0;i<4;i++){if(cutKeys.has(ekU(loop[i],loop[(i+1)%4])))ci.push(i)}
+   if(ci.length!==1)return;
+   const i0=ci[0],a2=loop[i0],b2=loop[(i0+1)%4],c2=loop[(i0+2)%4],d2=loop[(i0+3)%4];
+   const opp=ekU(c2,d2);if(cutKeys.has(opp))return;
+   const C=core.V[c2].p,D=core.V[d2].p;
+   if(!C||!D)return;
+   // stored the way ptsAlong wants them: from the smaller vertex id along the edge
+   const pos=[];
+   for(let i=CUTS;i>=1;i--)pos.push(C.clone().lerp(D,1-i/(CUTS+1)));
+   cutPts.set(opp,pos);
+   ladderFaces.set(fi,{a2,b2,c2,d2});
+  });
+ }
  // a whole face as one polygon, wound the way the face points; the write-back cuts it
  const poly=(rec,ids,mat,nRef,top)=>{
   const uniq=[];ids.forEach(i=>{if(uniq[uniq.length-1]!==i)uniq.push(i)});
@@ -2993,7 +3019,7 @@ function subdivideSel(){
  window.__sd={cutKeys:cutKeys.size,cutPts:cutPts.size,copy:0,lattice:0,fan:0,skip:0};
  core.T.forEach((t,ti)=>{
   const rec=perMesh.get(t.m);if(!rec)return;
-  if((gridFaces.size||keepFaces.size||triFaces.size)&&(gridFaces.has(core.fOf[ti])||keepFaces.has(core.fOf[ti])||triFaces.has(core.fOf[ti]))){rec.skip.add(t.g);return}
+  if((gridFaces.size||keepFaces.size||triFaces.size||ladderFaces.size)&&(gridFaces.has(core.fOf[ti])||keepFaces.has(core.fOf[ti])||triFaces.has(core.fOf[ti])||ladderFaces.has(core.fOf[ti]))){rec.skip.add(t.g);return}
   // commitMesh keeps every triangle already in the mesh and appends the new ones, so an op that
   // re-creates all of them must skip the originals. Without this the old 12 cube triangles stayed
   // under the 36 new ones: 48 triangles, and the old face diagonals showed 4 users each.
@@ -3096,6 +3122,28 @@ function subdivideSel(){
   }
   did=true;window.__sd.fan++;
  });
+ // ===== the ladder for a quad with one cut edge =====
+ if(ladderFaces.size){
+  ladderFaces.forEach((L,fi)=>{
+   const F2=core.F[fi];if(!F2||!F2.t.length)return;
+   const t0=core.T[F2.t[0]],m=t0.m,rec=perMesh.get(m);if(!rec)return;
+   const mat=matOf(m,t0.g),N=F2.n;
+   const cutArr=ptsAlong(L.a2,L.b2);if(!cutArr)return;
+   const uA=uvOf(m,L.a2),uB=uvOf(m,L.b2),uC=uvOf(m,L.c2),uD=uvOf(m,L.d2);
+   const A=core.V[L.a2].p,Bp=core.V[L.b2].p,Cp=core.V[L.c2].p,Dp=core.V[L.d2].p;
+   if(!A||!Bp||!Cp||!Dp)return;
+   const P=[addW(m,A,uA)],Q=[addW(m,Dp,uD)];
+   for(let i=1;i<=CUTS;i++){const t=i/(CUTS+1);P.push(addW(m,cutArr[i-1],lerp2(uA,uB,t)))}
+   P.push(addW(m,Bp,uB));
+   // the partner sits the same fraction along the opposite edge, measured from the corner across from
+   // a2, so the first strip keeps one corner and the last strip keeps the other
+   for(let i=1;i<=CUTS;i++){const t=i/(CUTS+1);Q.push(addW(m,Dp.clone().lerp(Cp,t),lerp2(uD,uC,t)))}
+   Q.push(addW(m,Cp,uC));
+   if(P.some(i=>i<0)||Q.some(i=>i<0))return;
+   for(let i=0;i<=CUTS;i++)poly(rec,[P[i],P[i+1],Q[i+1],Q[i]],mat,N,1);
+   did=true;window.__sd.ladder=(window.__sd.ladder||0)+1;
+  });
+ }
  if(gridFaces.size){
   const K=CUTS+1;
   gridFaces.forEach(fi=>{
