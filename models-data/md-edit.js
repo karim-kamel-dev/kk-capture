@@ -900,13 +900,19 @@ function loopRing(ei){
  const start=core.E[ei];if(!start)return null;
  const ring=[start],seenE=new Set([ei]);
  const startFace=core.fOf[start.t[0]];
- let curEi=ei,prevFace=startFace,closed=false;
+ const otherFace=start.t.map(ti=>core.fOf[ti]).find(fi=>fi!==startFace);
+ // A ring that closes comes back to the edge it started on, so one walk is enough. A ring that runs
+ // out at the border only gets half of itself that way: the cut has to reach the border at both
+ // ends, as Blender's does. So the start edge is walked from both of its faces and the two halves
+ // are joined at the start edge.
+ const walk=(prevFace0,stopFace)=>{
+  const out=[];let curEi=ei,prevFace=prevFace0,closed=false;
  for(let guard=0;guard<800;guard++){
   const e=core.E[curEi];
   let f=-1;
   for(const ti of e.t){const fi=core.fOf[ti];if(fi!==prevFace){f=fi;break}}
   if(f<0)break;
-  if(f===startFace){closed=ring.length>1;break}
+  if(stopFace!==null&&f===stopFace){closed=true;break}
   const loop=loopVerts(f);
   if(!loop||loop.length<3)break;
   let pos=-1;
@@ -956,9 +962,14 @@ function loopRing(ei){
   for(let i=0;i<core.E.length;i++){const x=core.E[i];if(seenE.has(i))continue;
    if((x.a===oa&&x.b===ob)||(x.a===ob&&x.b===oa)){next=i;break}}
   if(next<0)break;
-  seenE.add(next);ring.push(core.E[next]);prevFace=f;curEi=next;
+  seenE.add(next);out.push(core.E[next]);prevFace=f;curEi=next;
  }
- return {edges:ring,closed};
+ return {edges:out,closed};
+ };
+ const fwd=walk(startFace,startFace);
+ if(fwd.closed)return {edges:ring.concat(fwd.edges),closed:true};
+ const bwd=(otherFace===undefined)?{edges:[]}:walk(otherFace,null);
+ return {edges:bwd.edges.slice().reverse().concat(ring,fwd.edges),closed:false};
 }
 let lcSnap=null,lcObj=null;
 function loopCutSel(t){
@@ -994,7 +1005,9 @@ function doLoopCut(t){
  const ei=[...selE][0];
  const rr=loopRing(ei);
  if(!rr||!rr.edges.length){if(window.alert)alert('مفيش حلقة تعدي على الضلع ده');return false}
- if(!rr.closed){if(window.alert)alert('الحلقة مش بتقفل على الشكل ده — القطع بيشتغل على الحلقات المقفولة بس');return false}
+ // an open ring is cut too: it runs out to the border instead of being refused. The two faces at
+ // the ends have only one ring edge, and each is split from the cut point to its far corner, so
+ // the loop terminates on the border and no hole is left in the middle of a face.
  const ring=rr.edges;
  const BK=(a,b)=>a<b?a+'_'+b:b+'_'+a;
  const ringKeys=new Set(ring.map(e=>BK(e.a,e.b)));
@@ -1032,17 +1045,18 @@ function doLoopCut(t){
   rec.verts.push({p:[lp.x,lp.y,lp.z],uv:[0,0],n:[0,1,0]});
   ni=rec.verts.length-1;rec.vmap.set(k,ni);return ni;
  };
- const cut=new Set();
+ const cut=new Set(),ends=[];
  core.F.forEach((F,fi)=>{
   const loop=loopVerts(fi);if(!loop||loop.length<3)return;
   const n=loop.length,hit=[];
   for(let i=0;i<n;i++){const a=loop[i],b=loop[(i+1)%n];if(ringKeys.has(BK(a,b)))hit.push(i)}
+  if(hit.length===1&&!rr.closed&&n===4){ends.push(fi);return}   // the ring runs out here
   if(hit.length!==2)return;
   if(n===4&&(hit[0]+2)%4!==hit[1])return;
   if(n===3&&Math.abs(hit[0]-hit[1])===2)return;
   cut.add(fi);
  });
- if(!cut.size){if(window.alert)alert('الحلقة لازم تعدي على أوجه مربعة');return false}
+ if(!cut.size&&!ends.length){if(window.alert)alert('الحلقة لازم تعدي على أوجه مربعة');return false}
  const newSeams=[];
  cut.forEach(fi=>{
   const F=core.F[fi],loop=loopVerts(fi);
@@ -1107,6 +1121,27 @@ function doLoopCut(t){
    emitQuad(V(loop[cut0]),p0,p1,V(loop[(cut1+1)%4]));
    emitQuad(p0,V(loop[(cut0+1)%4]),V(loop[cut1]),p1);
   }
+  F.t.forEach(ti=>{const r2=perMesh.get(core.T[ti].m);if(r2)r2.skip.add(core.T[ti].g)});
+ });
+ // the two faces where an open ring runs out: cut from the point on the ring edge to the corner
+ // across from it, so the loop ends on the border and both pieces stay closed
+ ends.forEach(fi=>{
+  const F=core.F[fi],loop=loopVerts(fi);if(!F||!loop||loop.length!==4)return;
+  const t0=core.T[F.t[0]],mm=t0.m,rec=perMesh.get(mm);if(!rec)return;
+  const mat=matOf(mm,t0.g);
+  let k=-1;
+  for(let i=0;i<4;i++)if(ringKeys.has(BK(loop[i],loop[(i+1)%4]))){k=i;break}
+  if(k<0)return;
+  const p=ptOf.get(BK(loop[k],loop[(k+1)%4]));if(!p)return;
+  const V=i=>core.V[i].p;
+  const a2=loop[k],b2=loop[(k+1)%4],c2=loop[(k+2)%4],d2=loop[(k+3)%4];
+  const emitEnd=poly=>{
+   const ids=poly.map(z=>addV(mm,z));if(ids.some(i=>i<0))return;
+   for(let i=1;i+1<ids.length;i++)rec.tris.push({a:-1-ids[0],b:-1-ids[i],c:-1-ids[i+1],mat,top:1});
+  };
+  emitEnd([V(a2),p,V(c2),V(d2)]);
+  emitEnd([p,V(b2),V(c2)]);
+  seams.add(skey(p,V(c2)));newSeams.push([p.clone(),V(c2).clone()]);
   F.t.forEach(ti=>{const r2=perMesh.get(core.T[ti].m);if(r2)r2.skip.add(core.T[ti].g)});
  });
  const tops=[];
