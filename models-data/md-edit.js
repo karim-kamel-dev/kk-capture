@@ -806,7 +806,18 @@ function doExtrude(frac){
  const sel=new Set(sel0);const keys=new Set([...sel0].map(fkey));
  core.F.forEach((f,fi)=>{if(!sel.has(fi)&&keys.has(fkey(fi)))sel.add(fi)});
  const selTri=new Set();core.T.forEach((t,ti)=>{if(sel.has(core.fOf[ti]))selTri.add(ti)});
- const dir=core.F[[...sel0][0]].n.clone().normalize();
+ // the region moves along one direction, and it has to be the selection's own: the first face's
+ // normal shears every other face in the selection (two faces of a cylinder extruded as one flat
+ // slab). Blender's extrude_face_region translates along the region normal, so take the average of
+ // the selected faces, weighted by area - a big face counts more than a sliver.
+ const dir=new THREE.Vector3();
+ sel0.forEach(fi=>{const F0=core.F[fi];if(!F0)return;let ar=0;
+  F0.t.forEach(ti=>{const t=core.T[ti];if(!t)return;
+   const A=core.V[t.v[0]].p,B=core.V[t.v[1]].p,C=core.V[t.v[2]].p;
+   ar+=new THREE.Vector3().subVectors(B,A).cross(new THREE.Vector3().subVectors(C,A)).length()*0.5});
+  dir.addScaledVector(F0.n,Math.max(1e-9,ar))});
+ if(dir.lengthSq()<1e-12)dir.copy(core.F[[...sel0][0]].n);
+ dir.normalize();
  let lo=new THREE.Vector3(1e9,1e9,1e9),hi=new THREE.Vector3(-1e9,-1e9,-1e9);
  selTri.forEach(ti=>core.T[ti].v.forEach(vi=>{const p=core.V[vi].p;lo.min(p);hi.max(p)}));
  // keep the sign: a negative fraction has to pull the face inward, and clamping it to .01 made
