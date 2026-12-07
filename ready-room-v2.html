@@ -14,6 +14,7 @@
 #kk-load.bad .kkl-retry{display:inline-block}
 #kk-load.bad .kkl-spin{border-top-color:#f0724c;animation:none}
 </style><script>
+window.KKV='2026-12-07a';
 window.kkL=(function(){
 var FILES=["three.min.js","md-mdl.js","md-rlz.js","md-qed.js","md-door.js","md-grid.js","md-subd.js","md-layers.js","md-mat.js","md-addons.js","md-view.js","md-render.js","md-video.js","md-item.js","md-zfix.js","md-lit.js","md-item3.js","md-env.js","md-lights.js","md-ops.js","md-qx.js","md-fm.js","md-lim.js","md-ak.js","md-gi.js","md-sv.js","md-glb.js","md-st.js","md-pm.js","md-fx.js","md-cam.js","md-tl.js","md-pa.js","md-sp.js","md-car.js","md-seat.js","md-ui.js","md-i18n-d1.js","md-shell.js"];
 var TOTAL=FILES.length+1;
@@ -69,6 +70,24 @@ var iv=setInterval(function(){
 },100);
 window.kkL={f:f,fail:fail,sheet:sheet,paint:paint,
  state:function(){return {done:done,total:TOTAL,failed:failed,closed:closed,cur:cur,slow:slow,ms:Math.round(performance.now()-T0)}}};
+// fetch the whole startup chain in parallel; every URL is byte-identical to the one the page requests later
+(function(){
+ var V={'md-view.js':1,'md-render.js':1,'md-video.js':1,'md-shell.js':1,'md-meas.js':1,'md-cache.js':1,'md-vmode.js':1,'md-nav.js':1,'md-pie.js':1,'md-gizmo.js':1,'md-edit.js':1};
+ var R={'md-view.js':1,'md-render.js':1,'md-video.js':1};
+ var urls=[];
+ FILES.forEach(function(n,i){
+  if(i===0){urls.push('https://cdn.jsdelivr.net/npm/three@0.160.1/build/three.min.js');return}
+  urls.push('models-data/'+n+(V[n]?('?v='+window.KKV+(R[n]?'&n=1':'')):''));
+ });
+ ['md-meas.js','md-cache.js','md-vmode.js','md-nav.js','md-pie.js','md-gizmo.js','md-edit.js'].forEach(function(n){
+  urls.push('models-data/'+n+'?v='+window.KKV)});
+ urls.forEach(function(u,i){
+  var l=document.createElement('link');l.rel='preload';l.as='script';l.href=u;
+  if(i===0)l.setAttribute('fetchpriority','high');
+  document.head.appendChild(l);
+ });
+ window.kkPreload=urls;
+})();
 return window.kkL})();
 </script>
 <style>
@@ -2040,6 +2059,6 @@ ACT['#shot']=actSHOT;$('shot').onclick=actSHOT;
 window.Q=Q;window.applyQ=applyQ;
 (function loop(){updCam();kfTick();draw();frames++;const n=performance.now();if(n-t0>1000){$('qfps').textContent='FPS '+Math.round(frames*1000/(n-t0));frames=0;t0=n}requestAnimationFrame(loop)})();
 </script><script src="models-data/md-mdl.js" onload="kkL.f('md-mdl.js')" onerror="kkL.fail('md-mdl.js')"></script><script src="models-data/md-rlz.js" onload="kkL.f('md-rlz.js')" onerror="kkL.fail('md-rlz.js')"></script><script src="models-data/md-qed.js" onload="kkL.f('md-qed.js')" onerror="kkL.fail('md-qed.js')"></script><a href="credits.html" target="_blank" rel="noopener" title="حقوق وتراخيص" style="position:fixed;right:6px;bottom:112px;z-index:4;font-size:10px;line-height:1;padding:5px 7px;border-radius:8px;background:rgba(20,22,28,.55);color:#8b93a7;text-decoration:none;border:1px solid rgba(255,255,255,.08)">حقوق وتراخيص</a><script src="models-data/md-door.js" onload="kkL.f('md-door.js')" onerror="kkL.fail('md-door.js')"></script><script src="models-data/md-grid.js" onload="kkL.f('md-grid.js')" onerror="kkL.fail('md-grid.js')"></script><script src="models-data/md-subd.js" onload="kkL.f('md-subd.js')" onerror="kkL.fail('md-subd.js')"></script><script>(function(){var v=null,loaded=0;
-function shell(){if(loaded)return;loaded=1;var s=document.createElement('script');s.src='models-data/md-shell.js?v='+Date.now();s.onload=function(){kkL.f('md-shell.js')};s.onerror=function(){kkL.fail('md-shell.js')};document.body.appendChild(s)}
+function shell(){if(loaded)return;loaded=1;var s=document.createElement('script');s.src='models-data/md-shell.js?v='+(window.KKV||Date.now());s.onload=function(){kkL.f('md-shell.js')};s.onerror=function(){kkL.fail('md-shell.js')};document.body.appendChild(s)}
 try{Object.defineProperty(window,'kuApi',{configurable:true,enumerable:true,get:function(){return v},set:function(x){v=x;if(x)shell()}})}catch(e){}
 if(window.kuApi)shell()})()</script></body></html>

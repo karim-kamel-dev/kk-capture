@@ -310,11 +310,11 @@ addEventListener('resize',()=>setState(state));
 // plain transparency instead of blur (v2 only)
 {const st=document.createElement('style');st.textContent=`*,*::before,*::after{-webkit-backdrop-filter:none!important;backdrop-filter:none!important}:root{--glass:rgba(14,15,18,.6)}#rs-top,#rs-modes{background:rgba(11,12,14,.78)!important}#rs-tabs{background:#0b0c0e!important}#rs-sheet{background:rgba(16,17,20,.76)!important;overflow:hidden}#rs-sheet:after{background:linear-gradient(transparent,rgba(16,17,20,.6))!important}#rs-tabs button:not(.on),#rs-modes button:not(.on):not(.all),#rs-top button:not(.on){color:#dcdee4!important}#rs-grid button:not(.on),#rs-title,#rs-grid h4,#rs-sheet h4,#rs-sheet label{color:#e6e8ec!important}#rs-live>*{background:rgba(30,31,37,.42)!important}#rs-grid button{background:rgba(255,255,255,.07)!important}#rs-live button,#rs-view button,#rs-extra button{background:rgba(255,255,255,.1)!important}#rs-tabs button,#rs-modes button{background:rgba(255,255,255,.05)}#rs-live .qxgrab{display:none!important}#rs-top,#rs-modes,#rs-tabs,#rs-sheet,#rs-live{text-shadow:0 1px 3px rgba(0,0,0,.75)}#rs-grid.dense{grid-template-columns:repeat(12,1fr);gap:6px;margin-bottom:8px}#rs-grid.dense button{grid-column:span 3;min-height:46px;flex-direction:row;gap:5px;padding:6px 6px;border-radius:14px;font-size:11px;white-space:nowrap}#rs-grid.dense button.w2{grid-column:span 4}#rs-grid.dense button svg{width:17px;height:17px;flex:0 0 17px}`;document.head.appendChild(st)}
 window.rsShell={setState,renderTab,MODES,setMode,live,suggest,toast};window.rsToast=toast;
-{const m=document.createElement('script');m.src='models-data/md-meas.js?v='+Date.now();document.body.appendChild(m)}
-{const m=document.createElement('script');m.src='models-data/md-cache.js?v='+Date.now();document.body.appendChild(m)}
-{const m=document.createElement('script');m.src='models-data/md-vmode.js?v='+Date.now();document.body.appendChild(m)}
-{const m=document.createElement('script');m.src='models-data/md-nav.js?v='+Date.now();document.body.appendChild(m)}
-{const m=document.createElement('script');m.src='models-data/md-pie.js?v='+Date.now();document.body.appendChild(m)}
-{const m=document.createElement('script');m.src='models-data/md-gizmo.js?v='+Date.now();document.body.appendChild(m)}
-{const m=document.createElement('script');m.src='models-data/md-edit.js?v='+Date.now();document.body.appendChild(m)}
+{const m=document.createElement('script');m.src='models-data/md-meas.js?v='+(window.KKV||Date.now());document.body.appendChild(m)}
+{const m=document.createElement('script');m.src='models-data/md-cache.js?v='+(window.KKV||Date.now());document.body.appendChild(m)}
+{const m=document.createElement('script');m.src='models-data/md-vmode.js?v='+(window.KKV||Date.now());document.body.appendChild(m)}
+{const m=document.createElement('script');m.src='models-data/md-nav.js?v='+(window.KKV||Date.now());document.body.appendChild(m)}
+{const m=document.createElement('script');m.src='models-data/md-pie.js?v='+(window.KKV||Date.now());document.body.appendChild(m)}
+{const m=document.createElement('script');m.src='models-data/md-gizmo.js?v='+(window.KKV||Date.now());document.body.appendChild(m)}
+{const m=document.createElement('script');m.src='models-data/md-edit.js?v='+(window.KKV||Date.now());document.body.appendChild(m)}
 })();
