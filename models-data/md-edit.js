@@ -1000,8 +1000,22 @@ function doLoopCut(t){
  const BK=(a,b)=>a<b?a+'_'+b:b+'_'+a;
  const ringKeys=new Set(ring.map(e=>BK(e.a,e.b)));
  const ptOf=new Map();
- ring.forEach(e=>{const A=core.V[e.a].p,B=core.V[e.b].p;
-  ptOf.set(BK(e.a,e.b),A.clone().lerp(B,t))});
+ // Walk the ring in one direction first: the ring comes back with every edge in its own stored
+ // order, so measuring t on each edge as stored puts the cut at t on one edge and at 1-t on the
+ // next. That is why a 0.25 cut used to land twice, at +-0.25. Flip each edge to follow the walk
+ // and t means the same thing all the way round.
+ // the ring's edges are not chained to each other (they are the four uprights of the loop), so the
+ // direction has to come from the ring itself: the first edge sets it, and any edge stored the
+ // other way round is flipped. Without this t is measured from a different end on different edges
+ // and a 0.25 cut lands twice, at +-0.25.
+ const ref=ring.length?new THREE.Vector3().subVectors(core.V[ring[0].a].p,core.V[ring[0].b].p):null;
+ const dirRing=ring.map(e=>{
+  if(!ref)return [e.a,e.b];
+  const d=new THREE.Vector3().subVectors(core.V[e.b].p,core.V[e.a].p);
+  return d.dot(ref)<0?[e.b,e.a]:[e.a,e.b];
+ });
+ dirRing.forEach(([a2,b2])=>{const A=core.V[a2].p,B=core.V[b2].p;
+  ptOf.set(BK(a2,b2),A.clone().lerp(B,t))});
  core.meshes.forEach(m=>m.updateWorldMatrix(true,false));
  const perMesh=new Map();
  core.meshes.forEach(m=>perMesh.set(m,{verts:[],tris:[],vmap:new Map(),inv:new THREE.Matrix4().copy(m.matrixWorld).invert(),skip:new Set()}));
