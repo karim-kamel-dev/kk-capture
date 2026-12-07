@@ -85,3 +85,20 @@ The harness scripts are not in the repo; they live beside the working copy and a
 - Whether the old panels get removed, and when.
 - What goes in the quick wins pass.
 - When the branch goes up.
+
+## Quick wins pass (branch `panels-detach`, after `879fe5f`)
+
+| # | item | state |
+|---|---|---|
+| 1 | cull what is outside the view | done, `879fe5f` — characters/wigs/outfits cull with a x2 bounding sphere, behind the "قص خارج الكادر" toggle in the quality panel. Measured: one off-screen character drops from 5 calls / 13,746 tris to 3 calls / 2 tris. In view from 4 angles, and while playing Walk, it stays at 18 calls / 14,758 tris (no pop-out). |
+| 2 | character shadow as a blob | done, `5113903` — characters, wigs and outfits no longer cast into the shadow map; the blob shadow (`addShadow`) carries them. Measured on a full character with wig and outfit: 10 meshes, 0 casting, 1 blob plane. |
+| 3 | auto-select the new faces after a bevel | **already the behaviour, no code change needed.** Measured on a cube: single-edge bevel → the selected face has a diagonal normal (-0.71, 0, -0.71), i.e. the new chamfer; full-cube bevel (12 edges) → 26 faces, 20 selected, all 20 diagonal, 0 axis-aligned. Blender does the same thing by tagging the faces it creates so the operator can select them (`bmesh_bevel.cc`, "so the operator can select newly created geometry"). |
+| 4 | reset-to-original button | not started |
+| 5 | undo must not merge two nearby edits | done, `9ce7ffa` — `flush()` runs before every gesture; two edits 60ms apart are two steps (baseline merged them into one). |
+
+### Temporary measurement hooks
+
+`window.kkR` (renderer), `window.kkCam` (camera), `window.kkPerf` / `window.kkCullState` (the culling
+toggle) were added to `ready-room-v2.html` for the draw-call measurements above. They have no UI and
+draw nothing, but they are measurement scaffolding and should be removed in a cleanup commit once the
+perf work is signed off.
