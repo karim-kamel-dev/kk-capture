@@ -1299,9 +1299,22 @@ function insetRegion(fct){
  adj.forEach((ns,v)=>{
   const p=core.V[v].p.clone(),dir=new THREE.Vector3();
   ns.forEach(n=>{const q=core.V[n].p;const d=q.clone().sub(p);if(d.lengthSq()>1e-12)dir.add(d.normalize())});
-  if(dir.lengthSq()<1e-9)dir.copy(cen).sub(p);
+  let midEdge=false;
+  if(dir.lengthSq()<1e-9){
+   // two collinear neighbours: the edge directions cancel, and the old fallback pointed the vert at
+   // the centre of the selection, which then collapsed the even factor (2/m0 with m0 = that
+   // distance). Blender's inset has this as its "mid" case: the two edge faces are the same face,
+   // so the shell factor is 1 and the move is the plain perpendicular of the edge.
+   const e0=core.V[v].p.clone().sub(core.V[ns[0]].p);
+   if(e0.lengthSq()>1e-12){
+    dir.crossVectors(n0||new THREE.Vector3(0,1,0),e0);
+    if(dir.lengthSq()>1e-12&&dir.clone().dot(cen.clone().sub(p))<0)dir.negate();
+    midEdge=dir.lengthSq()>1e-12;
+   }
+  }
+  if(!midEdge&&dir.lengthSq()<1e-9)dir.copy(cen).sub(p);
   if(dir.lengthSq()<1e-9)dir.set(0,1,0);
-  const m0=dir.length();
+  const m0=midEdge?2:dir.length();
   dir.normalize();
   // even offset: the move runs along the bisector, so the border it makes is sin(half angle) of
   // the move - scale it back up so the number typed is the border width
