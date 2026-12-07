@@ -166,7 +166,7 @@ function hud(){
 function bar_(){
  if(bar)return bar;
  const st=document.createElement('style');st.textContent=`#ed-bar{position:fixed;left:8px;right:8px;bottom:calc(var(--rsH,122px) + env(safe-area-inset-bottom));z-index:79;display:none;flex-direction:column;gap:5px;direction:rtl;padding:5px;border-radius:14px;background:rgba(10,11,13,.93);border:1px solid rgba(255,255,255,.13);box-shadow:0 6px 22px rgba(0,0,0,.45)}
-#ed-bar .row{display:flex;align-items:center;gap:5px;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;-webkit-overflow-scrolling:touch}
+#ed-bar .row{display:flex;align-items:center;gap:4px;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;-webkit-overflow-scrolling:touch}
 #ed-bar .row::-webkit-scrollbar{display:none}
 #ed-bar button[data-m]{min-width:46px;padding:0 8px;display:flex;align-items:center;justify-content:center}
 #ed-bar button svg{width:17px;height:17px;display:block}
@@ -174,15 +174,17 @@ function bar_(){
 #ed-bar #ed-tip.on{opacity:1}
 #ed-bar button{touch-action:none;-webkit-touch-callout:none;-webkit-user-select:none;user-select:none;flex:0 0 auto;min-height:36px;padding:0 11px;border-radius:10px;background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.12);color:#e6eaf0;font:600 12px system-ui,sans-serif}
 #ed-bar button.on{background:rgba(76,201,240,.22);border-color:rgba(76,201,240,.65);color:#bfe8ff}
+#ed-bar button#ed-bvcl{padding:0 8px;font-size:11px;opacity:.55}
+#ed-bar button#ed-bvcl.on{opacity:1;background:rgba(76,201,240,.22);border-color:rgba(76,201,240,.65);color:#bfe8ff}
 #ed-bar button.ax{min-width:34px;padding:0 8px;font-size:11px;opacity:.6}
 #ed-bar button.ax.on{opacity:1}
 #ed-bar button#ed-ex{background:rgba(76,201,240,.16);border-color:rgba(76,201,240,.45);color:#bfe8ff}
 #ed-bar button#ed-in{background:rgba(150,124,240,.16);border-color:rgba(150,124,240,.45);color:#d9ccff}
 #ed-bar button#ed-bv{background:rgba(120,200,140,.16);border-color:rgba(120,200,140,.45);color:#c8f0d4}
 #ed-bar button#ed-x{background:rgba(224,86,86,.14);border-color:rgba(224,86,86,.4);color:#ffb4b4;font-size:13px}
-#ed-bar .num{display:flex;align-items:center;gap:4px;flex:0 0 auto;padding:0 8px;height:36px;border-radius:10px;background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.1)}
+#ed-bar .num{display:flex;align-items:center;gap:3px;flex:0 0 auto;padding:0 6px;height:36px;border-radius:10px;background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.1)}
 #ed-bar .num span{font:600 11px system-ui,sans-serif;color:#cfd6e0;white-space:nowrap}
-#ed-bar .num input{width:52px;height:26px;padding:0 6px;border-radius:7px;background:rgba(0,0,0,.45);border:1px solid rgba(255,255,255,.16);color:#e6eaf0;font:600 12px system-ui,sans-serif;text-align:center;direction:ltr}
+#ed-bar .num input{width:42px;height:26px;padding:0 6px;border-radius:7px;background:rgba(0,0,0,.45);border:1px solid rgba(255,255,255,.16);color:#e6eaf0;font:600 12px system-ui,sans-serif;text-align:center;direction:ltr}
 #ed-bar .num input::placeholder{color:#7d8794}
 #ed-bar #ed-bvw{display:none;align-items:center;gap:10px;flex:1 1 auto;min-width:150px;height:36px;padding:0 12px;border-radius:10px;background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.1);touch-action:none;-webkit-touch-callout:none;-webkit-user-select:none;user-select:none;overscroll-behavior:contain}
 #ed-bar #ed-bvw.on{display:flex}
@@ -300,6 +302,12 @@ function bar_(){
  r3.appendChild(mkNum('العرض',window.BEVEL_D===undefined?null:+window.BEVEL_D,0.01,0.001,10,'تلقائي',v=>{if(v===null)delete window.BEVEL_D;else window.BEVEL_D=v}));
  r3.appendChild(mkNum('القطع',(window.BEVEL_SEG|0)||1,1,1,8,'',v=>{window.BEVEL_SEG=Math.max(1,Math.round(v===null?1:v))}));
  r3.appendChild(mkNum('البروفايل',window.BEVEL_PROF===undefined?0.5:+window.BEVEL_PROF,0.05,0,1,'',v=>{window.BEVEL_PROF=v===null?0.5:v}));
+ {const cl=document.createElement('button');cl.id='ed-bvcl';cl.textContent='تداخل';cl.title='قص التداخل (Clamp Overlap)';
+  const on=()=>window.BEVEL_CLAMP!==0;
+  const paint=()=>{cl.classList.toggle('on',on());cl.setAttribute('aria-pressed',on()?'true':'false')};
+  cl.onclick=()=>{window.BEVEL_CLAMP=on()?0:1;paint();
+   tip.textContent='قص التداخل '+(on()?'شغال':'مقفول');tip.classList.add('on');setTimeout(()=>tip.classList.remove('on'),900)};
+  paint();r3.appendChild(cl)}
  bar.appendChild(r3);
  bar.appendChild(bvw);
  const lp=document.createElement('button');lp.id='ed-lc';lp.textContent='حلقة';
@@ -1613,11 +1621,15 @@ function bevelSel(){
  core.E.forEach(e=>{if(!endV.has(e.a)&&!endV.has(e.b))return;
   const L=core.V[e.a].p.distanceTo(core.V[e.b].p);if(L>1e-9&&L<minAll)minAll=L});
  if(minAll>1e8)minAll=minL;
- let D=Math.max(1e-4,Math.min(sum/Math.max(cnt,1)*.22,minL*.42,minAll*.42));
+ // clamp_overlap (Blender bevel): on = the offset never runs past the geometry it would overlap,
+ // off = the width is used as given and the user can push the chamfer past itself
+ const CLAMP=window.BEVEL_CLAMP!==0;
+ const capFor=L=>CLAMP?Math.min(D,L*0.42):D;
+ let D=CLAMP?Math.max(1e-4,Math.min(sum/Math.max(cnt,1)*.22,minL*.42,minAll*.42)):Math.max(1e-4,sum/Math.max(cnt,1)*.22);
  // the spec matrix needs a chosen offset; the same hook becomes the UI's distance field
  if(window.BEVEL_D) D=Math.max(1e-4,+window.BEVEL_D);
  // clamp_overlap: never let the offset pass the halfway mark of the shortest edge it cuts along
- if(window.BEVEL_CLAMP!==0) D=Math.min(D,Math.max(1e-4,minAll*0.5));
+ if(CLAMP) D=Math.min(D,Math.max(1e-4,minAll*0.5));
  window.__vmD=D;   // the width this bevel used, so the drag can start from it
  core.meshes.forEach(m=>m.updateWorldMatrix(true,false));
  const perMesh=new Map();
@@ -1673,7 +1685,7 @@ function bevelSel(){
   const touchedV=new Set();
   core.E.forEach(e=>{if(bev.has(ek2(e.a,e.b))){touchedV.add(e.a);touchedV.add(e.b)}});
   const dirTo=(vi,wi)=>{const d=new THREE.Vector3().subVectors(core.V[wi].p,core.V[vi].p);const L=d.length();if(L<1e-9)return d.set(0,0,0);return d.multiplyScalar(1/L)};
-  const cutPt=(vi,wi)=>core.V[vi].p.clone().addScaledVector(dirTo(vi,wi),Math.min(D,core.V[wi].p.distanceTo(core.V[vi].p)*0.42));
+  const cutPt=(vi,wi)=>core.V[vi].p.clone().addScaledVector(dirTo(vi,wi),capFor(core.V[wi].p.distanceTo(core.V[vi].p)));
   const loopAt=new Map();
   loops.forEach((l,fi)=>{const n=l.length;l.forEach((vi,i)=>loopAt.set(fi+'|'+vi,{pr:l[(i-1+n)%n],nx2:l[(i+1)%n]}))});
   // offset_meet: where the two offsets a face makes at a corner cross. Both of the face's edges
@@ -1692,7 +1704,7 @@ function bevelSel(){
    const dir1=dirTo(vi,pr),dir2=dirTo(vi,nx2);
    const in1=new THREE.Vector3().crossVectors(N,dir1);if(in1.dot(C.clone().sub(v))<0)in1.negate();in1.normalize();
    const in2=new THREE.Vector3().crossVectors(N,dir2);if(in2.dot(C.clone().sub(v))<0)in2.negate();in2.normalize();
-   const d1=Math.min(D,l1*0.42),d2=Math.min(D,l2*0.42);
+   const d1=capFor(l1),d2=capFor(l2);
    let out;
    if(b1&&b2&&dir1.dot(dir2)>-0.7){
     const A1=v.clone().addScaledVector(in1,d1),A2=v.clone().addScaledVector(in2,d2);
