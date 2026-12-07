@@ -93,7 +93,7 @@ body>.panel:not(#rs),body>.ku-card{opacity:0!important;pointer-events:none!impor
 #rs-extra input,#rs-extra select{background:#141416;color:#e9e9ec;border:1px solid rgba(255,255,255,.14);border-radius:8px;padding:8px;font-size:14px;width:90px;min-height:38px}
 #rs-live>*{position:static!important;display:none!important;width:auto!important;max-width:none!important;max-height:none!important;overflow:visible!important;opacity:1!important;pointer-events:auto!important;margin:0 0 10px!important;transform:none!important;background:#111114!important;border:1px solid rgba(255,255,255,.1)!important;border-radius:12px!important;box-shadow:none!important;-webkit-backdrop-filter:none!important;backdrop-filter:none!important;z-index:auto!important;inset:auto!important}
 #rs #rs-live>*:not(.rs-cur){display:none!important}
-#rs #rs-live>.rs-cur{display:flex!important;flex-direction:column}
+#rs #rs-live>.rs-cur{display:flex!important;flex-direction:column;max-height:100%!important;overflow:auto!important;-webkit-overflow-scrolling:touch;touch-action:pan-y}
 #rs-live .ku-h{display:none!important}
 #rs-live button,#rs-live select,#rs-view button,#rs-extra button{background:transparent!important;color:#e9e9ec!important;border:1px solid rgba(255,255,255,.16)!important;border-radius:8px!important;box-shadow:none!important;background-image:none!important}
 #rs-live button.on,#rs-view button.on,#rs-live button.ac{background:#e9e9ec!important;color:#050506!important;border-color:#e9e9ec!important}
@@ -218,7 +218,11 @@ window.alert=m=>toast(String(m));
 const XOBLOCK=new Set(['مجسم جديد','واقعي','عربيات','استيراد GLB','مصابيح','شخصية','ركّب في عربية','قماش','غطّي المحدد','طبقات','أدوات']);
 function itemBtn(p,l,tg,mk){const b=$('button',null,p,iconOf(l)+'<span>'+l+'</span>');b.onclick=()=>{if(tg.indexOf('شكل:')===0){const c=document.getElementById('cat'),a=document.getElementById('add');if(!c||!a){toast('مش لاقي قايمة الأشكال');return}if(window.getOutside&&window.getOutside()){toast('الوش الخارجي مفتوح — اقفله الأول عشان تضيف حاجات جوه');return}if(window.botApi)window.botApi.set(tg.slice(4));else c.value=tg.slice(4);const A=window.kkAct&&window.kkAct['#add'];if(A)A();else a.click();setState(0);return}if(REQSEL.has(l)&&!selected()){toast('اختار مجسم من المشهد الأول');return}
  if(window.getOutside&&window.getOutside()&&XOBLOCK.has(l)){toast('الوش الخارجي مفتوح — اقفله الأول عشان تضيف حاجات جوه');return}runT(tg);if(state<1)setState(1);if(mk&&curMode&&mk!==curMode.k)suggest(mk)};return b}
-function renderTab(t){cur=t;title.textContent=t.n;grid.innerHTML='';body.classList.remove('sw');void body.offsetWidth;body.classList.add('sw');
+const HIDD={};
+function showOnly(panel){['rs-grid','rs-extra','rs-view'].forEach(i=>{const x=document.getElementById(i);if(!x)return;
+ if(panel){if(HIDD[i]===undefined)HIDD[i]=x.style.display;x.style.display='none'}
+ else if(HIDD[i]!==undefined){x.style.display=HIDD[i];delete HIDD[i]}})}
+function renderTab(t){cur=t;title.textContent=t.n;try{if(window.openPanel)window.openPanel(null);[...live.children].forEach(c=>c.classList.remove('rs-cur'));showOnly(false)}catch(_){}grid.innerHTML='';body.classList.remove('sw');void body.offsetWidth;body.classList.add('sw');
  if(t.all){const q=$('input','rs-srch',grid);q.placeholder='ابحث عن أداة';q.type='search';const box=$('div',null,grid);box.style.cssText='display:contents';
   const draw=f=>{[...grid.children].forEach(c=>{if(c!==q)c.remove()});
    MODES.forEach(m=>{const all=[];m.tools.forEach(tt=>{if(tt.edit){if(m.k==='create')EDIT.forEach(x=>all.push(x));return}tt.items.forEach(x=>all.push(x))});const its=all.filter(x=>!f||x[0].includes(f));if(!its.length)return;$('h4',null,grid,m.n);its.forEach(([l,tg])=>itemBtn(grid,l,tg,m.k))});
@@ -273,9 +277,10 @@ function adopt(){
   const r=e.getBoundingClientRect();if(r.width>innerWidth*.95&&r.height>innerHeight*.8)return;if(!e.querySelector('button,input,select')&&e.id!=='tlbar')return;
   live.appendChild(e);[...e.children].slice(0,3).forEach(c=>{if(/اسحب من هنا/.test(c.textContent||'')&&(c.textContent||'').length<30)c.style.display='none'})});
  // newly visible card => swap content, open sheet
- [...live.children].forEach(e=>{const vis=e.classList.contains('show')||e.style.display!=='none';
-  if(vis&&!e.classList.contains('rs-cur')&&(!seen.has(e)||(Date.now()-want<1800&&![...live.children].some(o=>o.classList.contains('rs-cur')))||![...live.children].some(o=>o!==e&&o.classList.contains('rs-cur')&&(o.classList.contains('show')||o.style.display!=='none')))){seen.add(e);[...live.children].forEach(o=>{if(o!==e)o.classList.remove('rs-cur')});e.classList.add('rs-cur');if(state<1)setState(1);try{const need=e.scrollHeight||0;if(need&&state<2&&need+40>H()[1])setState(2)}catch(_){}const tx=(e.innerText||'').slice(0,400);const mm=MODES.find(m=>m.pat&&m.pat.test(tx)&&(!curMode||m.k!==curMode.k)&&m.k!=='create');if(mm)suggest(mm.k)}
+ [...live.children].forEach(e=>{const vis=e.classList.contains('panel')?e.classList.contains('show'):(e.classList.contains('show')||e.style.display!=='none');
+  if(vis&&!e.classList.contains('rs-cur')&&(!seen.has(e)||(Date.now()-want<1800&&![...live.children].some(o=>o.classList.contains('rs-cur')))||![...live.children].some(o=>o!==e&&o.classList.contains('rs-cur')&&(o.classList.contains('show')||o.style.display!=='none')))){seen.add(e);[...live.children].forEach(o=>{if(o!==e)o.classList.remove('rs-cur')});e.classList.add('rs-cur');showOnly(true);if(state<1)setState(1);try{const need=e.scrollHeight||0;if(need&&state<2&&need+40>H()[1])setState(2)}catch(_){}const tx=(e.innerText||'').slice(0,400);const mm=MODES.find(m=>m.pat&&m.pat.test(tx)&&(!curMode||m.k!==curMode.k)&&m.k!=='create');if(mm)suggest(mm.k)}
   if(!vis){seen.delete(e);e.classList.remove('rs-cur')}});
+ if(![...live.children].some(o=>o.classList.contains('rs-cur')))showOnly(false);
 }
 
 // run adopt before paint when a legacy panel is shown or added (no flash of the old floating panel)
