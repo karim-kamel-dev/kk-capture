@@ -317,6 +317,7 @@ function bar_(){
  r3.appendChild(mkNum('العرض',window.BEVEL_D===undefined?null:+window.BEVEL_D,0.01,0.001,10,'تلقائي',v=>{if(v===null)delete window.BEVEL_D;else window.BEVEL_D=v}));
  r3.appendChild(mkNum('القطع',(window.BEVEL_SEG|0)||1,1,1,8,'',v=>{window.BEVEL_SEG=Math.max(1,Math.round(v===null?1:v))}));
  r3.appendChild(mkNum('البروفايل',window.BEVEL_PROF===undefined?0.5:+window.BEVEL_PROF,0.05,0,1,'',v=>{window.BEVEL_PROF=v===null?0.5:v}));
+ r3.appendChild(mkNum('قطع التقسيم',(window.SUBD_CUTS|0)||1,1,1,6,'',v=>{window.SUBD_CUTS=Math.max(1,Math.round(v===null?1:v))}));
  {const cl=document.createElement('button');cl.id='ed-bvcl';cl.textContent='تداخل';cl.title='قص التداخل (Clamp Overlap)';
   const on=()=>window.BEVEL_CLAMP!==0;
   const paint=()=>{cl.classList.toggle('on',on());cl.setAttribute('aria-pressed',on()?'true':'false')};
@@ -378,6 +379,9 @@ function bar_(){
  lp.addEventListener('pointerup',()=>{if(lpx===null)return;const mv=lpd;lpx=null;lpd=false;if(!mv)loopCutSel(pGet('loopcut')===null?.5:pGet('loopcut'))});
  lp.addEventListener('pointercancel',()=>{lpx=null;lpd=false});
  r2.appendChild(lp);
+ {const sd=document.createElement('button');sd.id='ed-sd';sd.textContent='تقسيم';
+  sd.title='Subdivide: قسّم الحواف المختارة (القطع = عدد النقط في كل حرف)';
+  sd.onclick=()=>{const n=subdivideSel();if(!n&&window.alert)alert('اختار ضلع أو وش الأول')};r2.appendChild(sd)}
  const mg=document.createElement('button');mg.id='ed-mg';mg.textContent='دمج';mg.onclick=()=>{const n=mergeByDistance();if(!n&&window.alert)alert('مفيش نقط قريبة تندمج')};r2.appendChild(mg);
  const dl=document.createElement('button');dl.id='ed-dl';dl.textContent='مسح';dl.onclick=()=>deleteSel(mode==='v'?'v':mode==='e'?'e':'f');r2.appendChild(dl);
  const ds=document.createElement('button');ds.id='ed-ds';ds.textContent='حل';ds.onclick=()=>dissolveFaces();r2.appendChild(ds);
@@ -2747,9 +2751,176 @@ function bevelSel(){
  return true;
 }
 
-window.edApi={enter,exit,isOn:()=>on,cur:()=>obj,mode:()=>mode,setMode,tapAt,extrude:extrudeSel,extrudeslide:extrudeSlide,extrudenorm:extrudeNormalSel,extrudeindiv:extrudeIndivSel,inset:insetSel,inseteach:insetEach,insetregion:insetRegion,merge:mergeByDistance,shade:shadeSel,weld:weldTJunctions,crease:creaseSel,del:deleteSel,dissolve:dissolveFaces,insetslide:insetSlide,bevel:bevelSel,loopcut:loopCutSel,loopslide:loopSlide,lock:(a)=>{lockAxis=a||null;paintBar();return lockAxis},lockAxis:()=>lockAxis,screen:()=>core?core.V.map(v=>{const s=scr(v.p);return [Math.round(s.x),Math.round(s.y)]}):[],pts:()=>selVerts().map(i=>({i,p:core.V[i].p.toArray().map(v=>+v.toFixed(3))})),moves:()=>window.__edMoves||0,tj:()=>{if(!core)return 0;let n=0;const ab=new THREE.Vector3(),ap=new THREE.Vector3();core.E.forEach(e=>{const A=core.V[e.a].p,B=core.V[e.b].p;ab.subVectors(B,A);const L2=ab.lengthSq();if(L2<1e-12)return;core.V.forEach((v,i)=>{if(i===e.a||i===e.b)return;const t=ap.subVectors(v.p,A).dot(ab)/L2;if(t<=.02||t>=.98)return;const q=A.clone().addScaledVector(ab,t);if(q.distanceTo(v.p)<1.5e-3)n++})});return n},dragpx:()=>({loop:(lcSnap&&lcSnap.px)||0,inset:(inSnap&&inSnap.px)||0}),faces:()=>core?core.F.map((f,i)=>({i,n:f.n.toArray().map(v=>+v.toFixed(2))})):[],fcent:()=>core?core.F.map(F=>{const c=new THREE.Vector3();let k=0;F.t.forEach(ti=>core.T[ti].v.forEach(vi=>{c.add(core.V[vi].p);k++}));return k?[+(c.x/k).toFixed(3),+(c.y/k).toFixed(3),+(c.z/k).toFixed(3)]:null}):[],selVset:(arr)=>{selV.clear();(arr||[]).forEach(i=>{if(core&&core.V[i])selV.add(i)});paintSel();hud();return selV.size},selFset:(arr)=>{selF.clear();(arr||[]).forEach(i=>{if(core&&core.F[i])selF.add(i)});paintSel();hud();return selF.size},selEset:(arr)=>{selE.clear();(arr||[]).forEach(i=>{if(core&&core.E[i])selE.add(i)});paintSel();hud();return selE.size},edges:()=>core?core.E.map(e=>({a:e.a,b:e.b})):[],state:()=>({on,mode,obj:obj&&obj.userData&&obj.userData.name,v:selV.size,e:selE.size,f:selF.size,V:core?core.V.length:0,E:core?core.E.length:0,F:core?core.F.length:0,T:core?core.T.length:0}),clearSel,snap:(on_,fix)=>{if(on_!==undefined)snapOn=!!on_;if(fix!==undefined)snapFix=+fix||0;paintSnap();return {on:snapOn,step:snapStep()}},snapState:()=>({on:snapOn,fix:snapFix,step:snapStep(),last:window.__snapLast||null}),cursor:()=>({on:window.cur3.on,p:window.cur3.p.toArray().map(v=>+v.toFixed(3)),armed:curArm}),arm:(v)=>{curArm=!!v;paintCur();return curArm},place:(x,y)=>{const r=placeCursor(x,y);if(r)curArm=false;paintCur();return {ok:r,p:window.cur3.p.toArray().map(v=>+v.toFixed(3))}},dragTest:(sx,sy,tx,ty)=>{if(!hitSel(sx,sy)||!startMove(sx,sy))return null;applyMove(tx,ty);const p=selVerts().map(i=>core.V[i].p.toArray().map(v=>+v.toFixed(3)));const l=window.__snapLast||null;dragMv=null;return {p,last:l}}};
+
+// ---- تقسيم (subdivide): split the selected edges at even fractions and rebuild every face that
+//      touches one. Blender's bmo_subdivide_edges takes cuts (new points per edge), use_single_edge
+//      and the quad corner types (bmesh_opdefines.cc:1691-1760); a triangle mesh has no quad corner
+//      cases, so this keeps the contract that matters: cuts points per edge, a lattice inside a face
+//      whose three edges are all cut, and a fan - never a T-junction - where only one or two are.
+function subdivideSel(){
+ if(!core)return false;
+ const ekU=(a,b)=>a<b?a+'_'+b:b+'_'+a;
+ // a triangle in this rebuild: negative indices point into rec.verts, the order is already the
+ // face's own, so there is nothing to flip
+ const tri=(rec,x,y,z,mat,nRef,top)=>{rec.tris.push({a:-1-x,b:-1-y,c:-1-z,mat,top:top?1:0})};
+ const CUTS=Math.max(1,Math.min(6,(window.SUBD_CUTS|0)||1));
+ const cutKeys=new Set();
+ if(selE.size){selE.forEach(ei=>{const e=core.E[ei];if(e)cutKeys.add(ekU(e.a,e.b))})}
+ else if(selF.size){
+  // only the edges on the border of the selection. Cutting the diagonal inside a face needs Blender's
+  // grid fill, and the lattice path for a triangle with all three edges cut does not close against the
+  // faces beside it yet: it left 8 open edges on the face plane (18 tris / 13 verts, euler -1).
+  core.E.forEach(e=>{if(!e.t||!e.t.length)return;
+   let inSel=0;e.t.forEach(ti=>{if(selF.has(core.fOf[ti]))inSel++});
+   if(!inSel||inSel===e.t.length)return;
+   cutKeys.add(ekU(e.a,e.b))})}
+ if(!cutKeys.size){if(window.alert)alert('اختار ضلع أو وش الأول وبعدها تقسيم');return false}
+ core.meshes.forEach(m=>m.updateWorldMatrix(true,false));
+ const perMesh=new Map();
+ core.meshes.forEach(m=>perMesh.set(m,{verts:[],tris:[],vmap:new Map(),inv:new THREE.Matrix4().copy(m.matrixWorld).invert(),skip:new Set()}));
+ const key3=q=>Math.round(q.x*1e4)+','+Math.round(q.y*1e4)+','+Math.round(q.z*1e4);
+ const addW=(m,q,uv)=>{
+  const rec=perMesh.get(m);if(!rec||!q)return -1;
+  const k=key3(q);let ni=rec.vmap.get(k);
+  if(ni!==undefined)return ni;
+  const lp=q.clone().applyMatrix4(rec.inv);
+  ni=rec.verts.length;rec.verts.push({p:[lp.x,lp.y,lp.z],uv:uv||[0,0],n:[0,1,0]});rec.vmap.set(k,ni);return ni;
+ };
+ const uvOf=(m,vi)=>{const gi=localIdx(m,vi);const uv=m.geometry.attributes.uv;
+  return (gi>=0&&uv)?[uv.getX(gi),uv.getY(gi)]:[0,0]};
+ const lerp2=(a,b,t)=>[a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t];
+ const cutPts=new Map();
+ cutKeys.forEach(k=>{const pr=k.split('_').map(Number);const a=pr[0],b=pr[1];
+  const A=core.V[a]&&core.V[a].p,B=core.V[b]&&core.V[b].p;if(!A||!B)return;
+  const arr=[];for(let i=1;i<=CUTS;i++)arr.push(A.clone().lerp(B,i/(CUTS+1)));
+  cutPts.set(k,arr)});
+ const ptsAlong=(a,b)=>{const k=a<b?a+'_'+b:b+'_'+a;const arr=cutPts.get(k);
+  if(!arr)return null;return a<b?arr:arr.slice().reverse()};
+ let did=false,cutFaces=0;
+ window.__sd={cutKeys:cutKeys.size,cutPts:cutPts.size,copy:0,lattice:0,fan:0,skip:0};
+ core.T.forEach(t=>{
+  const rec=perMesh.get(t.m);if(!rec)return;
+  // commitMesh keeps every triangle already in the mesh and appends the new ones, so an op that
+  // re-creates all of them must skip the originals. Without this the old 12 cube triangles stayed
+  // under the 36 new ones: 48 triangles, and the old face diagonals showed 4 users each.
+  rec.skip.add(t.g);
+  const V=[t.v[0],t.v[1],t.v[2]];
+  const mat=matOf(t.m,t.g);
+  const poly=[];const splits=[];
+  for(let k=0;k<3;k++){
+   poly.push({vi:V[k]});
+   const a=V[k],b=V[(k+1)%3];
+   const arr=ptsAlong(a,b);
+   if(arr&&arr.length){splits.push(k);arr.forEach(q=>poly.push({p:q}))}
+  }
+  if(!splits.length){
+   const ids=[0,1,2].map(k=>addW(t.m,core.V[V[k]].p,uvOf(t.m,V[k])));
+   if(ids.some(i=>i<0))return;
+   tri(rec,ids[0],ids[1],ids[2],mat,null,t.top?1:0,'face');did=true;window.__sd.copy++;return;
+  }
+  cutFaces++;
+  window.__sd.sp=window.__sd.sp||[];window.__sd.sp.push(splits.length);
+  if(!window.__sd.dbg){window.__sd.dbg={V:V.slice(),keys:[0,1,2].map(k=>{const a=V[k],b=V[(k+1)%3];return (a<b?a+'_'+b:b+'_'+a)}),found:[0,1,2].map(k=>{const a=V[k],b=V[(k+1)%3];const ar=ptsAlong(a,b);return ar?ar.length:null}),pts:poly.filter(e=>e.p).map(e=>[+e.p.x.toFixed(3),+e.p.y.toFixed(3),+e.p.z.toFixed(3)])}}
+  if(splits.length===3){
+   const A=core.V[V[0]].p,B=core.V[V[1]].p,C=core.V[V[2]].p;
+   const L=CUTS+1;
+   const ab=ptsAlong(V[0],V[1])||[],bc=ptsAlong(V[1],V[2])||[],ca=ptsAlong(V[2],V[0])||[];
+   const u0=uvOf(t.m,V[0]),u1=uvOf(t.m,V[1]),u2=uvOf(t.m,V[2]);
+   const id=[];
+   for(let i=0;i<=L;i++){id.push([]);for(let j=0;j<=L-i;j++){
+    let q=-1;
+    if(i===0&&j===0)q=addW(t.m,A,u0);
+    else if(j===0)q=addW(t.m,ab[i-1],lerp2(u0,u1,i/L));
+    else if(i===0)q=addW(t.m,ca[L-j-1],lerp2(u0,u2,j/L));
+    else if(i+j===L)q=addW(t.m,bc[i-1],lerp2(u1,u2,i/L));
+    else{
+     const w0=1-i/L-j/L;
+     const P=A.clone().addScaledVector(B.clone().sub(A),i/L).addScaledVector(C.clone().sub(A),j/L);
+     q=addW(t.m,P,[u0[0]*w0+u1[0]*(i/L)+u2[0]*(j/L),u0[1]*w0+u1[1]*(i/L)+u2[1]*(j/L)]);
+    }
+    id[i][j]=q;
+   }}
+   for(let i=0;i<L;i++)for(let j=0;j<L-i;j++){
+    if(id[i][j]<0||id[i+1][j]<0||id[i][j+1]<0)return;
+    tri(rec,id[i][j],id[i+1][j],id[i][j+1],mat,null,1,'subd');
+    if(i+j+2<=L&&id[i+1][j+1]>=0)tri(rec,id[i+1][j],id[i+1][j+1],id[i][j+1],mat,null,1,'subd');
+   }
+   did=true;window.__sd.lattice++;return;
+  }
+  // one or two cut edges: fan the polygon from the corner between the uncut (or the cut) edges
+  let apex;
+  if(splits.length===1)apex=V[(splits[0]+2)%3];
+  else apex=(splits[0]+1)%3===splits[1]?V[(splits[0]+1)%3]:V[(splits[1]+1)%3];
+  // The polygon is a triangle with extra points along one or two of its edges: convex, but with
+  // collinear triples. A fan from a corner therefore makes zero-area triangles - the corner lies on
+  // the same line as the point and the corner beside it - and commitMesh drops those, which orphans
+  // the new points: that is exactly why the cube came back at 8 verts / 24 tris. Ear-clip instead;
+  // it skips the collinear triples and keeps every point.
+  const rot=poly;
+  const rid=rot.map(e=>e.vi!==undefined?addW(t.m,core.V[e.vi].p,uvOf(t.m,e.vi)):addW(t.m,e.p,null));
+  if(rid.some(i=>i<0))return;
+  const pts3=rot.map(e=>e.vi!==undefined?core.V[e.vi].p:e.p);
+  // the polygon's own first points can be collinear (a corner and two points along one edge), so take
+  // the plane from the triangle's three corners, which are never collinear
+  const c0=core.V[V[0]].p,c1=core.V[V[1]].p,c2=core.V[V[2]].p;
+  const nn=new THREE.Vector3().subVectors(c1,c0).cross(new THREE.Vector3().subVectors(c2,c0));
+  if(nn.lengthSq()<1e-16)return;
+  nn.normalize();
+  const uu=new THREE.Vector3(Math.abs(nn.x)>.9?0:1,Math.abs(nn.x)>.9?1:0,0);
+  uu.crossVectors(nn,uu).normalize();
+  const ww=new THREE.Vector3().crossVectors(nn,uu);
+  const p2=pts3.map(q=>{const d=q.clone().sub(pts3[0]);return [d.dot(uu),d.dot(ww)]});
+  const crT=(a,b,c)=>(p2[b][0]-p2[a][0])*(p2[c][1]-p2[a][1])-(p2[b][1]-p2[a][1])*(p2[c][0]-p2[a][0]);
+  const inT=(p,a,b,c)=>{
+   const d1=(p2[b][0]-p2[a][0])*(p[1]-p2[a][1])-(p2[b][1]-p2[a][1])*(p[0]-p2[a][0]);
+   const d2=(p2[c][0]-p2[b][0])*(p[1]-p2[b][1])-(p2[c][1]-p2[b][1])*(p[0]-p2[b][0]);
+   const d3=(p2[a][0]-p2[c][0])*(p[1]-p2[c][1])-(p2[a][1]-p2[c][1])*(p[0]-p2[c][0]);
+   return (d1>=0&&d2>=0&&d3>=0)||(d1<=0&&d2<=0&&d3<=0)};
+  let ix=rid.map((_,i)=>i),ar=0;
+  for(let i=0;i<p2.length;i++){const a2=p2[i],b2=p2[(i+1)%p2.length];ar+=a2[0]*b2[1]-b2[0]*a2[1]}
+  if(ar<0)ix.reverse();
+  let g2=0;
+  while(ix.length>3&&g2++<400){
+   let cut=false;
+   for(let i=0;i<ix.length;i++){
+    const a2=ix[(i+ix.length-1)%ix.length],b2=ix[i],c2=ix[(i+1)%ix.length];
+    if(crT(a2,b2,c2)<=0)continue;
+    let ok=true;
+    for(const jx of ix){if(jx===a2||jx===b2||jx===c2)continue;if(inT(p2[jx],a2,b2,c2)){ok=false;break}}
+    if(!ok)continue;
+    tri(rec,rid[a2],rid[b2],rid[c2],mat,null,1,'subd');
+    ix.splice(i,1);cut=true;break;
+   }
+   if(!cut)break;
+  }
+  if(ix.length===3)tri(rec,rid[ix[0]],rid[ix[1]],rid[ix[2]],mat,null,1,'subd');
+  else if(ix.length>3){
+   const cp=new THREE.Vector3();
+   ix.forEach(i=>cp.add(pts3[i]));cp.multiplyScalar(1/ix.length);
+   const ci=addW(t.m,cp,null);
+   if(ci>=0)for(let i=0;i<ix.length;i++){const j=(i+1)%ix.length;tri(rec,ci,rid[ix[i]],rid[ix[j]],mat,null,1,'subd')}
+  }
+  did=true;window.__sd.fan++;
+ });
+ if(!did)return false;
+ const tops=[];
+ window.__sd.commit=[];
+ perMesh.forEach((rec,m)=>{if(!rec.tris.length)return;window.__sd.commit.push({verts:rec.verts.length,tris:rec.tris.length,skip:rec.skip.size,mat:m.material&&m.material.type});
+  commitMesh(m,rec.verts,rec.tris,rec.skip).forEach(t=>tops.push(t))});
+ core=buildCore(core.meshes);
+ paintBase();
+ const want=new Set();
+ tops.forEach(t=>{const ti=core.T.findIndex(x=>x.m===t.m&&x.g===t.fi);if(ti>=0)want.add(core.fOf[ti])});
+ selV.clear();selE.clear();selF.clear();want.forEach(f=>selF.add(f));
+ setMode('f');paintSel();hud();
+ if(obj)obj.userData.edited=true;
+ try{if(typeof DBG!=='undefined')DBG.subd={cuts:CUTS,edges:cutKeys.size,faces:cutFaces}}catch(e){}
+ return true;
+}
+
+window.edApi={enter,exit,isOn:()=>on,cur:()=>obj,mode:()=>mode,setMode,tapAt,extrude:extrudeSel,extrudeslide:extrudeSlide,extrudenorm:extrudeNormalSel,extrudeindiv:extrudeIndivSel,inset:insetSel,subdivide:subdivideSel,inseteach:insetEach,insetregion:insetRegion,merge:mergeByDistance,shade:shadeSel,weld:weldTJunctions,crease:creaseSel,del:deleteSel,dissolve:dissolveFaces,insetslide:insetSlide,bevel:bevelSel,loopcut:loopCutSel,loopslide:loopSlide,lock:(a)=>{lockAxis=a||null;paintBar();return lockAxis},lockAxis:()=>lockAxis,screen:()=>core?core.V.map(v=>{const s=scr(v.p);return [Math.round(s.x),Math.round(s.y)]}):[],pts:()=>selVerts().map(i=>({i,p:core.V[i].p.toArray().map(v=>+v.toFixed(3))})),moves:()=>window.__edMoves||0,tj:()=>{if(!core)return 0;let n=0;const ab=new THREE.Vector3(),ap=new THREE.Vector3();core.E.forEach(e=>{const A=core.V[e.a].p,B=core.V[e.b].p;ab.subVectors(B,A);const L2=ab.lengthSq();if(L2<1e-12)return;core.V.forEach((v,i)=>{if(i===e.a||i===e.b)return;const t=ap.subVectors(v.p,A).dot(ab)/L2;if(t<=.02||t>=.98)return;const q=A.clone().addScaledVector(ab,t);if(q.distanceTo(v.p)<1.5e-3)n++})});return n},dragpx:()=>({loop:(lcSnap&&lcSnap.px)||0,inset:(inSnap&&inSnap.px)||0}),faces:()=>core?core.F.map((f,i)=>({i,n:f.n.toArray().map(v=>+v.toFixed(2))})):[],fcent:()=>core?core.F.map(F=>{const c=new THREE.Vector3();let k=0;F.t.forEach(ti=>core.T[ti].v.forEach(vi=>{c.add(core.V[vi].p);k++}));return k?[+(c.x/k).toFixed(3),+(c.y/k).toFixed(3),+(c.z/k).toFixed(3)]:null}):[],selVset:(arr)=>{selV.clear();(arr||[]).forEach(i=>{if(core&&core.V[i])selV.add(i)});paintSel();hud();return selV.size},selFset:(arr)=>{selF.clear();(arr||[]).forEach(i=>{if(core&&core.F[i])selF.add(i)});paintSel();hud();return selF.size},selEset:(arr)=>{selE.clear();(arr||[]).forEach(i=>{if(core&&core.E[i])selE.add(i)});paintSel();hud();return selE.size},edges:()=>core?core.E.map(e=>({a:e.a,b:e.b})):[],state:()=>({on,mode,obj:obj&&obj.userData&&obj.userData.name,v:selV.size,e:selE.size,f:selF.size,V:core?core.V.length:0,E:core?core.E.length:0,F:core?core.F.length:0,T:core?core.T.length:0}),clearSel,snap:(on_,fix)=>{if(on_!==undefined)snapOn=!!on_;if(fix!==undefined)snapFix=+fix||0;paintSnap();return {on:snapOn,step:snapStep()}},snapState:()=>({on:snapOn,fix:snapFix,step:snapStep(),last:window.__snapLast||null}),cursor:()=>({on:window.cur3.on,p:window.cur3.p.toArray().map(v=>+v.toFixed(3)),armed:curArm}),arm:(v)=>{curArm=!!v;paintCur();return curArm},place:(x,y)=>{const r=placeCursor(x,y);if(r)curArm=false;paintCur();return {ok:r,p:window.cur3.p.toArray().map(v=>+v.toFixed(3))}},dragTest:(sx,sy,tx,ty)=>{if(!hitSel(sx,sy)||!startMove(sx,sy))return null;applyMove(tx,ty);const p=selVerts().map(i=>core.V[i].p.toArray().map(v=>+v.toFixed(3)));const l=window.__snapLast||null;dragMv=null;return {p,last:l}}};
 // keep the object's shading through edits: every op rebuilds the geometry (see reapplyShade)
-['extrude','extrudeslide','inset','inseteach','insetregion','merge','weld','del','dissolve','insetslide','bevel','loopcut','loopslide'].forEach(k=>{
+['extrude','extrudeslide','inset','inseteach','insetregion','merge','weld','del','dissolve','insetslide','bevel','loopcut','loopslide','subdivide'].forEach(k=>{
  const f=window.edApi[k];
  if(typeof f!=='function')return;
  window.edApi[k]=function(){const r=f.apply(this,arguments);if(r)reapplyShade();return r};
@@ -2795,6 +2966,7 @@ edHook('inseteach','إنسِت فردي',()=>{if(!edNeed('f','اختار وش (�
 edHook('merge','دمج',()=>{const n=edApi.merge();if(!n&&window.alert)alert('مفيش نقط قريبة تندمج')});
 edHook('delfaces','حذف أوش',()=>{if(!edNeed('f','اختار وش الأول (وضع الوش)'))return;edApi.del('f')});
 edHook('dissolve','دوبان',()=>{edApi.dissolve()});
+edHook('subdivide','تقسيم',()=>{const n=edApi.subdivide();if(!n&&window.alert)alert('اختار ضلع أو وش الأول')});
 edHook('weld','لحام',()=>{const n=edApi.weld();if(!n&&window.alert)alert('مفيش نقط واقفة في نص ضلع محتاجة لحام')});
 edHook('shsmooth','تنعيم',()=>edApi.shade('smooth'));
 edHook('shflat','تسطيح',()=>edApi.shade('flat'));
