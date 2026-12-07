@@ -163,7 +163,7 @@ const PKEY='kk-ed-params';
 let PV={};try{PV=JSON.parse(localStorage.getItem(PKEY)||'{}')||{}}catch(e){PV={}}
 const pGet=k=>(PV[k]===undefined||PV[k]===null||PV[k]==='')?null:+PV[k];
 const pSet=(k,v)=>{if(v===null||v===undefined||v===''||!isFinite(+v))delete PV[k];else PV[k]=+v;try{localStorage.setItem(PKEY,JSON.stringify(PV))}catch(e){}};
-const PDEF={extrude:{t:'سحب',st:.01,min:-5,max:5},inset:{t:'إنسِت',st:.01,min:.001,max:5},loopcut:{t:'حلقة',st:.05,min:.05,max:.95}};
+const PDEF={extrude:{t:'سحب',st:.01,min:-5,max:5},inset:{t:'إنسِت',st:.01,min:.001,max:5},loopcut:{t:'حلقة',st:.05,min:.05,max:.95},merge:{t:'دمج',st:.001,min:.0001,max:.5}};
 const pSync=()=>{if(!bar)return;bar.querySelectorAll('#ed-params input').forEach(i=>{const v=pGet(i.dataset.pk);i.value=v===null?'':String(v)})};
 function hud(){
  const h=document.getElementById('ed-cnt');if(!h)return;
@@ -1206,7 +1206,8 @@ function insetRegion(fct){
 // ---- merge by distance: weld vertices closer than a threshold, inside each mesh ----
 function mergeByDistance(t){
  if(!core)return 0;
- const th=Math.max(1e-5,(t===undefined||t===null)?0.002:t);
+ const MT=pGet('merge');
+ const th=Math.max(1e-5,(MT!==null?MT:((t===undefined||t===null)?0.002:t)));
  let total=0;
  core.meshes.forEach(m=>{
   m.updateWorldMatrix(true,false);
