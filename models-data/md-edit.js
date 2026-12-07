@@ -123,6 +123,12 @@ function paintSel(){
   fF=new THREE.Mesh(g,new THREE.MeshBasicMaterial({color:COL.sel,transparent:true,opacity:.4,side:THREE.DoubleSide,depthTest:false,depthWrite:false}));
   fF.renderOrder=11;root.add(fF);
  }
+ // the button says what it will actually do: with faces selected it cuts the border of the selection
+ // only, because cutting inside a face needs a grid fill that is not shipped yet
+ const sb=document.getElementById('ed-sd');
+ if(sb){const fOnly=!selE.size&&selF.size>0;
+  sb.textContent=fOnly?'تقسيم الحدود':'تقسيم';
+  sb.title=fOnly?'Subdivide: حواف حدود الوش المختار بس - جوه الوش محتاج grid fill ولسه مش موجود':'Subdivide: قسّم الحواف المختارة (القطع = عدد النقط في كل حرف)';}
 }
 function clearSel(){selV.clear();selE.clear();selF.clear();paintSel();hud()}
 
