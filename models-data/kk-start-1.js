@@ -3034,7 +3034,10 @@ function flush(){if(busy||down)return false;const cur=snap();
  if(key!==lastJ){const d=diff(last,cur);if(d.added.length||d.removed.length||d.ch.length){U.push(d);if(U.length>(window.__undoMax||80))U.shift();R=[];last=cur;lastJ=key;prevTick=key;ui();return true}}
  prevTick=key;return false}
 function tick(){flush()}
-setInterval(tick,450);
+// The timer is only a safety net for changes nothing announced. Every real operation calls
+// opsApi.commit() when it finishes, so two quick operations are two undo steps instead of one,
+// and a change made and undone inside one timer window is no longer invisible.
+setInterval(tick,900);
 function resync(){last=snap();lastJ=J([...last.values()])+items.length+J([...last.keys()].map(o=>o.uuid));prevTick=lastJ}
 function apply(d,rev){busy=1;try{
  const add=rev?d.removed:d.added,rem=rev?d.added:d.removed;
@@ -3042,6 +3045,7 @@ function apply(d,rev){busy=1;try{
  add.forEach(o=>{if(!furn.children.includes(o))furn.add(o);if(!items.includes(o))items.push(o)});
  d.ch.forEach(c=>{if(items.includes(c.o))setSt(c.o,rev?c.b:c.a)});
  }finally{busy=0}resync();ui()}
+window.opsApi={commit:()=>flush(),undo,redo,depth:()=>U.length,resync:()=>resync()};
 function undo(){tick();const d=U.pop();if(!d){msg('مفيش حاجة للتراجع');return}apply(d,true);R.push(d);msg('تراجع ↶')}
 function redo(){const d=R.pop();if(!d){msg('مفيش إعادة');return}apply(d,false);U.push(d);msg('إعادة ↷')}
 // ---------- اختيار متعدد ----------

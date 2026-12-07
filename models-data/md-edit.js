@@ -2687,6 +2687,7 @@ const edHook=(id,label,fn)=>{
     if(!o){if(window.alert)alert('ضيف مجسم الأول وبعدين اختاره من المشهد');return}
     if(!edApi.isOn())edApi.enter(o);
     fn();
+    try{if(window.opsApi)window.opsApi.commit()}catch(e){}
    }catch(e){edFail(label,e)}
   };
   b.onclick=act;
