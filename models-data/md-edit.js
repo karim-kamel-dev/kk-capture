@@ -162,7 +162,7 @@ const PKEY='kk-ed-params';
 let PV={};try{PV=JSON.parse(localStorage.getItem(PKEY)||'{}')||{}}catch(e){PV={}}
 const pGet=k=>(PV[k]===undefined||PV[k]===null||PV[k]==='')?null:+PV[k];
 const pSet=(k,v)=>{if(v===null||v===undefined||v===''||!isFinite(+v))delete PV[k];else PV[k]=+v;try{localStorage.setItem(PKEY,JSON.stringify(PV))}catch(e){}};
-const PDEF={extrude:{t:'سحب',st:.01,min:-5,max:5},inset:{t:'إنسِت',st:.01,min:.001,max:5},insdepth:{t:'عمق',st:.01,min:-5,max:5},loopcut:{t:'حلقة',st:.05,min:.05,max:.95},loopcuts:{t:'قطعات',st:1,min:1,max:8},merge:{t:'دمج',st:.001,min:.0001,max:.5}};
+const PDEF={extrude:{t:'سحب',st:.01,min:-5,max:5},inset:{t:'إنسِت',st:.01,min:.001,max:5},insdepth:{t:'عمق',st:.01,min:-5,max:5},loopcut:{t:'حلقة',st:.05,min:.05,max:.95},loopcuts:{t:'قطعات',st:1,min:1,max:8},merge:{t:'دمج',st:.001,min:.0001,max:.5},shadeang:{t:'زاوية',st:5,min:1,max:180}};
 const pFlag=(k,def)=>{const v=PV[k];return v===undefined||v===null?def:(+v?1:0)};
 const pFlagSet=(k,v)=>{PV[k]=v?1:0;try{localStorage.setItem(PKEY,JSON.stringify(PV))}catch(e){}};
 const pSync=()=>{if(!bar)return;bar.querySelectorAll('#ed-params input').forEach(i=>{const v=pGet(i.dataset.pk);i.value=v===null?'':String(v)})};
@@ -1551,7 +1551,8 @@ function weldTJunctions(tol){
 // ---- shading: flat, smooth, or auto smooth by angle ----
 function shadeSel(mode,deg){
  if(!core)return false;
- const th=(deg===undefined||deg===null)?30:deg;
+ const stored=pGet('shadeang');
+ const th=(deg===undefined||deg===null)?(stored===null?30:stored):deg;
  const cosA=Math.cos(th*Math.PI/180);
  const vf=new Map();
  core.F.forEach((F,fi)=>{
@@ -1609,8 +1610,18 @@ function shadeSel(mode,deg){
  if(!did)return false;
  core=buildCore(core.meshes);
  paintBase();clearSel();hud();
- if(obj){obj.userData.edited=true;obj.userData.shade=mode}
+ if(obj){obj.userData.edited=true;obj.userData.shade=mode;obj.userData.shadeAngle=th}
  return true;
+}
+// Every edit rebuilds the geometry and used to leave it smooth, so a flat or auto-shaded object went
+// back to smooth on the next op. Re-apply what the object was set to, with its angle, after each op.
+let reapplying=false;
+function reapplyShade(){
+ if(reapplying||!on||!obj)return false;
+ const m=obj.userData&&obj.userData.shade;
+ if(!m)return false;
+ reapplying=true;
+ try{return shadeSel(m,obj.userData.shadeAngle)}catch(e){return false}finally{reapplying=false}
 }
 
 function doInset(fct){
@@ -2406,6 +2417,12 @@ function bevelSel(){
 }
 
 window.edApi={enter,exit,isOn:()=>on,cur:()=>obj,mode:()=>mode,setMode,tapAt,extrude:extrudeSel,extrudeslide:extrudeSlide,inset:insetSel,inseteach:insetEach,insetregion:insetRegion,merge:mergeByDistance,shade:shadeSel,weld:weldTJunctions,del:deleteSel,dissolve:dissolveFaces,insetslide:insetSlide,bevel:bevelSel,loopcut:loopCutSel,loopslide:loopSlide,lock:(a)=>{lockAxis=a||null;paintBar();return lockAxis},lockAxis:()=>lockAxis,screen:()=>core?core.V.map(v=>{const s=scr(v.p);return [Math.round(s.x),Math.round(s.y)]}):[],pts:()=>selVerts().map(i=>({i,p:core.V[i].p.toArray().map(v=>+v.toFixed(3))})),moves:()=>window.__edMoves||0,tj:()=>{if(!core)return 0;let n=0;const ab=new THREE.Vector3(),ap=new THREE.Vector3();core.E.forEach(e=>{const A=core.V[e.a].p,B=core.V[e.b].p;ab.subVectors(B,A);const L2=ab.lengthSq();if(L2<1e-12)return;core.V.forEach((v,i)=>{if(i===e.a||i===e.b)return;const t=ap.subVectors(v.p,A).dot(ab)/L2;if(t<=.02||t>=.98)return;const q=A.clone().addScaledVector(ab,t);if(q.distanceTo(v.p)<1.5e-3)n++})});return n},dragpx:()=>({loop:(lcSnap&&lcSnap.px)||0,inset:(inSnap&&inSnap.px)||0}),faces:()=>core?core.F.map((f,i)=>({i,n:f.n.toArray().map(v=>+v.toFixed(2))})):[],selFset:(arr)=>{selF.clear();(arr||[]).forEach(i=>{if(core&&core.F[i])selF.add(i)});paintSel();hud();return selF.size},selEset:(arr)=>{selE.clear();(arr||[]).forEach(i=>{if(core&&core.E[i])selE.add(i)});paintSel();hud();return selE.size},edges:()=>core?core.E.map(e=>({a:e.a,b:e.b})):[],state:()=>({on,mode,obj:obj&&obj.userData&&obj.userData.name,v:selV.size,e:selE.size,f:selF.size,V:core?core.V.length:0,E:core?core.E.length:0,F:core?core.F.length:0,T:core?core.T.length:0}),clearSel,snap:(on_,fix)=>{if(on_!==undefined)snapOn=!!on_;if(fix!==undefined)snapFix=+fix||0;paintSnap();return {on:snapOn,step:snapStep()}},snapState:()=>({on:snapOn,fix:snapFix,step:snapStep(),last:window.__snapLast||null}),cursor:()=>({on:window.cur3.on,p:window.cur3.p.toArray().map(v=>+v.toFixed(3)),armed:curArm}),arm:(v)=>{curArm=!!v;paintCur();return curArm},place:(x,y)=>{const r=placeCursor(x,y);if(r)curArm=false;paintCur();return {ok:r,p:window.cur3.p.toArray().map(v=>+v.toFixed(3))}},dragTest:(sx,sy,tx,ty)=>{if(!hitSel(sx,sy)||!startMove(sx,sy))return null;applyMove(tx,ty);const p=selVerts().map(i=>core.V[i].p.toArray().map(v=>+v.toFixed(3)));const l=window.__snapLast||null;dragMv=null;return {p,last:l}}};
+// keep the object's shading through edits: every op rebuilds the geometry (see reapplyShade)
+['extrude','extrudeslide','inset','inseteach','insetregion','merge','weld','del','dissolve','insetslide','bevel','loopcut','loopslide'].forEach(k=>{
+ const f=window.edApi[k];
+ if(typeof f!=='function')return;
+ window.edApi[k]=function(){const r=f.apply(this,arguments);if(r)reapplyShade();return r};
+});
 })();
 
 // hidden hooks the sheet clicks. They live outside the edit-mode closure, so everything they use
