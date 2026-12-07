@@ -323,6 +323,13 @@ function bar_(){
   cl.onclick=()=>{window.BEVEL_CLAMP=on()?0:1;paint();
    tip.textContent='قص التداخل '+(on()?'شغال':'مقفول');tip.classList.add('on');setTimeout(()=>tip.classList.remove('on'),900)};
   paint();r3.appendChild(cl)}
+ {const hd=document.createElement('button');hd.id='ed-bvhd';hd.textContent='نورمال حاد';
+  const on=()=>window.BEVEL_HARDEN!==0;
+  const paint=()=>{hd.classList.toggle('on',on());hd.setAttribute('aria-pressed',on()?'true':'false')};
+  hd.title='Harden Normals: الوش المسطح يفضل مسطح والشطفة بس هي اللي بتتدرج';
+  hd.onclick=()=>{window.BEVEL_HARDEN=on()?0:1;paint();
+   tip.textContent='نورمال حاد '+(on()?'شغال':'مقفول');tip.classList.add('on');setTimeout(()=>tip.classList.remove('on'),900)};
+  paint();r3.appendChild(hd)}
  bar.appendChild(r3);
  bar.appendChild(bvw);
  // one row of typed values, one field per tool that takes one. Blank = that tool's own default.
@@ -729,7 +736,7 @@ window.healUVsOf=function(o,force){
   ms.forEach(m=>{try{n+=healUVs(m,force)}catch(e){}})}catch(e){}
  return n;
 };
-function commitMesh(m,verts,tris,skip){
+function commitMesh(m,verts,tris,skip,harden){
  const g=m.geometry,pos=g.attributes.position,uvA=g.attributes.uv,norA=g.attributes.normal;
  const idx=g.index?g.index.array:[...Array(pos.count).keys()];
  const gs=(g.groups&&g.groups.length)?g.groups:[{start:0,count:idx.length,materialIndex:0}];
@@ -779,7 +786,26 @@ function commitMesh(m,verts,tris,skip){
  if(N.length===P.length/3*3)ng.setAttribute('normal',new THREE.Float32BufferAttribute(N,3));
  ng.setIndex(IDX);
  ng0.forEach(gr=>ng.addGroup(gr.start,gr.count,gr.mat));
- ng.computeVertexNormals();
+ // harden normals (Blender's bevel option): average each vertex's triangles weighted by AREA, so a
+ // big flat face outvotes the thin strip it now shares its rim with. A plain average tilts the rim
+ // of a chamfered cube by up to 40.8 degrees - the flat face shades like a dome - where the area
+ // weighted one holds it at the face's own normal and only the strip blends along its arc.
+ if(harden){
+  const PA=ng.attributes.position.array,IA=ng.index.array,NN=new Float32Array(PA.length);
+  for(let i=0;i<IA.length;i+=3){
+   const a=IA[i]*3,b=IA[i+1]*3,c=IA[i+2]*3;
+   const ax=PA[b]-PA[a],ay=PA[b+1]-PA[a+1],az=PA[b+2]-PA[a+2];
+   const bx=PA[c]-PA[a],by=PA[c+1]-PA[a+1],bz=PA[c+2]-PA[a+2];
+   const nx=ay*bz-az*by,ny=az*bx-ax*bz,nz=ax*by-ay*bx;
+   const L=Math.hypot(nx,ny,nz);if(L<1e-12)continue;
+   const A=L*0.5,w=A*A;   // area squared: Blender writes per-loop custom normals that take the
+   // neighbouring original face's normal; with one normal per vertex, squaring the area gets the
+   // same crisp flat face without a custom-normal layer
+   [a,b,c].forEach(o=>{NN[o]+=nx*w;NN[o+1]+=ny*w;NN[o+2]+=nz*w});
+  }
+  for(let i=0;i<NN.length;i+=3){const L=Math.hypot(NN[i],NN[i+1],NN[i+2])||1;NN[i]/=L;NN[i+1]/=L;NN[i+2]/=L}
+  ng.setAttribute('normal',new THREE.Float32BufferAttribute(NN,3));
+ } else ng.computeVertexNormals();
  try{ng.computeBoundingSphere();ng.computeBoundingBox()}catch(e){}
  if(m.geometry&&m.geometry!==ng)m.geometry.dispose();
  m.geometry=ng;
@@ -2495,7 +2521,7 @@ function bevelSel(){
   });
   window.__vm={cells:vmCell.size,faces:rebuilt.size,patches:patchN,seg:SEG};
   const tops=[];
-  perMesh.forEach((rec,m)=>{if(!rec.tris.length)return;commitMesh(m,rec.verts,rec.tris,rec.skip).forEach(t=>tops.push(t))});
+  perMesh.forEach((rec,m)=>{if(!rec.tris.length)return;commitMesh(m,rec.verts,rec.tris,rec.skip,window.BEVEL_HARDEN!==0).forEach(t=>tops.push(t))});
   if(!tops.length)return false;
   core=buildCore(core.meshes);
   paintBase();
@@ -2663,7 +2689,7 @@ function bevelSel(){
   for(let i=0;i<ring.length;i++)tri(rec,ci,ring[i],ring[(i+1)%ring.length],mat,n,1,'cap');
  });
  const tops=[];
- perMesh.forEach((rec,m)=>{if(!rec.tris.length)return;commitMesh(m,rec.verts,rec.tris,rec.skip).forEach(t=>tops.push(t))});
+ perMesh.forEach((rec,m)=>{if(!rec.tris.length)return;commitMesh(m,rec.verts,rec.tris,rec.skip,window.BEVEL_HARDEN!==0).forEach(t=>tops.push(t))});
  if(!tops.length)return false;
  core=buildCore(core.meshes);
  paintBase();
