@@ -1422,11 +1422,12 @@ $('vfile').onclick=()=>$('vf').click();
 $('vf').onchange=e=>{const f=e.target.files[0];if(!f)return;const v=mkVid(f);
  v.onloadeddata=()=>{v.play().catch(()=>{});addBillboard(v,f.name)};v.onerror=()=>alert('الفيديو ده مش بيتفتح على المتصفح. جرب MP4 (H.264) أو WebM.');e.target.value=''};
 window.addBillboardVideo=(url)=>{const v=document.createElement('video');v.src=url;v.loop=true;v.muted=true;v.playsInline=true;v.onloadeddata=()=>{v.play().catch(()=>{});addBillboard(v,'test')}};
+const VP={sim:.16,smo:.08,spill:.6,h:1.7,key:[.12,.69,.25]};
 function addBillboard(v,name){
  const tex=new THREE.VideoTexture(v);tex.colorSpace=THREE.SRGBColorSpace;
- const u={map:{value:tex},key:{value:new THREE.Vector3(.12,.69,.25)},sim:{value:+$('vsim').value},smo:{value:+$('vsm').value},spill:{value:+$('vsp').value},lit:{value:1}};
+ const u={map:{value:tex},key:{value:new THREE.Vector3(VP.key[0],VP.key[1],VP.key[2])},sim:{value:VP.sim},smo:{value:VP.smo},spill:{value:VP.spill},lit:{value:1}};
  const mat=new THREE.ShaderMaterial({uniforms:u,vertexShader:VS,fragmentShader:FS,transparent:true,side:THREE.DoubleSide,toneMapped:true});
- const ar=(v.videoWidth||9)/(v.videoHeight||16),h=+$('vh').value;
+ const ar=(v.videoWidth||9)/(v.videoHeight||16),h=VP.h;
  const m=new THREE.Mesh(new THREE.PlaneGeometry(1,1),mat);m.scale.set(h*ar,h,1);m.position.y=h/2;m.userData.bbm=1;
  const G=new THREE.Group();G.userData={name:'🎬 '+(name||'فيديو').slice(0,18),sc:1,col:null,glb:true,bb:{v,u,m,ar,face:true,shadow:true}};
  G.add(m);G.position.set(0,0,0);
@@ -1437,24 +1438,31 @@ function autoKey(G){try{const {c,x}=vidSample(G),w=c.width,h=c.height,p=8;let r=
  for(const [sx,sy] of [[0,0],[w-p,0],[0,h-p],[w-p,h-p]]){const d=x.getImageData(sx,sy,p,p).data;for(let i=0;i<d.length;i+=4){r+=d[i];g+=d[i+1];b+=d[i+2];n++}}
  setKey(G,[r/n/255,g/n/255,b/n/255])}catch(e){console.warn(e)}}
 const hx=v=>'#'+v.map(x=>Math.round(Math.max(0,Math.min(1,x))*255).toString(16).padStart(2,'0')).join('');
-function setKey(G,c){const u=G.userData.bb.u;u.key.value.set(c[0],c[1],c[2]);$('vkc').value=hx(c)}
+function setKey(G,c){const u=G.userData.bb.u;u.key.value.set(c[0],c[1],c[2]);VP.key=c.slice()}
 function bbSel(){return (sel&&sel.userData.bb)?sel:curBB}
 function syncVP(){const G=bbSel();if(!G||!G.parent){$('vinfo').textContent='مفيش فيديو لسه';return}curBB=G;const b=G.userData.bb;
+ VP.sim=b.u.sim.value;VP.smo=b.u.smo.value;VP.spill=b.u.spill.value;VP.h=b.m.scale.y;VP.key=b.u.key.value.toArray();
  $('vsim').value=b.u.sim.value;$('vsm').value=b.u.smo.value;$('vsp').value=b.u.spill.value;$('vh').value=b.m.scale.y;
  $('vkc').value=hx(b.u.key.value.toArray());$('vfc').classList.toggle('on',b.face);$('vsh').classList.toggle('on',b.shadow);$('vmu').textContent=b.v.muted?'🔇 صوت':'🔊 صوت';
  $('vinfo').textContent=b.v.videoWidth+'×'+b.v.videoHeight+' · '+b.v.duration.toFixed(1)+'ث'}
 const _sel=select;select=function(o){_sel(o);if(o&&o.userData.bb){curBB=o;syncVP()}};
-['vsim:sim','vsm:smo','vsp:spill'].forEach(p=>{const [id,k]=p.split(':');$(id).oninput=e=>{const G=bbSel();if(G)G.userData.bb.u[k].value=+e.target.value}});
-$('vkc').oninput=e=>{const G=bbSel();if(G){const h=e.target.value;setKey(G,[1,3,5].map(i=>parseInt(h.slice(i,i+2),16)/255))}};
-$('vauto').onclick=()=>{const G=bbSel();if(G)autoKey(G)};
-$('vh').oninput=e=>{const G=bbSel();if(!G)return;const b=G.userData.bb,h=+e.target.value;b.m.scale.set(h*b.ar,h,1);b.m.position.y=h/2;b.sh.scale.set(h*b.ar*.9+.2,.6,1)};
-$('vpl').onclick=()=>{const G=bbSel();if(!G)return;const v=G.userData.bb.v;v.paused?v.play():v.pause()};
-$('vmu').onclick=()=>{const G=bbSel();if(!G)return;const v=G.userData.bb.v;v.muted=!v.muted;syncVP()};
-$('vfc').onclick=()=>{const G=bbSel();if(!G)return;const b=G.userData.bb;b.face=!b.face;if(!b.face)b.m.rotation.y=0;syncVP()};
-$('vsh').onclick=()=>{const G=bbSel();if(!G)return;const b=G.userData.bb;b.shadow=!b.shadow;b.sh.visible=b.shadow;syncVP()};
+function vpSet(k,v){VP[k]=v;const G=bbSel();if(G&&G.userData.bb.u[k])G.userData.bb.u[k].value=v}
+function vpKey(c){VP.key=c.slice();const G=bbSel();if(G)setKey(G,c)}
+function vpHeight(h){VP.h=h;const G=bbSel();if(!G)return;const b=G.userData.bb;b.m.scale.set(h*b.ar,h,1);b.m.position.y=h/2;b.sh.scale.set(h*b.ar*.9+.2,.6,1)}
+function vpPlay(){const G=bbSel();if(!G)return;const v=G.userData.bb.v;v.paused?v.play():v.pause()}
+function vpMute(){const G=bbSel();if(!G)return;G.userData.bb.v.muted=!G.userData.bb.v.muted;syncVP()}
+function vpFace(){const G=bbSel();if(!G)return;const b=G.userData.bb;b.face=!b.face;if(!b.face)b.m.rotation.y=0;syncVP()}
+function vpShadow(){const G=bbSel();if(!G)return;const b=G.userData.bb;b.shadow=!b.shadow;b.sh.visible=b.shadow;syncVP()}
+function vpAuto(){const G=bbSel();if(G)autoKey(G)}
+['vsim:sim','vsm:smo','vsp:spill'].forEach(p=>{const [id,k]=p.split(':');$(id).oninput=e=>vpSet(k,+e.target.value)});
+$('vkc').oninput=e=>vpKey([1,3,5].map(i=>parseInt(e.target.value.slice(i,i+2),16)/255));
+ACT['#vauto']=vpAuto;ACT['#vpl']=vpPlay;ACT['#vmu']=vpMute;ACT['#vfc']=vpFace;ACT['#vsh']=vpShadow;
+$('vauto').onclick=vpAuto;$('vpl').onclick=vpPlay;$('vmu').onclick=vpMute;$('vfc').onclick=vpFace;$('vsh').onclick=vpShadow;
+$('vh').oninput=e=>vpHeight(+e.target.value);
 $('vprev').addEventListener('click',e=>{const G=bbSel();if(!G)return;const c=$('vprev'),r=c.getBoundingClientRect(),x=c.getContext('2d');
  const px=Math.floor((e.clientX-r.left)/r.width*c.width),py=Math.floor((e.clientY-r.top)/r.height*c.height);const d=x.getImageData(Math.max(0,px-2),Math.max(0,py-2),5,5).data;let R_=0,G_=0,B_=0;for(let i=0;i<d.length;i+=4){R_+=d[i];G_+=d[i+1];B_+=d[i+2]}
- setKey(G,[R_/25/255,G_/25/255,B_/25/255])});
+ vpKey([R_/25/255,G_/25/255,B_/25/255])});
+window.vpApi={set:vpSet,key:vpKey,height:vpHeight,play:vpPlay,mute:vpMute,face:vpFace,shadow:vpShadow,auto:vpAuto,state:()=>{const G=bbSel();const b=G&&G.userData.bb;return {vp:{...VP},bb:b?{sim:b.u.sim.value,smo:b.u.smo.value,spill:b.u.spill.value,key:b.u.key.value.toArray(),h:b.m.scale.y,face:b.face,shadow:b.shadow,muted:b.v.muted}:null,vals:['vsim','vsm','vsp','vh'].map(i=>+$(i).value),cls:[$('vfc').classList.contains('on')?1:0,$('vsh').classList.contains('on')?1:0].join(''),btn:$('vmu').textContent,info:$('vinfo').textContent}}};
 function updBB(){for(let i=BBS.length-1;i>=0;i--){const G=BBS[i];if(!G.parent){G.userData.bb.v.pause();BBS.splice(i,1);if(curBB===G)curBB=null;continue}
  const b=G.userData.bb;if(b.face){const p=new THREE.Vector3();cam.getWorldPosition(p);G.worldToLocal(p);b.m.rotation.y=Math.atan2(p.x,p.z)}
  b.u.lit.value=.3+.7*Math.min(1,(LS.hemi+LS.sun*.5)/1.1)}
