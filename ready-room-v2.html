@@ -16,13 +16,14 @@
 </style><script>
 window.KKV='2026-12-07a';
 window.kkL=(function(){
-var FILES=["three.min.js","md-mdl.js","md-rlz.js","md-qed.js","md-door.js","md-grid.js","md-subd.js","md-layers.js","md-mat.js","md-addons.js","md-view.js","md-render.js","md-video.js","md-item.js","md-zfix.js","md-lit.js","md-item3.js","md-env.js","md-lights.js","md-ops.js","md-qx.js","md-fm.js","md-lim.js","md-ak.js","md-gi.js","md-sv.js","md-glb.js","md-st.js","md-pm.js","md-fx.js","md-cam.js","md-tl.js","md-pa.js","md-sp.js","md-car.js","md-seat.js","md-ui.js","md-i18n-d1.js","md-shell.js"];
+var FILES=['three.min.js','kk-start-1.js','kk-start-2.js','kk-start-3.js'];
 var TOTAL=FILES.length+1;
 var seen={},done=0,failed=null,closed=false,last=performance.now(),cur='three.min.js',slow=false;
 var T0=performance.now();
 function E(){return document.getElementById('kk-load')}
 function lbl(f){
  if(f==='three.min.js')return 'بحمّل المحرك';
+ if(/^kk-start-[123]\.js$/.test(f))return 'بحمّل الأدوات';
  if(/^md-(mdl|rlz|qed|door|grid|subd)\.js$/.test(f))return 'بحمّل المشهد';
  if(/^md-(cam|tl)\.js$/.test(f))return 'بحمّل الكاميرا والخط الزمني';
  if(/^md-(pa|sp|car|seat)\.js$/.test(f))return 'بحمّل قطع الغرفة';
@@ -75,10 +76,8 @@ window.kkL={f:f,fail:fail,sheet:sheet,paint:paint,
  var V={'md-view.js':1,'md-render.js':1,'md-video.js':1,'md-shell.js':1,'md-meas.js':1,'md-cache.js':1,'md-vmode.js':1,'md-nav.js':1,'md-pie.js':1,'md-gizmo.js':1,'md-edit.js':1};
  var R={'md-view.js':1,'md-render.js':1,'md-video.js':1};
  var urls=[];
- FILES.forEach(function(n,i){
-  if(i===0){urls.push('https://cdn.jsdelivr.net/npm/three@0.160.1/build/three.min.js');return}
-  urls.push('models-data/'+n+(V[n]?('?v='+window.KKV+(R[n]?'&n=1':'')):''));
- });
+ urls.push('https://cdn.jsdelivr.net/npm/three@0.160.1/build/three.min.js');
+ [1,2,3].forEach(function(i){urls.push('models-data/kk-start-'+i+'.js?v='+window.KKV)});
  ['md-meas.js','md-cache.js','md-vmode.js','md-nav.js','md-pie.js','md-gizmo.js','md-edit.js'].forEach(function(n){
   urls.push('models-data/'+n+'?v='+window.KKV)});
  urls.forEach(function(u,i){
@@ -2058,7 +2057,4 @@ const actSHOT=()=>{const ow=innerWidth,oh=innerHeight,pr=R.getPixelRatio();const
 ACT['#shot']=actSHOT;$('shot').onclick=actSHOT;
 window.Q=Q;window.applyQ=applyQ;
 (function loop(){updCam();kfTick();draw();frames++;const n=performance.now();if(n-t0>1000){$('qfps').textContent='FPS '+Math.round(frames*1000/(n-t0));frames=0;t0=n}requestAnimationFrame(loop)})();
-</script><script src="models-data/md-mdl.js" onload="kkL.f('md-mdl.js')" onerror="kkL.fail('md-mdl.js')"></script><script src="models-data/md-rlz.js" onload="kkL.f('md-rlz.js')" onerror="kkL.fail('md-rlz.js')"></script><script src="models-data/md-qed.js" onload="kkL.f('md-qed.js')" onerror="kkL.fail('md-qed.js')"></script><a href="credits.html" target="_blank" rel="noopener" title="حقوق وتراخيص" style="position:fixed;right:6px;bottom:112px;z-index:4;font-size:10px;line-height:1;padding:5px 7px;border-radius:8px;background:rgba(20,22,28,.55);color:#8b93a7;text-decoration:none;border:1px solid rgba(255,255,255,.08)">حقوق وتراخيص</a><script src="models-data/md-door.js" onload="kkL.f('md-door.js')" onerror="kkL.fail('md-door.js')"></script><script src="models-data/md-grid.js" onload="kkL.f('md-grid.js')" onerror="kkL.fail('md-grid.js')"></script><script src="models-data/md-subd.js" onload="kkL.f('md-subd.js')" onerror="kkL.fail('md-subd.js')"></script><script>(function(){var v=null,loaded=0;
-function shell(){if(loaded)return;loaded=1;var s=document.createElement('script');s.src='models-data/md-shell.js?v='+(window.KKV||Date.now());s.onload=function(){kkL.f('md-shell.js')};s.onerror=function(){kkL.fail('md-shell.js')};document.body.appendChild(s)}
-try{Object.defineProperty(window,'kuApi',{configurable:true,enumerable:true,get:function(){return v},set:function(x){v=x;if(x)shell()}})}catch(e){}
-if(window.kuApi)shell()})()</script></body></html>
+</script><script src="models-data/kk-start-1.js?v=2026-12-07a" onload="kkL.f('kk-start-1.js')" onerror="kkL.fail('kk-start-1.js')"></script><script src="models-data/kk-start-2.js?v=2026-12-07a" onload="kkL.f('kk-start-2.js')" onerror="kkL.fail('kk-start-2.js')"></script><script src="models-data/kk-start-3.js?v=2026-12-07a" onload="kkL.f('kk-start-3.js')" onerror="kkL.fail('kk-start-3.js')"></script><a href="credits.html" target="_blank" rel="noopener" title="حقوق وتراخيص" style="position:fixed;right:6px;bottom:112px;z-index:4;font-size:10px;line-height:1;padding:5px 7px;border-radius:8px;background:rgba(20,22,28,.55);color:#8b93a7;text-decoration:none;border:1px solid rgba(255,255,255,.08)">حقوق وتراخيص</a></body></html>
