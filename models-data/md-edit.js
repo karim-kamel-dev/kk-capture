@@ -323,6 +323,14 @@ function bar_(){
   cl.onclick=()=>{window.BEVEL_CLAMP=on()?0:1;paint();
    tip.textContent='قص التداخل '+(on()?'شغال':'مقفول');tip.classList.add('on');setTimeout(()=>tip.classList.remove('on'),900)};
   paint();r3.appendChild(cl)}
+ {const mt=document.createElement('button');mt.id='ed-bvmt';mt.textContent='كورنر';
+  const arc=()=>window.BEVEL_MITER==='arc';
+  const paint=()=>{mt.classList.toggle('on',arc());mt.setAttribute('aria-pressed',arc()?'true':'false');
+   mt.textContent=arc()?'كورنر قوس':'كورنر حاد'};
+  mt.title='Miter: نهاية سلسلة الشطف تتقفل بوش مسطح (حاد) أو تلف مع القوس (قوس)';
+  mt.onclick=()=>{window.BEVEL_MITER=arc()?'sharp':'arc';paint();
+   tip.textContent='الكورنر '+(arc()?'قوس':'حاد');tip.classList.add('on');setTimeout(()=>tip.classList.remove('on'),900)};
+  paint();r3.appendChild(mt)}
  {const hd=document.createElement('button');hd.id='ed-bvhd';hd.textContent='نورمال حاد';
   const on=()=>window.BEVEL_HARDEN!==0;
   const paint=()=>{hd.classList.toggle('on',on());hd.setAttribute('aria-pressed',on()?'true':'false')};
@@ -2508,6 +2516,37 @@ function bevelSel(){
    let idx=ring.map((_,i)=>i),area=0;
    for(let i=0;i<p2.length;i++){const a2=p2[i],b2=p2[(i+1)%p2.length];area+=a2[0]*b2[1]-b2[0]*a2[1]}
    if(area<0)idx.reverse();
+   if(window.BEVEL_MITER==='arc'&&cols.length===1){
+    // ARC miter (Blender: miter_outer/miter_inner = BEVEL_MITER_ARC, adjust_miter_coords in
+    // bmesh_bevel.cc:3429). A bevel chain that ends at a vertex closes with one flat face cut
+    // straight across the ring; the arc kind follows the curve the strips came in on instead.
+    // We have no miter edge to slide, so the same intent is a fan through the corner's own profile
+    // centre. The ring is already a closed cycle in boundary order and is oriented against the
+    // strips, so the fan keeps that order and is NOT re-flipped by a normal test: flipping one
+    // triangle reverses its ring edge and that is exactly what broke the edge pairing.
+    let mf1=-1,mf2=-1,mdir=null;
+    core.E.forEach((e,ei2)=>{
+     if(mf1>=0)return;
+     if(!bev.has(ek2(e.a,e.b)))return;
+     if(e.a!==vi&&e.b!==vi)return;
+     const fs2=[...new Set(e.t.map(ti=>core.fOf[ti]))].filter(f=>core.F[f]);
+     if(fs2.length<2)return;
+     mf1=fs2[0];mf2=fs2[1];
+     mdir=new THREE.Vector3().subVectors(core.V[e.b].p,core.V[e.a].p);
+    });
+    if(mf1>=0&&mdir){
+     const CC=c0At(vi,mf1,mf2,mdir);
+     const ci=addV(mm,CC,gi);
+     if(ci>=0){
+      for(let i=0;i<ring.length;i++){
+       const j=(i+1)%ring.length;
+       tri(rec,ci,ids[i],ids[j],mat,null,1,'miter');patchN++;
+      }
+      DBG.miter=(DBG.miter||0)+1;
+      return;
+     }
+    }
+   }
    let guard=0;
    while(idx.length>3&&guard++<500){
     let clipped=false;
