@@ -1,0 +1,87 @@
+# panels-detach status — where the panel decoupling stands
+
+Branch `panels-detach`, off `866956d`. Head at the time of writing: `af77feb`.
+Local only: nothing pushed, nothing merged, nothing deployed. `main` is still `9bee949`.
+
+## Rules this branch works under (from Karim)
+
+- "مفيش رفع دلوقتي. الفرع يفضل محلي لحد ما كل المشاكل تخلص، وبعدها نرفع. متعملش push ولا merge ولا نشر."
+- "قواعد زي ما هي: مفيش رفع، مفيش merge، مفيش نشر، مفيش بانل اتشال، ومفيش لمس للـquick wins."
+- `ready-room.html` stays untouched. Only `ready-room-v2.html` changes.
+
+## What the work is
+
+The old page had one large inline script where every control handler read and wrote the panel's DOM
+directly (`$('id').value` inside the handler, then pushed the value into the 3D scene). That made a
+control impossible to drive from anywhere except its own input element, and impossible to test
+without a real tap.
+
+The branch turns each panel into: a small state object, one painter that writes the panel's DOM from
+that state, and handlers that take a value and update state. Every action is reachable as a function,
+not only as a click. Nothing was removed from the page: all nine `.panel` divs are still there.
+
+## Panels — all nine decoupled
+
+| panel | state | commit |
+|---|---|---|
+| shell action registry (40 tags, panel toggles, view switches, transform ops, add/save/open/screenshot) | `ACT` / `kkAct` | `e8685f7` `6e6d1ba` `cd192c0` `ac5b2e8` `9204d8e` |
+| fedit + quality | `FE`, `Q` | `f3d50a8` |
+| faces | `FXS` | `b59beef` |
+| lights | `LS` | `351a2f4` |
+| video | `VP` | `2d24c71` |
+| timeline / keyframes | `KF` + `kf*` flags | `3b6c3e7` |
+| bottom (add path, catalog) | `CAT`, `BOTS` | `b63d0e0` |
+| top (room dimensions) | `ROOM` | `23ef343` |
+| character panel, 6 slices | `CHS`, `POSE`, `FT`, `HS`, `BT` | see below |
+
+Character panel slices:
+
+1. `f31ada9` clips and transforms read state, `chPaint` is the only painter
+2. `b8099fd` add/import read state, status goes through `chInfo`
+3. `6af4236` pose mode reads `POSE`, `posePaint` is the only painter
+4. `b530ecb` face transform and colour read `FT` (`ftPaint` writes the ten sliders, `fsv`, `ftc`)
+5. `5097d78` hair and outfit read `HS` (`hPaint`; wig install and colour take state, not inputs)
+6. `af77feb` body tone reads `BT`; `faceBuild` writes the detected face tone into state instead of the input
+
+A panel is "done" when no handler function in it reads its own DOM. What is left in the file is the
+wiring lines that hand the event's own value to the function (`$('fe').oninput=()=>ftEdge(+$('fe').value)`),
+which is the shape we want.
+
+## Real defects found and fixed on the way
+
+- `16064bd` — the character height slider threw on every move: its label element is `chyv` in the HTML
+  but the code looked up `cyhv`. One-character typo, fixed on its own, nothing else touched in the panel.
+- Inside `b530ecb` — the button path and the function path could disagree on the on-screen slider value,
+  because the function path never repainted the inputs. `ftPaint` is now called from `facePlace`, `ftEdge`
+  and `ftColor`, so state is the single source and the panel always shows it. Same class of fix for the
+  hair controls in `5097d78` and the body tone in `af77feb`.
+
+## How it was tested
+
+Every slice was checked button-against-function on the real page served from this working tree, in
+headless Chrome at phone viewport: do the same action once by clicking or moving the real control, once
+by calling the function, then compare the resulting model state (and, where it exists, the object's
+transform) rather than the pixels.
+
+- shell: 40 tags detached, each fires its function
+- fedit, quality, faces, lights, video, timeline, bottom, top: same action both ways, identical state
+- character panel: clips/transform, add/import, pose, 12 face controls, 5 hair/outfit cases, 4 body-tone
+  cases — all identical both ways, run with a real character plus a real wig (`md-w0`) and outfit (`md-o0`)
+- smoke pass at `af77feb`: all nine panels present, 68 wired actions fire, zero page errors
+
+The harness scripts are not in the repo; they live beside the working copy and are throwaway.
+
+## Suggested next steps, in order
+
+1. Karim looks at the live page on his phone: all nine panels, every control, before anything else. He
+   judges by eye, and this branch changed how every control is wired, so an eye pass is the real gate.
+2. Anything he flags gets fixed in its own commit on this branch, same one-commit-per-fix rule.
+3. Only then the decision about removing the old panels / the old shell path. Not started, not decided.
+4. The quick wins list: untouched, waiting for Karim's word.
+5. Push and deploy: only after he says so.
+
+## Open decisions (Karim's, not mine)
+
+- Whether the old panels get removed, and when.
+- What goes in the quick wins pass.
+- When the branch goes up.
