@@ -275,7 +275,8 @@ const _sl=window.shapeLoad;window.shapeLoad=function(i){if(i.shp==='مكعب ش�
 $('qdx').onclick=()=>{pd.style.display='none';qmode=false;$('qdpk').classList.remove('on')};
 const ob=document.createElement('button');ob.id='qdopen';ob.textContent='🔷 محرر الفيسات';ob.style.display='none';
 const dl=$('del');dl.parentNode.insertBefore(ob,dl);
-ob.onclick=()=>{if(sel&&sel.userData.qed){pd.style.display='flex';qUIv()}};
+const actQO=()=>{if(sel&&sel.userData.qed){pd.style.display='flex';qUIv()}};
+ob.onclick=actQO;if(window.kkAct)window.kkAct['#qdopen']=actQO;
 const _selQ2=select;select=function(o){_selQ2(o);ob.style.display=(sel&&sel.userData.qed)?'':'none'};
 $('qdpk').onclick=()=>{qmode=!qmode;$('qdpk').classList.toggle('on',qmode)};
 $('qdep').onclick=()=>sel&&sel.userData.qed&&qExtrude(sel,.1);

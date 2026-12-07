@@ -260,5 +260,6 @@ window.subdApi={apply,revert,cost,up,down,level:o=>(o&&o.userData.__subdLevel)||
 try{
  const a=document.createElement('button');a.id='subdup';a.style.display='none';a.onclick=up;document.body.appendChild(a);
  const b=document.createElement('button');b.id='subddown';b.style.display='none';b.onclick=down;document.body.appendChild(b);
+ if(window.kkAct){window.kkAct['#subdup']=up;window.kkAct['#subddown']=down}
 }catch(e){}
 })();

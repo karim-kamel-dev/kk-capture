@@ -1594,7 +1594,7 @@ window.addEventListener('pointerup',e=>{
 const _sel=window.select;
 if(typeof _sel==='function')window.select=function(o){if(on&&o&&o!==obj)return;return _sel.apply(this,arguments)};
 // hidden trigger for the v2 shell
-{const b=document.createElement('button');b.id='edopen';b.style.display='none';b.onclick=()=>{if(on)exit();else enter()};document.body.appendChild(b)}
+{const b=document.createElement('button');b.id='edopen';b.style.display='none';const act=()=>{if(on)exit();else enter()};b.onclick=act;if(window.kkAct)window.kkAct['#edopen']=act;document.body.appendChild(b)}
 
 // ---- شطف (bevel): cut the selected edges. Work is per FACE (a merged coplanar face moves as one),
 //      and every corner becomes one point per adjacent face, so the chamfer closes instead of tearing.
@@ -2224,7 +2224,7 @@ const edTarget=()=>{
 const edHook=(id,label,fn)=>{
  try{
   const b=document.createElement('button');b.id=id;b.style.display='none';
-  b.onclick=()=>{
+  const act=()=>{
    try{
     const o=edTarget();
     if(!o){if(window.alert)alert('ضيف مجسم الأول وبعدين اختاره من المشهد');return}
@@ -2232,6 +2232,8 @@ const edHook=(id,label,fn)=>{
     fn();
    }catch(e){edFail(label,e)}
   };
+  b.onclick=act;
+  if(window.kkAct)window.kkAct['#'+id]=act;
   document.body.appendChild(b);
  }catch(e){edFail(label+' · زر',e)}
 };
