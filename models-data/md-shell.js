@@ -274,7 +274,7 @@ function adopt(){
   live.appendChild(e);[...e.children].slice(0,3).forEach(c=>{if(/اسحب من هنا/.test(c.textContent||'')&&(c.textContent||'').length<30)c.style.display='none'})});
  // newly visible card => swap content, open sheet
  [...live.children].forEach(e=>{const vis=e.classList.contains('show')||e.style.display!=='none';
-  if(vis&&!e.classList.contains('rs-cur')&&(!seen.has(e)||(Date.now()-want<1800&&![...live.children].some(o=>o.classList.contains('rs-cur'))))){seen.add(e);[...live.children].forEach(o=>{if(o!==e)o.classList.remove('rs-cur')});e.classList.add('rs-cur');if(state<1)setState(1);try{const need=e.scrollHeight||0;if(need&&state<2&&need+40>H()[1])setState(2)}catch(_){}const tx=(e.innerText||'').slice(0,400);const mm=MODES.find(m=>m.pat&&m.pat.test(tx)&&(!curMode||m.k!==curMode.k)&&m.k!=='create');if(mm)suggest(mm.k)}
+  if(vis&&!e.classList.contains('rs-cur')&&(!seen.has(e)||(Date.now()-want<1800&&![...live.children].some(o=>o.classList.contains('rs-cur')))||![...live.children].some(o=>o!==e&&o.classList.contains('rs-cur')&&(o.classList.contains('show')||o.style.display!=='none')))){seen.add(e);[...live.children].forEach(o=>{if(o!==e)o.classList.remove('rs-cur')});e.classList.add('rs-cur');if(state<1)setState(1);try{const need=e.scrollHeight||0;if(need&&state<2&&need+40>H()[1])setState(2)}catch(_){}const tx=(e.innerText||'').slice(0,400);const mm=MODES.find(m=>m.pat&&m.pat.test(tx)&&(!curMode||m.k!==curMode.k)&&m.k!=='create');if(mm)suggest(mm.k)}
   if(!vis){seen.delete(e);e.classList.remove('rs-cur')}});
 }
 
