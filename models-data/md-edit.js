@@ -1976,14 +1976,19 @@ function shadeSel(mode,deg){
   const inv=new THREE.Matrix4().copy(m.matrixWorld).invert();
   let nm=null;
   try{nm=new THREE.Matrix3().getNormalMatrix(m.matrixWorld).invert()}catch(e){nm=new THREE.Matrix3()}
-  perMesh.set(m,{P:[],N:[],IDX:[],GRP:[],inv,nm});
+  perMesh.set(m,{P:[],N:[],IDX:[],GRP:[],U:[],hasUV:!!(m.geometry&&m.geometry.attributes&&m.geometry.attributes.uv),inv,nm});
  });
  core.F.forEach((F,fi)=>{
   F.t.forEach(ti=>{
    const t=core.T[ti];const rec=perMesh.get(t.m);if(!rec)return;
    const base=rec.P.length/3;
+   // shading rebuilds the geometry, and a rebuild that forgets uv drops every texture mapping on
+   // the object. The corner keeps the uv of the corner it came from.
+   const gg=t.m.geometry,ia=gg&&gg.index?gg.index.array:null,ua=gg&&gg.attributes?gg.attributes.uv:null;
    for(let k=0;k<3;k++){
     const vi=t.v[k];
+    const oi=ia?ia[t.g*3+k]:t.g*3+k;
+    if(rec.hasUV)rec.U.push(ua?ua.getX(oi):0,ua?ua.getY(oi):0);
     const wp=core.V[vi].p.clone().applyMatrix4(rec.inv);
     rec.P.push(wp.x,wp.y,wp.z);
     let n=new THREE.Vector3();
@@ -2010,6 +2015,7 @@ function shadeSel(mode,deg){
   const geo=new THREE.BufferGeometry();
   geo.setAttribute('position',new THREE.Float32BufferAttribute(rec.P,3));
   geo.setAttribute('normal',new THREE.Float32BufferAttribute(rec.N,3));
+  if(rec.hasUV&&rec.U.length)geo.setAttribute('uv',new THREE.Float32BufferAttribute(rec.U,2));
   geo.setIndex(rec.IDX);
   rec.GRP.forEach(g=>geo.addGroup(g.start,g.count,g.materialIndex));
   try{geo.computeBoundingSphere();geo.computeBoundingBox()}catch(e){}
