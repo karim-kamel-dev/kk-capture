@@ -1240,18 +1240,24 @@ function mat(i){return new THREE.MeshStandardMaterial({color:faceTex[i]?0xffffff
 function setFace(i,url){new THREE.TextureLoader().load(url,t=>{t.colorSpace=THREE.SRGBColorSpace||undefined;t.anisotropy=8;faceTex[i]=t;const m=faceMesh[i];if(m){if(Array.isArray(m.material))m.material[0]=mat(i);else m.material=mat(i)}faceUrl[i]=url;applyAdj(i)})}
 const faceUrl=[],adj=[0,1,2,3,4,5].map(()=>({zx:1,zy:1,ox:0,oy:0}));
 function applyAdj(i){const t=faceTex[i];if(!t)return;const a=adj[i];t.repeat.set(1/a.zx,1/a.zy);t.offset.set((1-1/a.zx)*(.5+a.ox/2),(1-1/a.zy)*(.5+a.oy/2));t.needsUpdate=true}
+const FXS={side:0,crop:[]},fxBox=[];
+function fxPaint(){const a=$('fxi'),b=$('fxo');if(a)a.classList.toggle('on',FXS.side===0);if(b)b.classList.toggle('on',FXS.side===1);FXS.crop.forEach((o,i)=>{const e=fxBox[i];if(e)e.style.display=o?'block':'none'})}
+function fxSide(s){FXS.side=s;faceSide=s;selFace(faceSel,s);fxPaint()}
+function fxAdj(i,k,v){adj[i][k]=v;applyAdj(i)}
+function fxCrop(i){FXS.crop[i]=!FXS.crop[i];fxPaint()}
+window.fxApi={side:fxSide,adj:fxAdj,crop:fxCrop,state:()=>({side:faceSide,crop:FXS.crop.slice(),adj:JSON.parse(JSON.stringify(adj)),cls:[$('fxi').classList.contains('on')?1:0,$('fxo').classList.contains('on')?1:0].join('')})};
 {const sw=document.createElement('div');sw.className='fr';sw.id='fxsw';
  sw.innerHTML='<span>الوش</span><button id="fxi" class="on">داخلي</button><button id="fxo">خارجي</button>';
  $('faces').appendChild(sw);
- $('fxi').onclick=()=>{faceSide=0;$('fxi').classList.add('on');$('fxo').classList.remove('on');selFace(faceSel,0)};
- $('fxo').onclick=()=>{faceSide=1;$('fxo').classList.add('on');$('fxi').classList.remove('on');selFace(faceSel,1)}}
+ const actFXI=()=>fxSide(0);ACT['#fxi']=actFXI;$('fxi').onclick=actFXI;
+ const actFXO=()=>fxSide(1);ACT['#fxo']=actFXO;$('fxo').onclick=actFXO}
 FACES.forEach((f,i)=>{const r=document.createElement('div');r.className='fr';
  r.innerHTML=`<span>${f[0]}</span><input type="file" accept="image/*" hidden id="ff${i}"><button>اختار صورة</button>`;
  const sl=[['zx','عرض ×',1,3,.01],['zy','طول ×',1,3,.01],['ox','يمين/شمال',-1,1,.01],['oy','فوق/تحت',-1,1,.01]];
- const box=document.createElement('div');box.style.cssText='width:100%;display:none';
+ const box=document.createElement('div');box.style.cssText='width:100%;display:none';fxBox[i]=box;FXS.crop[i]=false;
  sl.forEach(q=>{const l=document.createElement('label');l.style.cssText='display:flex;gap:6px;align-items:center;font-size:11px';l.innerHTML=q[1]+'<input type="range" min="'+q[2]+'" max="'+q[3]+'" step="'+q[4]+'" value="'+(q[0][0]=='z'?1:0)+'" style="flex:1;padding:0">';
-  l.querySelector('input').oninput=e=>{adj[i][q[0]]=+e.target.value;applyAdj(i)};box.appendChild(l)});
- const tb=document.createElement('button');tb.textContent='قص';tb.onclick=()=>box.style.display=box.style.display=='none'?'block':'none';r.appendChild(tb);
+  l.querySelector('input').oninput=e=>fxAdj(i,q[0],+e.target.value);box.appendChild(l)});
+ const tb=document.createElement('button');tb.textContent='قص';tb.onclick=()=>fxCrop(i);r.appendChild(tb);
  r.style.flexWrap='wrap';r.appendChild(box);
  r.querySelector('button').onclick=()=>$('ff'+i).click();
  r.querySelector('input').onchange=e=>{const fl=e.target.files[0];if(!fl)return;const rd=new FileReader();rd.onload=()=>shrink(rd.result,url=>(faceSide?setFaceX:setFace)(i,url));rd.readAsDataURL(fl)};
