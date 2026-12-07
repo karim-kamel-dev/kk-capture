@@ -2333,8 +2333,8 @@ function bevelSel(){
     if(A.some(i=>i<0)||B.some(i=>i<0))return;
     DBG.strips++;
     for(let s=0;s<SEG;s++){
-     tri(rec,A[s],B[s],B[s+1],mat,nAvg,1,'chamfer');
-     tri(rec,A[s],B[s+1],A[s+1],mat,nAvg,1,'chamfer');
+     tri(rec,A[s],B[s],B[s+1],mat,null,1,'chamfer');
+     tri(rec,A[s],B[s+1],A[s+1],mat,null,1,'chamfer');
     }
    });
   });
