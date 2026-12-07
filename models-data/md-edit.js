@@ -1608,8 +1608,20 @@ function shadeSel(mode,deg){
   did=true;
  });
  if(!did)return false;
+ // keep what was selected: shading is a display change, and dropping the selection under the user
+ // means they have to pick the same faces again before the next tool
+ const keep=[...selF].map(fi=>{const F=core.F[fi];if(!F)return null;
+  const c=new THREE.Vector3();let k=0;F.t.forEach(ti=>core.T[ti].v.forEach(vi=>{c.add(core.V[vi].p);k++}));
+  return k?c.multiplyScalar(1/k):null}).filter(Boolean);
+ const keepE=[...selE].map(ei=>{const e=core.E[ei];return e?[core.V[e.a].p.clone(),core.V[e.b].p.clone()]:null}).filter(Boolean);
  core=buildCore(core.meshes);
- paintBase();clearSel();hud();
+ paintBase();clearSel();
+ if(keep.length){core.F.forEach((F,fi)=>{const c=new THREE.Vector3();let k=0;
+  F.t.forEach(ti=>core.T[ti].v.forEach(vi=>{c.add(core.V[vi].p);k++}));if(!k)return;c.multiplyScalar(1/k);
+  if(keep.some(p0=>p0.distanceToSquared(c)<1e-8))selF.add(fi)})}
+ if(keepE.length){core.E.forEach((e,ei)=>{const A=core.V[e.a].p,B=core.V[e.b].p;
+  if(keepE.some(([p0,p1])=>(p0.distanceToSquared(A)<1e-8&&p1.distanceToSquared(B)<1e-8)||(p0.distanceToSquared(B)<1e-8&&p1.distanceToSquared(A)<1e-8)))selE.add(ei)})}
+ paintSel();hud();
  if(obj){obj.userData.edited=true;obj.userData.shade=mode;obj.userData.shadeAngle=th}
  return true;
 }
