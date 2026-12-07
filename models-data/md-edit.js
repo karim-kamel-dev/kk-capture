@@ -2938,7 +2938,7 @@ function subdivideSel(){
  // A quad whose four edges are all cut is filled with a lattice of quads instead of a fan: the cut
  // points on its border are the same points the face beside it uses, and the inside is the bilinear
  // grid between them. Every other face keeps the fan the triangle path builds.
- const gridFaces=new Set(),keepFaces=new Set();
+ const gridFaces=new Set(),keepFaces=new Set(),triFaces=new Set();
  if(window.SUBD_GRID!==0){
   core.F.forEach((f,fi)=>{
    const loop=core.loopOf(fi);if(!loop||loop.length<3)return;
@@ -2947,14 +2947,16 @@ function subdivideSel(){
    // bmo_subdivide.cc:963). A face with more sides than four has none, so it stays ONE face and simply
    // gains the cut points on its boundary - it is not fanned and it does not get a lattice. A cylinder
    // cap is the case that shows up in the app.
-   if(loop.length===4)gridFaces.add(fi);else keepFaces.add(fi);
+   if(loop.length===4)gridFaces.add(fi);
+   else if(loop.length===3)triFaces.add(fi);
+   else keepFaces.add(fi);
   });
  }
  let did=false,cutFaces=0;
  window.__sd={cutKeys:cutKeys.size,cutPts:cutPts.size,copy:0,lattice:0,fan:0,skip:0};
  core.T.forEach((t,ti)=>{
   const rec=perMesh.get(t.m);if(!rec)return;
-  if((gridFaces.size||keepFaces.size)&&(gridFaces.has(core.fOf[ti])||keepFaces.has(core.fOf[ti]))){rec.skip.add(t.g);return}
+  if((gridFaces.size||keepFaces.size||triFaces.size)&&(gridFaces.has(core.fOf[ti])||keepFaces.has(core.fOf[ti])||triFaces.has(core.fOf[ti]))){rec.skip.add(t.g);return}
   // commitMesh keeps every triangle already in the mesh and appends the new ones, so an op that
   // re-creates all of them must skip the originals. Without this the old 12 cube triangles stayed
   // under the 36 new ones: 48 triangles, and the old face diagonals showed 4 users each.
@@ -3081,6 +3083,44 @@ function subdivideSel(){
    for(let j=0;j<K;j++)for(let i=0;i<K;i++)
     poly(rec,[ids[j][i],ids[j][i+1],ids[j+1][i+1],ids[j+1][i]],mat,N,1);
    did=true;window.__sd.grid=(window.__sd.grid||0)+1;
+  });
+ }
+ // ===== tri_3edge (Blender: tri_3edge_subdivide, bmo_subdivide.cc:792) =====
+ // A triangle whose three edges are all cut is filled with a triangular lattice: rows of 1, 2, ...,
+ // numcuts+2 points from one corner to the opposite edge, each row joined to the next by a row of
+ // triangles. The points on the border are the same cut points the face beside it uses.
+ if(triFaces.size){
+  const K=CUTS+1;
+  triFaces.forEach(fi=>{
+   const loop=core.loopOf(fi);if(!loop||loop.length!==3)return;
+   const t0=core.T[core.F[fi].t[0]],m=t0.m,rec=perMesh.get(m);if(!rec)return;
+   const mat=matOf(m,t0.g),N=core.F[fi].n;
+   const A=core.V[loop[0]].p,B=core.V[loop[1]].p,Cc=core.V[loop[2]].p;
+   const UA=uvOf(m,loop[0]),UB=uvOf(m,loop[1]),UC=uvOf(m,loop[2]);
+   const rows=[];
+   let ok=true;
+   for(let i=0;i<=K;i++){
+    const row=[];
+    for(let j=0;j<=i;j++){
+     // row i runs from the point i/K along A->C to the point i/K along A->B, so row 0 is the corner
+     // A and row K is the opposite edge C->B: the three sides of the triangle are the lattice's border
+     const t=i?j/i:0;
+     const wa=(K-i)/K,wb=(i/K)*t,wc=(i/K)*(1-t);
+     const q=A.clone().multiplyScalar(wa).addScaledVector(B,wb).addScaledVector(Cc,wc);
+     const uv=[UA[0]*wa+UB[0]*wb+UC[0]*wc,UA[1]*wa+UB[1]*wb+UC[1]*wc];
+     const id=addW(m,q,uv);if(id<0){ok=false;break}
+     row.push(id);
+    }
+    if(!ok)break;
+    rows.push(row);
+   }
+   if(!ok)return;
+   // between row i and row i+1 there are 2i+1 triangles: i+1 pointing down and i pointing up
+   for(let i=0;i<K;i++)for(let j=0;j<=i;j++){
+    poly(rec,[rows[i][j],rows[i+1][j],rows[i+1][j+1]],mat,N,1);
+    if(j<i)poly(rec,[rows[i][j],rows[i+1][j+1],rows[i][j+1]],mat,N,1);
+   }
+   did=true;window.__sd.tri3=(window.__sd.tri3||0)+1;
   });
  }
  if(keepFaces.size){
