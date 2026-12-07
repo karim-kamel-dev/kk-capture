@@ -1325,12 +1325,19 @@ $('glbf').onchange=e=>{const f=e.target.files[0];if(!f)return;f.arrayBuffer().th
  const o=gl.scene,bb=new THREE.Box3().setFromObject(o),sz=bb.getSize(new THREE.Vector3());const k=1.0/Math.max(sz.x,sz.y,sz.z||1);
  const G=new THREE.Group();o.scale.setScalar(k);o.updateMatrixWorld(true);const b2=new THREE.Box3().setFromObject(o);o.position.y-=b2.min.y;o.position.x-=(b2.min.x+b2.max.x)/2;o.position.z-=(b2.min.z+b2.max.z)/2;
  G.add(o);G.userData={name:f.name||'GLB',sc:1,col:null,glb:true};G.position.set(((items.length%5)-2)*.5,0,((items.length%3)-1)*.5);addShadow(G);furn.add(G);items.push(G);select(G)},err=>alert('GLB مش شغال: '+(err.message||err))))};
-$('rl').onclick=()=>sel&&(sel.rotation.y+=Math.PI/12);$('rr').onclick=()=>sel&&(sel.rotation.y-=Math.PI/12);
-$('sp').onclick=()=>sel&&sel.userData.light?(sel.userData.pl.intensity*=1.2,lightUI()):sel&&(sel.userData.sc*=1.1,sel.scale.setScalar(sel.userData.sc),select(sel));
-$('sm').onclick=()=>sel&&sel.userData.light?(sel.userData.pl.intensity/=1.2,lightUI()):sel&&(sel.userData.sc/=1.1,sel.scale.setScalar(sel.userData.sc),select(sel));
+// command registry: the shell calls these directly instead of clicking these buttons
+const ACT=(window.kkAct=window.kkAct||{});
+const actRL=()=>sel&&(sel.rotation.y+=Math.PI/12);ACT['#rl']=actRL;$('rl').onclick=actRL;
+const actRR=()=>sel&&(sel.rotation.y-=Math.PI/12);ACT['#rr']=actRR;$('rr').onclick=actRR;
+const actSP=()=>sel&&sel.userData.light?(sel.userData.pl.intensity*=1.2,lightUI()):sel&&(sel.userData.sc*=1.1,sel.scale.setScalar(sel.userData.sc),select(sel));
+ACT['#sp']=actSP;$('sp').onclick=actSP;
+const actSM=()=>sel&&sel.userData.light?(sel.userData.pl.intensity/=1.2,lightUI()):sel&&(sel.userData.sc/=1.1,sel.scale.setScalar(sel.userData.sc),select(sel));
+ACT['#sm']=actSM;$('sm').onclick=actSM;
 const PAL=[0x4a6fa5,0xb33a3a,0x3a8a5a,0xc9a23a,0x7a4a9a,0x8a5a3a,0xdddddd,0x222222];let pi=0;
-$('col').onclick=()=>{if(!sel)return;if(sel.userData.light){const W=[0xffd9a0,0xffffff,0xa0c8ff,0xff9a60,0xffe070];$('lc').value='#'+new THREE.Color(W[pi++%W.length]).getHexString();$('lc').oninput({target:$('lc')});return}tint(sel,PAL[pi++%PAL.length])}
-$('del').onclick=()=>{if(!sel)return;if(sel.userData&&sel.userData.room){window.delRoom();select(null);return}furn.remove(sel);items=items.filter(i=>i!==sel);select(null)};
+const actCOL=()=>{if(!sel)return;if(sel.userData.light){const W=[0xffd9a0,0xffffff,0xa0c8ff,0xff9a60,0xffe070];$('lc').value='#'+new THREE.Color(W[pi++%W.length]).getHexString();$('lc').oninput({target:$('lc')});return}tint(sel,PAL[pi++%PAL.length])};
+ACT['#col']=actCOL;$('col').onclick=actCOL;
+const actDEL=()=>{if(!sel)return;if(sel.userData&&sel.userData.room){window.delRoom();select(null);return}furn.remove(sel);items=items.filter(i=>i!==sel);select(null)};
+window.kkDelSel=actDEL;$('del').onclick=actDEL;
 let yaw=.6,pit=.45,dist=9,inside=false,tgt=new THREE.Vector3(0,1.2,0);
 function updCam(){
  if(inside){const h=+$('H').value;cam.position.set(0,Math.min(1.6,h*.6),0);cam.lookAt(Math.sin(yaw),cam.position.y+Math.sin(pit)*-1,-Math.cos(yaw));}

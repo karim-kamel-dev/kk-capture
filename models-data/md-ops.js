@@ -82,6 +82,9 @@ function arrayNow(){const s=prompt('عدد النسخ (1-20) والمسافة ب
 // ---------- حذف الكل / محاذاة ----------
 function delGroup(){const g=group();g.forEach(o=>{furn.remove(o);const i=items.indexOf(o);if(i>=0)items.splice(i,1)});MS.clear();paint();const s=multi;multi=0;select(null);multi=s;ui()}
 $('del').addEventListener('click',e=>{if(multi&&group().length>1){e.stopImmediatePropagation();delGroup()}},true);
+// the shell's delete action runs the same two steps a click runs: the capture guard first, then the
+// single-item delete. No element is clicked.
+if(window.kkAct)window.kkAct['#del']=()=>{if(multi&&group().length>1){delGroup();return}window.kkDelSel&&window.kkDelSel()};
 const bx=o=>new THREE.Box3().setFromObject(o);
 function align(ax,mode){const g=group();if(g.length<2){msg('اختار 2 أو أكتر (وضع ☑)');return}
  const B=g.map(bx);const lo=B.map(b=>b.min[ax]),hi=B.map(b=>b.max[ax]);
