@@ -338,6 +338,7 @@ function bar_(){
    paint();r4.appendChild(b);return b};
   mkTog('ed-ieven','تساوي',  'insetEven',1);
   mkTog('ed-ieach','فردي',   'insetEach',0);
+  mkTog('ed-mgconn','متصل',  'mergeConn',0);
  }
  bar.appendChild(r4);
  const lp=document.createElement('button');lp.id='ed-lc';lp.textContent='حلقة';
@@ -1298,7 +1299,17 @@ function insetRegion(fct){
 function mergeByDistance(t){
  if(!core)return 0;
  const MT=pGet('merge');
- const th=Math.max(1e-5,(MT!==null?MT:((t===undefined||t===null)?0.002:t)));
+ const th=Math.max(1e-5,(MT!==null?MT:((t===undefined||t===null)?0.001:t)));
+ // Blender's remove_doubles works on a vert list and takes "use_connected": only the selected
+ // verts take part, and connected limits the search to verts joined to the candidate by an edge
+ // or a face. Both are honoured here, so a wall cannot weld itself to a wall it is not touching.
+ const conn=!!pFlag('mergeConn',0);
+ let part=null;
+ if(selV.size)part=new Set(selV);
+ else if(selF.size){part=new Set();selF.forEach(fi=>{const F=core.F[fi];if(F)F.t.forEach(ti=>core.T[ti].v.forEach(vi=>part.add(vi)))})}
+ else if(selE.size){part=new Set();selE.forEach(ei=>{const e=core.E[ei];if(e){part.add(e.a);part.add(e.b)}})}
+ const edgeKey=(a,b)=>a<b?a+'_'+b:b+'_'+a;
+ const edgeSet=conn?new Set(core.E.map(e=>edgeKey(e.a,e.b))):null;
  let total=0;
  core.meshes.forEach(m=>{
   m.updateWorldMatrix(true,false);
@@ -1310,15 +1321,22 @@ function mergeByDistance(t){
   gs.forEach(gr=>{for(let i=gr.start;i<gr.start+gr.count;i+=3)triMat[i/3]=gr.materialIndex});
   const v=new THREE.Vector3(),W=[];
   for(let i=0;i<pos.count;i++){v.fromBufferAttribute(pos,i).applyMatrix4(m.matrixWorld);W.push(v.clone())}
+  const vidx=new Int32Array(pos.count).fill(-1);
+  core.V.forEach((cv,vi)=>cv.refs.forEach(r=>{if(r.m===m&&r.gi>=0&&r.gi<pos.count&&vidx[r.gi]<0)vidx[r.gi]=vi}));
+  const on=i=>!part||(vidx[i]>=0&&part.has(vidx[i]));
   const grid=new Map(),map=new Int32Array(pos.count).fill(-1),reps=[];
   let local=0;
   for(let i=0;i<pos.count;i++){
+   if(!on(i)){map[i]=i;reps.push(i);continue}
    const q=W[i],cx=Math.floor(q.x/th),cy=Math.floor(q.y/th),cz=Math.floor(q.z/th);
    let hit=-1;
    for(let dx=-1;dx<=1&&hit<0;dx++)for(let dy=-1;dy<=1&&hit<0;dy++)for(let dz=-1;dz<=1&&hit<0;dz++){
     const arr=grid.get((cx+dx)+','+(cy+dy)+','+(cz+dz));
     if(!arr)continue;
-    for(let j=0;j<arr.length;j++){if(W[arr[j]].distanceTo(q)<=th){hit=arr[j];break}}
+    for(let j=0;j<arr.length;j++){const jj=arr[j];
+     if(W[jj].distanceTo(q)>th)continue;
+     if(conn&&!edgeSet.has(edgeKey(vidx[i],vidx[jj])))continue;
+     hit=jj;break}
    }
    if(hit>=0){map[i]=hit;local++}
    else{map[i]=i;reps.push(i);const k=cx+','+cy+','+cz;const arr=grid.get(k);if(arr)arr.push(i);else grid.set(k,[i])}
@@ -2514,7 +2532,7 @@ function bevelSel(){
  return true;
 }
 
-window.edApi={enter,exit,isOn:()=>on,cur:()=>obj,mode:()=>mode,setMode,tapAt,extrude:extrudeSel,extrudeslide:extrudeSlide,inset:insetSel,inseteach:insetEach,insetregion:insetRegion,merge:mergeByDistance,shade:shadeSel,weld:weldTJunctions,del:deleteSel,dissolve:dissolveFaces,insetslide:insetSlide,bevel:bevelSel,loopcut:loopCutSel,loopslide:loopSlide,lock:(a)=>{lockAxis=a||null;paintBar();return lockAxis},lockAxis:()=>lockAxis,screen:()=>core?core.V.map(v=>{const s=scr(v.p);return [Math.round(s.x),Math.round(s.y)]}):[],pts:()=>selVerts().map(i=>({i,p:core.V[i].p.toArray().map(v=>+v.toFixed(3))})),moves:()=>window.__edMoves||0,tj:()=>{if(!core)return 0;let n=0;const ab=new THREE.Vector3(),ap=new THREE.Vector3();core.E.forEach(e=>{const A=core.V[e.a].p,B=core.V[e.b].p;ab.subVectors(B,A);const L2=ab.lengthSq();if(L2<1e-12)return;core.V.forEach((v,i)=>{if(i===e.a||i===e.b)return;const t=ap.subVectors(v.p,A).dot(ab)/L2;if(t<=.02||t>=.98)return;const q=A.clone().addScaledVector(ab,t);if(q.distanceTo(v.p)<1.5e-3)n++})});return n},dragpx:()=>({loop:(lcSnap&&lcSnap.px)||0,inset:(inSnap&&inSnap.px)||0}),faces:()=>core?core.F.map((f,i)=>({i,n:f.n.toArray().map(v=>+v.toFixed(2))})):[],fcent:()=>core?core.F.map(F=>{const c=new THREE.Vector3();let k=0;F.t.forEach(ti=>core.T[ti].v.forEach(vi=>{c.add(core.V[vi].p);k++}));return k?[+(c.x/k).toFixed(3),+(c.y/k).toFixed(3),+(c.z/k).toFixed(3)]:null}):[],selFset:(arr)=>{selF.clear();(arr||[]).forEach(i=>{if(core&&core.F[i])selF.add(i)});paintSel();hud();return selF.size},selEset:(arr)=>{selE.clear();(arr||[]).forEach(i=>{if(core&&core.E[i])selE.add(i)});paintSel();hud();return selE.size},edges:()=>core?core.E.map(e=>({a:e.a,b:e.b})):[],state:()=>({on,mode,obj:obj&&obj.userData&&obj.userData.name,v:selV.size,e:selE.size,f:selF.size,V:core?core.V.length:0,E:core?core.E.length:0,F:core?core.F.length:0,T:core?core.T.length:0}),clearSel,snap:(on_,fix)=>{if(on_!==undefined)snapOn=!!on_;if(fix!==undefined)snapFix=+fix||0;paintSnap();return {on:snapOn,step:snapStep()}},snapState:()=>({on:snapOn,fix:snapFix,step:snapStep(),last:window.__snapLast||null}),cursor:()=>({on:window.cur3.on,p:window.cur3.p.toArray().map(v=>+v.toFixed(3)),armed:curArm}),arm:(v)=>{curArm=!!v;paintCur();return curArm},place:(x,y)=>{const r=placeCursor(x,y);if(r)curArm=false;paintCur();return {ok:r,p:window.cur3.p.toArray().map(v=>+v.toFixed(3))}},dragTest:(sx,sy,tx,ty)=>{if(!hitSel(sx,sy)||!startMove(sx,sy))return null;applyMove(tx,ty);const p=selVerts().map(i=>core.V[i].p.toArray().map(v=>+v.toFixed(3)));const l=window.__snapLast||null;dragMv=null;return {p,last:l}}};
+window.edApi={enter,exit,isOn:()=>on,cur:()=>obj,mode:()=>mode,setMode,tapAt,extrude:extrudeSel,extrudeslide:extrudeSlide,inset:insetSel,inseteach:insetEach,insetregion:insetRegion,merge:mergeByDistance,shade:shadeSel,weld:weldTJunctions,del:deleteSel,dissolve:dissolveFaces,insetslide:insetSlide,bevel:bevelSel,loopcut:loopCutSel,loopslide:loopSlide,lock:(a)=>{lockAxis=a||null;paintBar();return lockAxis},lockAxis:()=>lockAxis,screen:()=>core?core.V.map(v=>{const s=scr(v.p);return [Math.round(s.x),Math.round(s.y)]}):[],pts:()=>selVerts().map(i=>({i,p:core.V[i].p.toArray().map(v=>+v.toFixed(3))})),moves:()=>window.__edMoves||0,tj:()=>{if(!core)return 0;let n=0;const ab=new THREE.Vector3(),ap=new THREE.Vector3();core.E.forEach(e=>{const A=core.V[e.a].p,B=core.V[e.b].p;ab.subVectors(B,A);const L2=ab.lengthSq();if(L2<1e-12)return;core.V.forEach((v,i)=>{if(i===e.a||i===e.b)return;const t=ap.subVectors(v.p,A).dot(ab)/L2;if(t<=.02||t>=.98)return;const q=A.clone().addScaledVector(ab,t);if(q.distanceTo(v.p)<1.5e-3)n++})});return n},dragpx:()=>({loop:(lcSnap&&lcSnap.px)||0,inset:(inSnap&&inSnap.px)||0}),faces:()=>core?core.F.map((f,i)=>({i,n:f.n.toArray().map(v=>+v.toFixed(2))})):[],fcent:()=>core?core.F.map(F=>{const c=new THREE.Vector3();let k=0;F.t.forEach(ti=>core.T[ti].v.forEach(vi=>{c.add(core.V[vi].p);k++}));return k?[+(c.x/k).toFixed(3),+(c.y/k).toFixed(3),+(c.z/k).toFixed(3)]:null}):[],selVset:(arr)=>{selV.clear();(arr||[]).forEach(i=>{if(core&&core.V[i])selV.add(i)});paintSel();hud();return selV.size},selFset:(arr)=>{selF.clear();(arr||[]).forEach(i=>{if(core&&core.F[i])selF.add(i)});paintSel();hud();return selF.size},selEset:(arr)=>{selE.clear();(arr||[]).forEach(i=>{if(core&&core.E[i])selE.add(i)});paintSel();hud();return selE.size},edges:()=>core?core.E.map(e=>({a:e.a,b:e.b})):[],state:()=>({on,mode,obj:obj&&obj.userData&&obj.userData.name,v:selV.size,e:selE.size,f:selF.size,V:core?core.V.length:0,E:core?core.E.length:0,F:core?core.F.length:0,T:core?core.T.length:0}),clearSel,snap:(on_,fix)=>{if(on_!==undefined)snapOn=!!on_;if(fix!==undefined)snapFix=+fix||0;paintSnap();return {on:snapOn,step:snapStep()}},snapState:()=>({on:snapOn,fix:snapFix,step:snapStep(),last:window.__snapLast||null}),cursor:()=>({on:window.cur3.on,p:window.cur3.p.toArray().map(v=>+v.toFixed(3)),armed:curArm}),arm:(v)=>{curArm=!!v;paintCur();return curArm},place:(x,y)=>{const r=placeCursor(x,y);if(r)curArm=false;paintCur();return {ok:r,p:window.cur3.p.toArray().map(v=>+v.toFixed(3))}},dragTest:(sx,sy,tx,ty)=>{if(!hitSel(sx,sy)||!startMove(sx,sy))return null;applyMove(tx,ty);const p=selVerts().map(i=>core.V[i].p.toArray().map(v=>+v.toFixed(3)));const l=window.__snapLast||null;dragMv=null;return {p,last:l}}};
 // keep the object's shading through edits: every op rebuilds the geometry (see reapplyShade)
 ['extrude','extrudeslide','inset','inseteach','insetregion','merge','weld','del','dissolve','insetslide','bevel','loopcut','loopslide'].forEach(k=>{
  const f=window.edApi[k];
