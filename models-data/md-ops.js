@@ -24,17 +24,20 @@ function st(o){const u=o.userData,pl=u.pl;return{gs:gsnap(o),p:o.position.toArra
 function snap(){const m=new Map();items.forEach(o=>m.set(o,st(o)));return m}
 const J=x=>{try{return JSON.stringify(x)}catch(e){return ''}};
 let last=snap(),lastJ=J([...last.values()]),prevTick=lastJ,U=[],R=[],down=0,busy=0;
-window.addEventListener('pointerdown',()=>down++,true);
+window.addEventListener('pointerdown',()=>{flush();down++},true);
 window.addEventListener('pointerup',()=>down=Math.max(0,down-1),true);
 window.addEventListener('pointercancel',()=>down=Math.max(0,down-1),true);
+window.addEventListener('keydown',e=>{if(!e.ctrlKey&&!e.metaKey&&!e.altKey)flush()},true);
 function diff(a,b){const added=[...b.keys()].filter(o=>!a.has(o)),removed=[...a.keys()].filter(o=>!b.has(o));
  const ch=[];b.forEach((s,o)=>{if(a.has(o)&&J(a.get(o))!==J(s))ch.push({o,b:a.get(o),a:s})});return{added,removed,ch}}
 function setSt(o,s){const u=o.userData;if(s.gs)gset(o,s.gs);if(s.ak!==undefined)u.ak=JSON.parse(s.ak);if(s.qo!==undefined&&u.qed&&J(u.qed.ops)!==s.qo){u.qed.ops=JSON.parse(s.qo);u.qed.sel=new Set();u.qed.vsel=[];qedRebuild(o)}o.position.fromArray(s.p);o.rotation.set(s.r[0],s.r[1],s.r[2]);o.scale.fromArray(s.s);
  if(s.col!=null&&s.col!==u.col)tint(o,s.col);u.mt=s.mt;u.em=s.em;u.ly=s.ly;u.sc=s.sc;
  if(u.pl&&s.li!==undefined){if(u.base!==undefined)u.base=s.li;u.pl.intensity=s.li;u.pl.color.setHex(s.lc)}}
-function tick(){if(busy||down)return;const cur=snap(),cj=J([...cur.values()])+items.length;
- const cmp=J([...cur.keys()].map(o=>o.uuid));
- const key=cj+cmp;if(key===prevTick){if(key!==lastJ){const d=diff(last,cur);if(d.added.length||d.removed.length||d.ch.length){U.push(d);if(U.length>(window.__undoMax||80))U.shift();R=[];}last=cur;lastJ=key;ui()}}prevTick=key}
+function flush(){if(busy||down)return false;const cur=snap();
+ const key=J([...cur.values()])+items.length+J([...cur.keys()].map(o=>o.uuid));
+ if(key!==lastJ){const d=diff(last,cur);if(d.added.length||d.removed.length||d.ch.length){U.push(d);if(U.length>(window.__undoMax||80))U.shift();R=[];last=cur;lastJ=key;prevTick=key;ui();return true}}
+ prevTick=key;return false}
+function tick(){flush()}
 setInterval(tick,450);
 function resync(){last=snap();lastJ=J([...last.values()])+items.length+J([...last.keys()].map(o=>o.uuid));prevTick=lastJ}
 function apply(d,rev){busy=1;try{
@@ -130,6 +133,6 @@ document.addEventListener('keydown',e=>{const t=e.target.tagName;if(t==='INPUT'|
 // التقاط بيانات الحفظ + تصفير التراجع عند فتح غرفة
 const _js=JSON.stringify;JSON.stringify=function(v,...a){const r=_js.call(this,v,...a);if(window.__opsCap&&v&&typeof v==='object'&&Array.isArray(v.items)&&v.W!==undefined)window.__opsCap(v);return r};
 const _lr=window.loadRoom;window.loadRoom=function(d){const r=_lr(d);if(!window.__opsClone){U=[];R=[];MS.clear();paint();busy=1;setTimeout(()=>{resync();busy=0;ui()},1500)}return r};
-window.opsGroup=group;window.opsDump=()=>({U:U.length,R:R.length,MS:MS.size,multi});window.opsUndo=undo;window.opsRedo=redo;window.opsCopy=copyNow;window.opsPaste=pasteSel;window.opsDup=dupNow;window.opsMulti=setMulti;window.opsSelAll=selAll;window.opsAlign=align;window.opsSpread=spread;window.opsTick=tick;window.opsDelG=delGroup;
+window.opsItems=()=>items;window.opsGroup=group;window.opsDump=()=>({U:U.length,R:R.length,MS:MS.size,multi});window.opsUndo=undo;window.opsRedo=redo;window.opsCopy=copyNow;window.opsPaste=pasteSel;window.opsDup=dupNow;window.opsMulti=setMulti;window.opsSelAll=selAll;window.opsAlign=align;window.opsSpread=spread;window.opsTick=tick;window.opsDelG=delGroup;
 })();
 ;(function(){const s=document.createElement("script");s.src="models-data/md-qx.js";document.body.appendChild(s)})();
