@@ -3456,14 +3456,17 @@ function bridgeSel(){
  const mesh=core.T[t0].m,mat=matOf(core.T[t0].m,core.T[t0].g);
  if(core.T[core.E[emap.get(ekey(order[0],order[1]))].t[0]].m!==mesh){
   if(window.alert)alert('الحلقتين على ميشين مختلفين');return false}
- const rec=[];
- const tri=(x,y,z)=>{rec.push({a:x,b:y,c:z,mat,top:0})};
- const quad=(a,b,c,d)=>{if(!flip){tri(a,b,c);tri(a,c,d)}else{tri(a,c,b);tri(a,d,c)}};
+ // one polygon per bridge quad, cut at write-back instead of two triangles: the four corners are rim
+ // verts that already exist, so the polygon's ids are their geometry indices and the winding is the one
+ // the rims voted for. Blender builds the same quad with BM_face_create_quad_tri on the rim verts
+ // (bmo_bridge.cc bridge_loop_pair), it does not fan it.
+ const rec={verts:[],tris:[],polys:[],vmap:new Map(),skip:new Set()};
+ const quad=(a,b,c,d)=>{rec.polys.push({v:flip?[a,d,c,b]:[a,b,c,d],mat,top:0})};
  for(let i=0;i<segs;i++){const j=(i+1)%n;quad(A[i],A[j],order[j],order[i])}
  // commitMesh returns only the triangles flagged top, and a bridge quad is not one, so remember where
  // the new triangles land in the buffer instead: they are appended after the ones already there
  const gBefore=mesh.geometry.index?mesh.geometry.index.count/3:0;
- commitMesh(mesh,[],rec,null);
+ writeBack(rec,mesh,[]);
  const gAfter=mesh.geometry.index?mesh.geometry.index.count/3:0;
  core=buildCore(core.meshes);paintBase();
  const want=new Set();
