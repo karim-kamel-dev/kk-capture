@@ -1963,16 +1963,23 @@ function doInset(fct){
  let did=false;
  [...selF].forEach(fi=>{
   const face=core.F[fi];if(!face||!face.t.length)return;
-  const cnt=new Map(),dir=new Map();
-  face.t.forEach(ti=>{const t=core.T[ti];
-   for(let k=0;k<3;k++){const a=t.v[k],b=t.v[(k+1)%3];const key=a<b?a+'_'+b:b+'_'+a;
-    cnt.set(key,(cnt.get(key)||0)+1);dir.set(key,[a,b])}});
-  const next=new Map();let start=null;
-  cnt.forEach((n,key)=>{if(n!==1)return;const d=dir.get(key);next.set(d[0],d[1]);if(start===null)start=d[0]});
-  if(start===null)return;
-  const loop=[];let cur=start,guard=0;
-  while(guard++<4000){loop.push(cur);const nx=next.get(cur);if(nx===undefined)return;if(nx===start)break;cur=nx}
-  if(loop.length<3)return;
+  // walking the face's own triangles, kept as the path the flag has to be measured against
+  const deriveLoop=()=>{
+   const cnt=new Map(),dir=new Map();
+   face.t.forEach(ti=>{const t=core.T[ti];
+    for(let k=0;k<3;k++){const a=t.v[k],b=t.v[(k+1)%3];const key=a<b?a+'_'+b:b+'_'+a;
+     cnt.set(key,(cnt.get(key)||0)+1);dir.set(key,[a,b])}});
+   const next=new Map();let start=null;
+   cnt.forEach((n,key)=>{if(n!==1)return;const d=dir.get(key);next.set(d[0],d[1]);if(start===null)start=d[0]});
+   if(start===null)return null;
+   const lp=[];let cur=start,guard=0;
+   while(guard++<4000){lp.push(cur);const nx=next.get(cur);if(nx===undefined)return null;if(nx===start)break;cur=nx}
+   return lp.length>=3?lp:null;
+  };
+  // ED_FACE: the layer already holds this face's outline, so the tool reads it instead of walking
+  // the triangles again. Off: the walk above, exactly as before.
+  const loop=window.ED_FACE?(core.loopOf(fi)||deriveLoop()):deriveLoop();
+  if(!loop)return;
   const t0=core.T[face.t[0]],m=t0.m,rec=perMesh.get(m);if(!rec)return;
   const c=new THREE.Vector3();loop.forEach(vi=>c.add(core.V[vi].p));c.multiplyScalar(1/loop.length);
   const idxOld=[],idxNew=[],wp=[];
@@ -2007,17 +2014,33 @@ function doInset(fct){
   if(idxOld.some(i=>i<0)||idxNew.some(i=>i<0))return;
   const mat=matOf(m,t0.g);
   for(let i=0;i<loop.length;i++){const j=(i+1)%loop.length;seams.add(skey(wp[i],wp[j]))}
-  for(let i=1;i+1<loop.length;i++)rec.tris.push({a:-1-idxNew[0],b:-1-idxNew[i],c:-1-idxNew[i+1],mat,top:1});
-  for(let i=0;i<loop.length;i++){const j=(i+1)%loop.length;
-   rec.tris.push({a:idxOld[i],b:idxOld[j],c:-1-idxNew[j],mat});
-   rec.tris.push({a:idxOld[i],b:-1-idxNew[j],c:-1-idxNew[i],mat});
+  if(window.ED_FACE){
+   // the tool's own result as polygons: the inner face as one n-gon and one quad per border edge.
+   // The triangles are only cut when the mesh is written back, below - the same place a face layer
+   // would triangulate on save.
+   // a polygon names an existing corner by its geometry index and a new point as -1-id, the same
+   // encoding commitMesh already takes for triangles
+   (rec.polys=rec.polys||[]).push({v:idxNew.map(i=>-1-i),mat,top:1});
+   for(let i=0;i<loop.length;i++){const j=(i+1)%loop.length;
+    rec.polys.push({v:[idxOld[i],idxOld[j],-1-idxNew[j],-1-idxNew[i]],mat})}
+  }else{
+   for(let i=1;i+1<loop.length;i++)rec.tris.push({a:-1-idxNew[0],b:-1-idxNew[i],c:-1-idxNew[i+1],mat,top:1});
+   for(let i=0;i<loop.length;i++){const j=(i+1)%loop.length;
+    rec.tris.push({a:idxOld[i],b:idxOld[j],c:-1-idxNew[j],mat});
+    rec.tris.push({a:idxOld[i],b:-1-idxNew[j],c:-1-idxNew[i],mat});
+   }
   }
   face.t.forEach(ti=>rec.skip.add(core.T[ti].g));
   did=true;
  });
  if(!did)return false;
  const tops=[];
- perMesh.forEach((rec,m)=>{if(!rec.tris.length&&!rec.skip.size)return;commitMesh(m,rec.verts,rec.tris,rec.skip).forEach(t=>tops.push(t))});
+ perMesh.forEach((rec,m)=>{
+  // write-back: the polygons become triangles here and nowhere earlier
+  if(rec.polys&&rec.polys.length)rec.polys.forEach(pl=>{
+   for(let i=1;i+1<pl.v.length;i++)rec.tris.push({a:pl.v[0],b:pl.v[i],c:pl.v[i+1],mat:pl.mat,top:pl.top})});
+  if(!rec.tris.length&&!rec.skip.size)return;
+  commitMesh(m,rec.verts,rec.tris,rec.skip).forEach(t=>tops.push(t))});
  core=buildCore(core.meshes);
  paintBase();
  const want=new Set();
