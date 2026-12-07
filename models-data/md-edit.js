@@ -205,7 +205,7 @@ const PKEY='kk-ed-params';
 let PV={};try{PV=JSON.parse(localStorage.getItem(PKEY)||'{}')||{}}catch(e){PV={}}
 const pGet=k=>(PV[k]===undefined||PV[k]===null||PV[k]==='')?null:+PV[k];
 const pSet=(k,v)=>{if(v===null||v===undefined||v===''||!isFinite(+v))delete PV[k];else PV[k]=+v;try{localStorage.setItem(PKEY,JSON.stringify(PV))}catch(e){}};
-const PDEF={extrude:{t:'سحب',st:.01,min:-5,max:5},inset:{t:'إنسِت',st:.01,min:.001,max:5},insdepth:{t:'عمق',st:.01,min:-5,max:5},loopcut:{t:'حلقة',st:.05,min:.05,max:.95},loopcuts:{t:'قطعات',st:1,min:1,max:8},merge:{t:'دمج',st:.001,min:.0001,max:.5},shadeang:{t:'زاوية',st:5,min:1,max:180},crease:{t:'طيّة',st:.1,min:0,max:1}};
+const PDEF={extrude:{t:'سحب',st:.01,min:-5,max:5},inset:{t:'إنسِت',st:.01,min:.001,max:5},insdepth:{t:'عمق',st:.01,min:-5,max:5},loopcut:{t:'حلقة',st:.05,min:.05,max:.95},loopcuts:{t:'قطعات',st:1,min:1,max:8},merge:{t:'دمج',st:.001,min:.0001,max:.5},spinang:{t:'زاوية اللف',st:15,min:-360,max:360},spinsteps:{t:'خطوات اللف',st:1,min:1,max:32},shadeang:{t:'زاوية',st:5,min:1,max:180},crease:{t:'طيّة',st:.1,min:0,max:1}};
 const pFlag=(k,def)=>{const v=PV[k];return v===undefined||v===null?def:(+v?1:0)};
 const pFlagSet=(k,v)=>{PV[k]=v?1:0;try{localStorage.setItem(PKEY,JSON.stringify(PV))}catch(e){}};
 const pSync=()=>{if(!bar)return;bar.querySelectorAll('#ed-params input').forEach(i=>{const v=pGet(i.dataset.pk);i.value=v===null?'':String(v)})};
@@ -287,6 +287,16 @@ function bar_(){
  ins.addEventListener('pointercancel',()=>{ipx=null;ipd=false});
  r2.appendChild(ins);
  const bv=document.createElement('button');bv.id='ed-bv';bv.textContent='شطف';r2.appendChild(bv);
+ // spin: the region leaves round the vertical axis through the object's centre, angle and steps from
+ // the bar (defaults 90 in 4). Blender's spin is a modal drag; a phone has no room for that, so the
+ // numbers are set first and the press applies them.
+ {const sp=document.createElement('button');sp.id='ed-sp';sp.textContent='لف';
+  sp.title='لف المنطقة حوالين المحور الرأسي (Spin)';
+  sp.onclick=()=>{const a=pGet('spinang')===null?90:pGet('spinang');
+   const st=pGet('spinsteps')===null?4:pGet('spinsteps');
+   const n=spinSel(a,st,[0,1,0],[0,0,0]);
+   if(!n&&window.alert)alert('اختار وش الأول (وضع الوش) وبعدين لف')};
+  r2.appendChild(sp)}
  // the width handle: press شطف once, then pull the knob. A finger on a button cannot be trusted to
  // drag - the page takes it for a selection or a zoom - so the drag lives on its own element that
  // owns its touch, and the button stays a plain press.
