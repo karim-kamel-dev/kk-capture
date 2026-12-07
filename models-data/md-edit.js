@@ -164,6 +164,8 @@ let PV={};try{PV=JSON.parse(localStorage.getItem(PKEY)||'{}')||{}}catch(e){PV={}
 const pGet=k=>(PV[k]===undefined||PV[k]===null||PV[k]==='')?null:+PV[k];
 const pSet=(k,v)=>{if(v===null||v===undefined||v===''||!isFinite(+v))delete PV[k];else PV[k]=+v;try{localStorage.setItem(PKEY,JSON.stringify(PV))}catch(e){}};
 const PDEF={extrude:{t:'سحب',st:.01,min:-5,max:5},inset:{t:'إنسِت',st:.01,min:.001,max:5},insdepth:{t:'عمق',st:.01,min:-5,max:5},loopcut:{t:'حلقة',st:.05,min:.05,max:.95},merge:{t:'دمج',st:.001,min:.0001,max:.5}};
+const pFlag=(k,def)=>{const v=PV[k];return v===undefined||v===null?def:(+v?1:0)};
+const pFlagSet=(k,v)=>{PV[k]=v?1:0;try{localStorage.setItem(PKEY,JSON.stringify(PV))}catch(e){}};
 const pSync=()=>{if(!bar)return;bar.querySelectorAll('#ed-params input').forEach(i=>{const v=pGet(i.dataset.pk);i.value=v===null?'':String(v)})};
 function hud(){
  const h=document.getElementById('ed-cnt');if(!h)return;
@@ -175,6 +177,7 @@ function bar_(){
  const st=document.createElement('style');st.textContent=`#ed-bar{position:fixed;left:8px;right:8px;bottom:calc(var(--rsH,122px) + env(safe-area-inset-bottom));z-index:79;display:none;flex-direction:column;gap:5px;direction:rtl;padding:5px;border-radius:14px;background:rgba(10,11,13,.93);border:1px solid rgba(255,255,255,.13);box-shadow:0 6px 22px rgba(0,0,0,.45)}
 #ed-bar .row{display:flex;align-items:center;gap:4px;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;-webkit-overflow-scrolling:touch}
 #ed-bar .row::-webkit-scrollbar{display:none}
+#ed-bar #ed-params{flex-wrap:wrap;overflow-x:visible;row-gap:4px}
 #ed-bar button[data-m]{min-width:46px;padding:0 8px;display:flex;align-items:center;justify-content:center}
 #ed-bar button svg{width:17px;height:17px;display:block}
 #ed-bar #ed-tip{position:absolute;top:-27px;right:50%;transform:translateX(50%);background:rgba(10,11,13,.97);border:1px solid rgba(255,255,255,.18);border-radius:8px;padding:3px 10px;font:600 11px system-ui,sans-serif;color:#e6eaf0;opacity:0;transition:opacity .12s;pointer-events:none}
@@ -329,6 +332,14 @@ function bar_(){
   inp.oninput=()=>{if(inp.value===''){pSet(k,null);return}const n=+inp.value;if(!isFinite(n))return;pSet(k,Math.max(d.min,Math.min(d.max,n)))};
   w.appendChild(sp);w.appendChild(inp);r4.appendChild(w);
  });
+ {const mkTog=(id,label,key,def)=>{const b=document.createElement('button');b.id=id;b.textContent=label;
+   const on=()=>!!pFlag(key,def);
+   const paint=()=>{b.classList.toggle('on',on());b.setAttribute('aria-pressed',on()?'true':'false')};
+   b.onclick=()=>{pFlagSet(key,!on());paint();tip.textContent=label+' '+(on()?'شغال':'مقفول');tip.classList.add('on');setTimeout(()=>tip.classList.remove('on'),900)};
+   paint();r4.appendChild(b);return b};
+  mkTog('ed-ieven','تساوي',  'insetEven',1);
+  mkTog('ed-ieach','فردي',   'insetEach',0);
+ }
  bar.appendChild(r4);
  const lp=document.createElement('button');lp.id='ed-lc';lp.textContent='حلقة';
  let lpx=null,lpd=false;
@@ -1101,7 +1112,7 @@ function insetGo(kind,f){
  inKind=kind;
  return kind==='each'?doInset(f===undefined?.24:f):insetRegion(f===undefined?.24:f);
 }
-function insetSel(f){return insetGo('region',f)}
+function insetSel(f){return insetGo(pFlag('insetEach',0)?'each':'region',f)}
 function insetEach(f){return insetGo('each',f)}
 function insetSlide(f){
  if(!inSnap||inObj!==obj||!on)return false;
@@ -1164,7 +1175,7 @@ function insetRegion(fct){
   dir.normalize();
   // even offset: the move runs along the bisector, so the border it makes is sin(half angle) of
   // the move - scale it back up so the number typed is the border width
-  const kEven=MT!==null?2/Math.max(0.7,m0):1;
+  const kEven=(MT!==null&&pFlag('insetEven',1))?2/Math.max(0.7,m0):1;
   const pIn=p.add(dir.multiplyScalar(MT!==null?Math.max(1e-4,MT*kEven):F*avg));
   const DEPR=pGet('insdepth');
   if(DEPR!==null&&n0)pIn.addScaledVector(n0,DEPR);   // depth: raise or lower the inset face
@@ -1577,7 +1588,7 @@ function doInset(fct){
     n1.normalize();n2.normalize();
     const bis=n1.clone().add(n2);
     if(bis.lengthSq()<1e-12)bis.copy(n1);else bis.normalize();
-    const k=1/Math.max(0.35,bis.dot(n1));
+    const k=pFlag('insetEven',1)?1/Math.max(0.35,bis.dot(n1)):1;
     w=p.clone().addScaledVector(bis,Math.min(MT*k,c.distanceTo(p)*0.95));
    } else w=p.clone().add(c.clone().sub(p).multiplyScalar(F));
    const DEP=pGet('insdepth');
