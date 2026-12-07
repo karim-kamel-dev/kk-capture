@@ -2986,6 +2986,8 @@ function subdivideSel(){
    // two cut edges that meet at a corner is Blender's quad_2edge_path (bmo_subdivide.cc:531). Two
    // opposite edges have no pattern in the source, so those keep the fan.
    else if(ci.length===2&&(ci[0]+1)%4===ci[1])oneEdgeFaces.set(fi,{loop,i0:ci[0],kind:2});
+   // three of the four edges is quad_3edge (bmo_subdivide.cc:662)
+   else if(ci.length===3&&(ci[1]+1)%4===ci[2])oneEdgeFaces.set(fi,{loop,i0:ci[0],kind:3});
   });
  }
  // ===== grid fill (Blender: bmo_subdivide_edges, use_grid_fill) =====
@@ -3127,13 +3129,18 @@ function subdivideSel(){
    const ids=[addW(m,core.V[a2].p,uA)];
    for(let i=1;i<=CUTS;i++)ids.push(addW(m,cutArr[i-1],lerp2(uA,uB,i/(CUTS+1))));
    ids.push(addW(m,core.V[b2].p,uB));
-   if(L.kind===2){
+   if(L.kind===2||L.kind===3){
     // the second cut edge carries its own points, so the boundary runs on through them
     const cut2=ptsAlong(b2,c2);if(!cut2)return;
     const uC=uvOf(m,c2);
     for(let i=1;i<=CUTS;i++)ids.push(addW(m,cut2[i-1],lerp2(uB,uC,i/(CUTS+1))));
     ids.push(addW(m,core.V[c2].p,uC));
-    ids.push(addW(m,core.V[d2].p,uvOf(m,d2)));
+    if(L.kind===3){
+     const cut3=ptsAlong(c2,d2);if(!cut3)return;
+     const uD=uvOf(m,d2);
+     for(let i=1;i<=CUTS;i++)ids.push(addW(m,cut3[i-1],lerp2(uC,uD,i/(CUTS+1))));
+     ids.push(addW(m,core.V[d2].p,uD));
+    }else ids.push(addW(m,core.V[d2].p,uvOf(m,d2)));
    }else{
     ids.push(addW(m,core.V[c2].p,uvOf(m,c2)));
     ids.push(addW(m,core.V[d2].p,uvOf(m,d2)));
@@ -3143,7 +3150,21 @@ function subdivideSel(){
    // closes the array, so verts[n+2] is d and verts[n+1] is c; here ids[0] is that first corner, so the
    // same entries are ids[n+3] and ids[n+2].
    const n=CUTS,chords=[];
-   if(L.kind===2){
+   if(L.kind===3){
+    // quad_3edge_split, read line for line: the loop points at the bottom edge join the right edge,
+    // then the top edge joins the right edge, and finally the bottom edge joins the top edge. The
+    // corners of the face are not touched, so the three uncut regions keep their corner.
+    const V=k=>ids[k+1];
+    let add3=0;
+    for(let i=0;i<n;i++){
+     if(i===Math.floor(n/2)){
+      if(n%2!==0)chords.push([V(n-i-1+add3),V(i+n+1)]);
+      add3=n*2+2;
+     }
+     chords.push([V(n-i-1+add3),V(i+n+1)]);
+    }
+    for(let i=0;i<=Math.floor(n/2);i++)chords.push([V(i),V((n-i)+n*2+1)]);
+   }else if(L.kind===2){
     // quad_2edge_split_path: each point on the first cut edge joins the point the same distance from
     // the shared corner on the second one, and the two far corners join as well
     for(let i=0;i<n;i++)chords.push([ids[1+i],ids[2*n+1-i]]);
