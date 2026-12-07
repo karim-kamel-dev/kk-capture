@@ -163,7 +163,7 @@ const PKEY='kk-ed-params';
 let PV={};try{PV=JSON.parse(localStorage.getItem(PKEY)||'{}')||{}}catch(e){PV={}}
 const pGet=k=>(PV[k]===undefined||PV[k]===null||PV[k]==='')?null:+PV[k];
 const pSet=(k,v)=>{if(v===null||v===undefined||v===''||!isFinite(+v))delete PV[k];else PV[k]=+v;try{localStorage.setItem(PKEY,JSON.stringify(PV))}catch(e){}};
-const PDEF={extrude:{t:'سحب',st:.01,min:-5,max:5},inset:{t:'إنسِت',st:.01,min:.001,max:5},insdepth:{t:'عمق',st:.01,min:-5,max:5},loopcut:{t:'حلقة',st:.05,min:.05,max:.95},merge:{t:'دمج',st:.001,min:.0001,max:.5}};
+const PDEF={extrude:{t:'سحب',st:.01,min:-5,max:5},inset:{t:'إنسِت',st:.01,min:.001,max:5},insdepth:{t:'عمق',st:.01,min:-5,max:5},loopcut:{t:'حلقة',st:.05,min:.05,max:.95},loopcuts:{t:'قطعات',st:1,min:1,max:8},merge:{t:'دمج',st:.001,min:.0001,max:.5}};
 const pFlag=(k,def)=>{const v=PV[k];return v===undefined||v===null?def:(+v?1:0)};
 const pFlagSet=(k,v)=>{PV[k]=v?1:0;try{localStorage.setItem(PKEY,JSON.stringify(PV))}catch(e){}};
 const pSync=()=>{if(!bar)return;bar.querySelectorAll('#ed-params input').forEach(i=>{const v=pGet(i.dataset.pk);i.value=v===null?'':String(v)})};
@@ -1014,8 +1014,14 @@ function doLoopCut(t){
   const d=new THREE.Vector3().subVectors(core.V[e.b].p,core.V[e.a].p);
   return d.dot(ref)<0?[e.b,e.a]:[e.a,e.b];
  });
+ // how many loops one press makes. Blender's number_cuts: N loops evenly spaced, then the
+ // position slides them together. With one cut the position is the loop itself, as before.
+ const NC=Math.max(1,Math.min(8,Math.round(pGet('loopcuts')===null?1:pGet('loopcuts'))));
+ const uOf=i=>NC===1?t:Math.max(.02,Math.min(.98,(i+1)/(NC+1)+(t-.5)/(NC+1)));
+ const ptsOf=new Map();
  dirRing.forEach(([a2,b2])=>{const A=core.V[a2].p,B=core.V[b2].p;
-  ptOf.set(BK(a2,b2),A.clone().lerp(B,t))});
+  const arr=[];for(let i=0;i<NC;i++)arr.push(A.clone().lerp(B,uOf(i)));
+  ptsOf.set(BK(a2,b2),arr);ptOf.set(BK(a2,b2),arr[0])});
  core.meshes.forEach(m=>m.updateWorldMatrix(true,false));
  const perMesh=new Map();
  core.meshes.forEach(m=>perMesh.set(m,{verts:[],tris:[],vmap:new Map(),inv:new THREE.Matrix4().copy(m.matrixWorld).invert(),skip:new Set()}));
@@ -1088,8 +1094,20 @@ function doLoopCut(t){
    rec.tris.push({a:-1-ids[0],b:-1-ids[1],c:-1-ids[2],mat,top:1});
    rec.tris.push({a:-1-ids[0],b:-1-ids[2],c:-1-ids[3],mat,top:1});
   };
-  emitQuad(V(loop[cut0]),p0,p1,V(loop[(cut1+1)%4]));
-  emitQuad(p0,V(loop[(cut0+1)%4]),V(loop[cut1]),p1);
+  if(NC>1){
+   const A=ptsOf.get(BK(loop[cut0],loop[(cut0+1)%nn]))||[p0];
+   const Bq=ptsOf.get(BK(loop[cut1],loop[(cut1+1)%nn]))||[p1];
+   if(A.length!==NC||Bq.length!==NC){emitQuad(V(loop[cut0]),p0,p1,V(loop[(cut1+1)%4]));
+    emitQuad(p0,V(loop[(cut0+1)%4]),V(loop[cut1]),p1);}
+   else{
+    emitQuad(V(loop[cut0]),A[0],Bq[0],V(loop[(cut1+1)%4]));
+    for(let i=0;i+1<NC;i++)emitQuad(A[i],A[i+1],Bq[i+1],Bq[i]);
+    emitQuad(A[NC-1],V(loop[(cut0+1)%4]),V(loop[cut1]),Bq[NC-1]);
+   }
+  }else{
+   emitQuad(V(loop[cut0]),p0,p1,V(loop[(cut1+1)%4]));
+   emitQuad(p0,V(loop[(cut0+1)%4]),V(loop[cut1]),p1);
+  }
   F.t.forEach(ti=>{const r2=perMesh.get(core.T[ti].m);if(r2)r2.skip.add(core.T[ti].g)});
  });
  const tops=[];
