@@ -118,7 +118,7 @@ function paintSel(){
  if(fF){root.remove(fF);fF.geometry.dispose();fF=null}
  if(selF.size){
   const a=[];
-  selF.forEach(fi=>{core.F[fi].t.forEach(ti=>{const t=core.T[ti];t.v.forEach(vi=>{const p=core.V[vi].p;a.push(p.x,p.y,p.z)})})});
+  selF.forEach(fi=>{const F0=core.F[fi];if(!F0)return;F0.t.forEach(ti=>{const t=core.T[ti];if(!t)return;t.v.forEach(vi=>{const p=core.V[vi].p;a.push(p.x,p.y,p.z)})})});
   const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(a,3));
   fF=new THREE.Mesh(g,new THREE.MeshBasicMaterial({color:COL.sel,transparent:true,opacity:.4,side:THREE.DoubleSide,depthTest:false,depthWrite:false}));
   fF.renderOrder=11;root.add(fF);
