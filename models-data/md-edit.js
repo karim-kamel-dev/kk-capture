@@ -228,6 +228,12 @@ function bar_(){
  ex.addEventListener('pointerup',()=>{if(epx===null)return;const mv=epd;epx=null;epd=false;if(!mv)extrudeSel()});
  ex.addEventListener('pointercancel',()=>{epx=null;epd=false});
  r2.appendChild(ex);
+ {const exn=document.createElement('button');exn.id='ed-exn';exn.textContent='سحب ⊥';
+  exn.title='سحب على اتجاه النورمال (Extrude Faces Along Normals)';
+  exn.onclick=()=>{const n=extrudeNormalSel();if(!n&&window.alert)alert('اختار وش الأول')};r2.appendChild(exn)}
+ {const exi=document.createElement('button');exi.id='ed-exi';exi.textContent='سحب فردي';
+  exi.title='سحب كل وش لوحده (Extrude Individual Faces)';
+  exi.onclick=()=>{const n=extrudeIndivSel();if(!n&&window.alert)alert('اختار وش الأول')};r2.appendChild(exi)}
  const ins=document.createElement('button');ins.id='ed-in';ins.textContent='إنسِت';
  let ipx=null,ipd=false;
  ins.addEventListener('pointerdown',ev=>{if(!inSnap||inObj!==obj){insetSel()}ipx=ev.clientX;ipd=false;try{ins.setPointerCapture(ev.pointerId)}catch(e){}});
@@ -789,6 +795,30 @@ function extrudeSel(f){
  }
  return doExtrude(f===undefined?.12:f);
 }
+// Blender's "Extrude Faces Along Normals": the region extrude, then every new vert moves along its
+// own vertex normal.
+function extrudeNormalSel(f){
+ if(!selF.size){if(window.alert)alert('اختار وش الأول (وضع الوش) وبعدين سحب');return false}
+ return doExtrude(f===undefined?.12:f,'normal');
+}
+// Blender's "Extrude Individual Faces": every face leaves along its own normal, so the faces come
+// apart instead of moving as one slab. Each face is extruded on its own, one after the other.
+function extrudeIndivSel(f){
+ if(!selF.size){if(window.alert)alert('اختار وش الأول (وضع الوش) وبعدين سحب');return false}
+ const cents=[...selF].map(fi=>{const F=core.F[fi];if(!F)return null;
+  const c=new THREE.Vector3();let k=0;
+  F.t.forEach(ti=>core.T[ti].v.forEach(vi=>{c.add(core.V[vi].p);k++}));
+  return k?c.multiplyScalar(1/k):null}).filter(Boolean);
+ let any=false;
+ cents.forEach(c=>{
+  const cs=core.F.map(F=>{const q=new THREE.Vector3();let k=0;F.t.forEach(ti=>core.T[ti].v.forEach(vi=>{q.add(core.V[vi].p);k++}));return k?q.multiplyScalar(1/k):null});
+  let bi=-1,bd=1e9;cs.forEach((q,i)=>{if(!q)return;const d=q.distanceTo(c);if(d<bd){bd=d;bi=i}});
+  if(bi<0||bd>1e-4)return;
+  selV.clear();selE.clear();selF.clear();selF.add(bi);paintSel();
+  if(doExtrude(f===undefined?.12:f))any=true;
+ });
+ return any;
+}
 function extrudeSlide(f){
  if(!exSnap||exObj!==obj||!on)return false;
  try{exSnap.g.forEach(sn=>{try{sn.m.geometry.dispose()}catch(e){}sn.m.geometry=sn.g.clone()})}catch(e){return false}
@@ -799,7 +829,7 @@ function extrudeSlide(f){
  paintSel();hud();
  return doExtrude(f);
 }
-function doExtrude(frac){
+function doExtrude(frac,mode){
  if(!selF.size){if(window.alert)alert('اختار وش الأول (وضع الوش) وبعدين سحب');return false}
  const sel0=new Set(selF);
  // a room wall is stored twice (inner + outer copy of the same surface): extrude both so the wall moves as one slab
@@ -827,6 +857,34 @@ function doExtrude(frac){
  const MT=pGet('extrude');
  const step=MT!==null?MT:(f0<0?-1:1)*Math.max(.01,lo.distanceTo(hi)*Math.abs(f0));
  const off=dir.clone().multiplyScalar(step);
+ // Along normals: each vert leaves along its own vertex normal instead of the region direction, so
+ // a cylinder thickens evenly and a beveled corner opens instead of shearing. Blender's extrude
+ // along normals runs shrink_fatten on the new verts with "offset even", which divides by how far
+ // the vert's normal leans off the region direction, so the thickness stays the same on slanted
+ // faces. That division is the one line that makes the difference between even and pinched.
+ const vn=new Map();
+ if(mode==='normal'){
+  // every face around the vert counts, not only the selected ones: that is Blender's vertex normal,
+  // and it is what makes a boundary vert of the selection leave radially instead of leaning inwards
+  selTri.forEach(ti=>{const t=core.T[ti];if(!t)return;t.v.forEach(vi=>{if(!vn.has(vi))vn.set(vi,new THREE.Vector3())})});
+  // weighted by the corner angle, not by area: Blender's vertex normal is the angle-weighted
+  // average of the faces around the vert, and area weighting skews a corner whose quads are split
+  // into triangles unevenly (a cube corner leans to the triangle that happens to own it)
+  vn.forEach((q,vi)=>{core.vf[vi].forEach(ti=>{const t=core.T[ti];if(!t)return;
+   const p0=core.V[vi].p;
+   const o2=t.v.filter(x=>x!==vi);
+   if(o2.length<2)return;
+   const u=new THREE.Vector3().subVectors(core.V[o2[0]].p,p0),v2=new THREE.Vector3().subVectors(core.V[o2[1]].p,p0);
+   const ang=u.angleTo(v2);
+   q.addScaledVector(t.n,isFinite(ang)?ang:1e-3)})});
+ }
+ const offFor=cv=>{
+  if(mode!=='normal')return off;
+  const q=vn.get(cv);
+  if(!q||q.lengthSq()<1e-14)return off;
+  const n=q.clone().normalize();
+  return n.multiplyScalar(step/Math.max(.2,Math.abs(n.dot(dir))));
+ };
  core.meshes.forEach(m=>m.updateWorldMatrix(true,false));
  const perMesh=new Map();
  core.meshes.forEach(m=>perMesh.set(m,{verts:[],tris:[],vmap:new Map(),inv3:new THREE.Matrix3().setFromMatrix4(new THREE.Matrix4().copy(m.matrixWorld).invert()),skip:new Set()}));
@@ -846,7 +904,7 @@ function doExtrude(frac){
  // the moved face: the original one is dropped, this replaces it
  selTri.forEach(ti=>{
   const t=core.T[ti];const rec=perMesh.get(t.m);if(!rec)return;
-  const tri=t.v.map(cv=>mkVert(t.m,cv));
+  const tri=t.v.map(cv=>mkVert(t.m,cv,offFor(cv)));
   if(tri.some(i=>i<0))return;
   const UVs=triUVof(t.m,t.g);
   rec.tris.push({a:-1-tri[0],b:-1-tri[1],c:-1-tri[2],mat:matOf(t.m,t.g),top:1,uv:UVs||null});
@@ -2532,7 +2590,7 @@ function bevelSel(){
  return true;
 }
 
-window.edApi={enter,exit,isOn:()=>on,cur:()=>obj,mode:()=>mode,setMode,tapAt,extrude:extrudeSel,extrudeslide:extrudeSlide,inset:insetSel,inseteach:insetEach,insetregion:insetRegion,merge:mergeByDistance,shade:shadeSel,weld:weldTJunctions,del:deleteSel,dissolve:dissolveFaces,insetslide:insetSlide,bevel:bevelSel,loopcut:loopCutSel,loopslide:loopSlide,lock:(a)=>{lockAxis=a||null;paintBar();return lockAxis},lockAxis:()=>lockAxis,screen:()=>core?core.V.map(v=>{const s=scr(v.p);return [Math.round(s.x),Math.round(s.y)]}):[],pts:()=>selVerts().map(i=>({i,p:core.V[i].p.toArray().map(v=>+v.toFixed(3))})),moves:()=>window.__edMoves||0,tj:()=>{if(!core)return 0;let n=0;const ab=new THREE.Vector3(),ap=new THREE.Vector3();core.E.forEach(e=>{const A=core.V[e.a].p,B=core.V[e.b].p;ab.subVectors(B,A);const L2=ab.lengthSq();if(L2<1e-12)return;core.V.forEach((v,i)=>{if(i===e.a||i===e.b)return;const t=ap.subVectors(v.p,A).dot(ab)/L2;if(t<=.02||t>=.98)return;const q=A.clone().addScaledVector(ab,t);if(q.distanceTo(v.p)<1.5e-3)n++})});return n},dragpx:()=>({loop:(lcSnap&&lcSnap.px)||0,inset:(inSnap&&inSnap.px)||0}),faces:()=>core?core.F.map((f,i)=>({i,n:f.n.toArray().map(v=>+v.toFixed(2))})):[],fcent:()=>core?core.F.map(F=>{const c=new THREE.Vector3();let k=0;F.t.forEach(ti=>core.T[ti].v.forEach(vi=>{c.add(core.V[vi].p);k++}));return k?[+(c.x/k).toFixed(3),+(c.y/k).toFixed(3),+(c.z/k).toFixed(3)]:null}):[],selVset:(arr)=>{selV.clear();(arr||[]).forEach(i=>{if(core&&core.V[i])selV.add(i)});paintSel();hud();return selV.size},selFset:(arr)=>{selF.clear();(arr||[]).forEach(i=>{if(core&&core.F[i])selF.add(i)});paintSel();hud();return selF.size},selEset:(arr)=>{selE.clear();(arr||[]).forEach(i=>{if(core&&core.E[i])selE.add(i)});paintSel();hud();return selE.size},edges:()=>core?core.E.map(e=>({a:e.a,b:e.b})):[],state:()=>({on,mode,obj:obj&&obj.userData&&obj.userData.name,v:selV.size,e:selE.size,f:selF.size,V:core?core.V.length:0,E:core?core.E.length:0,F:core?core.F.length:0,T:core?core.T.length:0}),clearSel,snap:(on_,fix)=>{if(on_!==undefined)snapOn=!!on_;if(fix!==undefined)snapFix=+fix||0;paintSnap();return {on:snapOn,step:snapStep()}},snapState:()=>({on:snapOn,fix:snapFix,step:snapStep(),last:window.__snapLast||null}),cursor:()=>({on:window.cur3.on,p:window.cur3.p.toArray().map(v=>+v.toFixed(3)),armed:curArm}),arm:(v)=>{curArm=!!v;paintCur();return curArm},place:(x,y)=>{const r=placeCursor(x,y);if(r)curArm=false;paintCur();return {ok:r,p:window.cur3.p.toArray().map(v=>+v.toFixed(3))}},dragTest:(sx,sy,tx,ty)=>{if(!hitSel(sx,sy)||!startMove(sx,sy))return null;applyMove(tx,ty);const p=selVerts().map(i=>core.V[i].p.toArray().map(v=>+v.toFixed(3)));const l=window.__snapLast||null;dragMv=null;return {p,last:l}}};
+window.edApi={enter,exit,isOn:()=>on,cur:()=>obj,mode:()=>mode,setMode,tapAt,extrude:extrudeSel,extrudeslide:extrudeSlide,extrudenorm:extrudeNormalSel,extrudeindiv:extrudeIndivSel,inset:insetSel,inseteach:insetEach,insetregion:insetRegion,merge:mergeByDistance,shade:shadeSel,weld:weldTJunctions,del:deleteSel,dissolve:dissolveFaces,insetslide:insetSlide,bevel:bevelSel,loopcut:loopCutSel,loopslide:loopSlide,lock:(a)=>{lockAxis=a||null;paintBar();return lockAxis},lockAxis:()=>lockAxis,screen:()=>core?core.V.map(v=>{const s=scr(v.p);return [Math.round(s.x),Math.round(s.y)]}):[],pts:()=>selVerts().map(i=>({i,p:core.V[i].p.toArray().map(v=>+v.toFixed(3))})),moves:()=>window.__edMoves||0,tj:()=>{if(!core)return 0;let n=0;const ab=new THREE.Vector3(),ap=new THREE.Vector3();core.E.forEach(e=>{const A=core.V[e.a].p,B=core.V[e.b].p;ab.subVectors(B,A);const L2=ab.lengthSq();if(L2<1e-12)return;core.V.forEach((v,i)=>{if(i===e.a||i===e.b)return;const t=ap.subVectors(v.p,A).dot(ab)/L2;if(t<=.02||t>=.98)return;const q=A.clone().addScaledVector(ab,t);if(q.distanceTo(v.p)<1.5e-3)n++})});return n},dragpx:()=>({loop:(lcSnap&&lcSnap.px)||0,inset:(inSnap&&inSnap.px)||0}),faces:()=>core?core.F.map((f,i)=>({i,n:f.n.toArray().map(v=>+v.toFixed(2))})):[],fcent:()=>core?core.F.map(F=>{const c=new THREE.Vector3();let k=0;F.t.forEach(ti=>core.T[ti].v.forEach(vi=>{c.add(core.V[vi].p);k++}));return k?[+(c.x/k).toFixed(3),+(c.y/k).toFixed(3),+(c.z/k).toFixed(3)]:null}):[],selVset:(arr)=>{selV.clear();(arr||[]).forEach(i=>{if(core&&core.V[i])selV.add(i)});paintSel();hud();return selV.size},selFset:(arr)=>{selF.clear();(arr||[]).forEach(i=>{if(core&&core.F[i])selF.add(i)});paintSel();hud();return selF.size},selEset:(arr)=>{selE.clear();(arr||[]).forEach(i=>{if(core&&core.E[i])selE.add(i)});paintSel();hud();return selE.size},edges:()=>core?core.E.map(e=>({a:e.a,b:e.b})):[],state:()=>({on,mode,obj:obj&&obj.userData&&obj.userData.name,v:selV.size,e:selE.size,f:selF.size,V:core?core.V.length:0,E:core?core.E.length:0,F:core?core.F.length:0,T:core?core.T.length:0}),clearSel,snap:(on_,fix)=>{if(on_!==undefined)snapOn=!!on_;if(fix!==undefined)snapFix=+fix||0;paintSnap();return {on:snapOn,step:snapStep()}},snapState:()=>({on:snapOn,fix:snapFix,step:snapStep(),last:window.__snapLast||null}),cursor:()=>({on:window.cur3.on,p:window.cur3.p.toArray().map(v=>+v.toFixed(3)),armed:curArm}),arm:(v)=>{curArm=!!v;paintCur();return curArm},place:(x,y)=>{const r=placeCursor(x,y);if(r)curArm=false;paintCur();return {ok:r,p:window.cur3.p.toArray().map(v=>+v.toFixed(3))}},dragTest:(sx,sy,tx,ty)=>{if(!hitSel(sx,sy)||!startMove(sx,sy))return null;applyMove(tx,ty);const p=selVerts().map(i=>core.V[i].p.toArray().map(v=>+v.toFixed(3)));const l=window.__snapLast||null;dragMv=null;return {p,last:l}}};
 // keep the object's shading through edits: every op rebuilds the geometry (see reapplyShade)
 ['extrude','extrudeslide','inset','inseteach','insetregion','merge','weld','del','dissolve','insetslide','bevel','loopcut','loopslide'].forEach(k=>{
  const f=window.edApi[k];
