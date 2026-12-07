@@ -1,6 +1,6 @@
 # panels-detach status — where the panel decoupling stands
 
-Branch `panels-detach`, off `866956d`. Head at the time of writing: `af77feb`.
+Branch `panels-detach`, off `866956d`. Head at the time of writing: `d88c6c2`.
 Local only: nothing pushed, nothing merged, nothing deployed. `main` is still `9bee949`.
 
 ## Rules this branch works under (from Karim)
@@ -93,8 +93,16 @@ The harness scripts are not in the repo; they live beside the working copy and a
 | 1 | cull what is outside the view | done, `879fe5f` — characters/wigs/outfits cull with a x2 bounding sphere, behind the "قص خارج الكادر" toggle in the quality panel. Measured: one off-screen character drops from 5 calls / 13,746 tris to 3 calls / 2 tris. In view from 4 angles, and while playing Walk, it stays at 18 calls / 14,758 tris (no pop-out). |
 | 2 | character shadow as a blob | done, `5113903` — characters, wigs and outfits no longer cast into the shadow map; the blob shadow (`addShadow`) carries them. Measured on a full character with wig and outfit: 10 meshes, 0 casting, 1 blob plane. |
 | 3 | auto-select the new faces after a bevel | **already the behaviour, no code change needed.** Measured on a cube: single-edge bevel → the selected face has a diagonal normal (-0.71, 0, -0.71), i.e. the new chamfer; full-cube bevel (12 edges) → 26 faces, 20 selected, all 20 diagonal, 0 axis-aligned. Blender does the same thing by tagging the faces it creates so the operator can select them (`bmesh_bevel.cc`, "so the operator can select newly created geometry"). |
-| 4 | reset-to-original button | not started |
+| 4 | reset-to-original button | done, `d88c6c2` — every added object (built-in shape, catalog model, character) snapshots its mesh geometries plus position/rotation/scale on add; the edit tab gets a `رجوع للأصل` action that restores all of it, clears the edited flag and re-enters edit mode. Measured: box 120 verts → bevel 109 verts (3 of 5 mesh geometries changed) → revert 120 verts, every position array byte-identical to the snapshot, transform back to 0,0,0 / 0 / 1, and the internal scale back to 1 so the next `كبّر` step is 1.1, not 1.54. Character: moved to 2,0,1 rot 1.1 → revert to spawn -0.6,0,0.4 rot 0. |
 | 5 | undo must not merge two nearby edits | done, `9ce7ffa` — `flush()` runs before every gesture; two edits 60ms apart are two steps (baseline merged them into one). |
+
+### Open question for Karim: bevel face selection
+
+Item 3 measures as correct on a cube (single-edge and full-cube bevel), so no code was changed. If he
+still has a case where the faces he expects after a bevel are not the ones that end up selected, the
+case itself is what is missing: which object (a room shape, a catalog model, a character mesh, an
+imported GLB), which edge or edges he bevels, and what he expects to be selected afterwards. With that
+I can reproduce it instead of guessing at the rule.
 
 ### Temporary measurement hooks
 
