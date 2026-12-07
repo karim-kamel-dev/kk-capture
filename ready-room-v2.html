@@ -1731,13 +1731,22 @@ function faceBuild(G,buf){const c=G.userData.ch,o=c.o;return new Promise((ok,no)
  const st={holder,base,mesh:fm,mat,geo,sAuto,head,hs:hs.clone(),demo:false,morph:{}};c.face=st;FCUR.cur=G;
  faceEdges();facePlace();faceMorphUI();const _tc=faceTone(st);if(_tc){$('fbc').value='#'+_tc.getHexString();if($('fbody').classList.contains('on'))bodyToneRefresh(G,_tc)}
  $('ftools').style.display='flex';$('finfo').textContent='رأس الشخصية '+(hs.x*100).toFixed(1)+'سم عرض · حجم الوش تلقائي x'+sAuto.toFixed(4)+' · '+(fm.morphTargetInfluences?fm.morphTargetInfluences.length:0)+' تعبير';ok(st)}catch(ex){no(ex)}},e=>no(e)))}
-function faceEdges(){const G=FCUR.cur;if(!G||!G.userData.ch.face)return;const st=G.userData.ch.face,al=faceEdgeAlpha(st.geo,+$('fe').value),n=al.length,col=new Float32Array(n*4);for(let i=0;i<n;i++){col[i*4]=col[i*4+1]=col[i*4+2]=1;col[i*4+3]=al[i]}st.geo.setAttribute('color',new THREE.BufferAttribute(col,4));st.mat.needsUpdate=true}
-function facePlace(){const G=FCUR.cur;if(!G||!G.userData.ch.face)return;const st=G.userData.ch.face,d=Math.PI/180;
- const m=new THREE.Matrix4().compose(new THREE.Vector3(+$('fx').value,+$('fy').value,+$('fz').value),new THREE.Quaternion().setFromEuler(new THREE.Euler($('frx').value*d,$('fry').value*d+(st.flip?Math.PI:0),$('frz').value*d,'XYZ')),new THREE.Vector3(+$('fs').value*+$('fsx').value,+$('fs').value*+$('fsy').value,+$('fs').value));
- const full=st.base.clone().multiply(m);full.decompose(st.holder.position,st.holder.quaternion,st.holder.scale);$('fsv').textContent=(+$('fs').value).toFixed(2)}
-['fs','fsx','fsy','fx','fy','fz','frx','fry','frz'].forEach(id=>$(id).oninput=facePlace);$('fe').oninput=faceEdges;
-$('ftc').oninput=e=>{const G=FCUR.cur;if(G&&G.userData.ch.face)G.userData.ch.face.mat.color.set(e.target.value)};
-$('ffl').onclick=()=>{const G=FCUR.cur;if(G&&G.userData.ch.face){const st=G.userData.ch.face;st.flip=!st.flip;facePlace()}};
+function faceEdges(){const G=FCUR.cur;if(!G||!G.userData.ch.face)return;const st=G.userData.ch.face,al=faceEdgeAlpha(st.geo,FT.edges),n=al.length,col=new Float32Array(n*4);for(let i=0;i<n;i++){col[i*4]=col[i*4+1]=col[i*4+2]=1;col[i*4+3]=al[i]}st.geo.setAttribute('color',new THREE.BufferAttribute(col,4));st.mat.needsUpdate=true}
+function facePlace(){ftPaint();const G=FCUR.cur;if(!G||!G.userData.ch.face)return;const st=G.userData.ch.face,d=Math.PI/180;
+ const m=new THREE.Matrix4().compose(new THREE.Vector3(FT.x,FT.y,FT.z),new THREE.Quaternion().setFromEuler(new THREE.Euler(FT.rx*d,FT.ry*d+(st.flip?Math.PI:0),FT.rz*d,'XYZ')),new THREE.Vector3(FT.s*FT.sx,FT.s*FT.sy,FT.s));
+ const full=st.base.clone().multiply(m);full.decompose(st.holder.position,st.holder.quaternion,st.holder.scale)}
+const FT={x:+$('fx').value,y:+$('fy').value,z:+$('fz').value,rx:+$('frx').value,ry:+$('fry').value,rz:+$('frz').value,s:+$('fs').value,sx:+$('fsx').value,sy:+$('fsy').value,edges:+$('fe').value,color:$('ftc').value};
+function ftPaint(){const sv=(id,v)=>{const e=$(id);if(e&&e.value!==String(v))e.value=v};sv('fx',FT.x);sv('fy',FT.y);sv('fz',FT.z);sv('frx',FT.rx);sv('fry',FT.ry);sv('frz',FT.rz);sv('fs',FT.s);sv('fsx',FT.sx);sv('fsy',FT.sy);sv('fe',FT.edges);
+ const t=$('fsv');if(t)t.textContent=(+FT.s).toFixed(2);const c=$('ftc');if(c&&c.value!==FT.color)c.value=FT.color}
+function ftSet(k,v){FT[k]=v;facePlace()}
+function ftEdge(v){FT.edges=v;ftPaint();faceEdges()}
+function ftColor(v){FT.color=v;ftPaint();const G=FCUR.cur;if(G&&G.userData.ch.face)G.userData.ch.face.mat.color.set(v)}
+function ftFlip(){const G=FCUR.cur;if(G&&G.userData.ch.face){const st=G.userData.ch.face;st.flip=!st.flip;facePlace()}}
+window.ftApi={set:ftSet,edge:ftEdge,color:ftColor,flip:ftFlip,state:()=>({ft:{...FT},ui:{fx:+$('fx').value,fy:+$('fy').value,fz:+$('fz').value,frx:+$('frx').value,fry:+$('fry').value,frz:+$('frz').value,fs:+$('fs').value,fsx:+$('fsx').value,fsy:+$('fsy').value,fe:+$('fe').value,fsv:$('fsv').textContent,ftc:$('ftc').value},holder:(()=>{const G=FCUR.cur;if(!G||!G.userData.ch.face)return null;const h=G.userData.ch.face.holder;return {p:h.position.toArray().map(v=>+v.toFixed(4)),s:+h.scale.x.toFixed(4),q:h.quaternion.toArray().map(v=>+v.toFixed(4)),flip:!!G.userData.ch.face.flip,color:G.userData.ch.face.mat.color.getHex()}})()})};
+[['fs','s'],['fsx','sx'],['fsy','sy'],['fx','x'],['fy','y'],['fz','z'],['frx','rx'],['fry','ry'],['frz','rz']].forEach(([id,k])=>$(id).oninput=()=>ftSet(k,+$(id).value));
+$('fe').oninput=()=>ftEdge(+$('fe').value);
+$('ftc').oninput=e=>ftColor(e.target.value);
+$('ffl').onclick=ftFlip;ACT['#ffl']=ftFlip;
 function faceMorphUI(){const L=$('fmorph');L.innerHTML='';const G=FCUR.cur;if(!G||!G.userData.ch.face)return;const m=G.userData.ch.face.mesh,dict=m.morphTargetDictionary||{};const names=Object.keys(dict);
  const order=FACEPRI.filter(n=>n in dict).concat(names.filter(n=>!FACEPRI.includes(n))).slice(0,7);
  order.forEach(n=>{const l=document.createElement('label');l.textContent=n;const r=document.createElement('input');r.type='range';r.min=0;r.max=1;r.step=.01;r.dataset.n=n;r.value=m.morphTargetInfluences[dict[n]]||0;r.style.cssText='width:100%;padding:0';r.oninput=()=>{m.morphTargetInfluences[dict[n]]=+r.value};l.appendChild(r);L.appendChild(l)})}
