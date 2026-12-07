@@ -1834,6 +1834,8 @@ $('cpick').onchange=()=>{CHS.pick=+$('cpick').value};
 $('cpadd').onclick=cpAddChar;ACT['#cpadd']=cpAddChar;
 window.addDressed=addDressed;window.PCAT=PCHARS;
 const WIGS=[['casual','كاجوال'],['punk','بنك'],['suit','رسمي'],['wpunk','بنك بنات'],['witch','ساحرة'],['adv','قصير']];
+const HS={scale:+$('wsc').value,color:$('wc').value};
+function hPaint(){const sv=(id,v)=>{const e=$(id);if(e&&e.value!==String(v))e.value=v};sv('wsc',HS.scale);const cc=$('wc');if(cc&&cc.value!==HS.color)cc.value=HS.color}
 WIGS.forEach(([id,n],i)=>{const b=document.createElement('button');b.textContent=n;b.onclick=()=>{const G=chSel();if(!G){$('cinfo').textContent='ضيف شخصية الأول';return}wigSet(G,i)};$('wigs').appendChild(b)});
 function loadWig(i,cb){window.WGB=window.WGB||{};if(WGB[i]!=null)return cb(WGB[i]);
  loadScript('models-data/md-w'+i+'.js').then(()=>{const b=atob((window.WG||{})[i]),u=new Uint8Array(b.length);for(let k=0;k<b.length;k++)u[k]=b.charCodeAt(k);WGB[i]=u.buffer;cb(WGB[i])}).catch(()=>$('cinfo').textContent='مقدرتش أحمّل الباروكة (models-data/md-w*.js ناقصة)')}
@@ -1845,14 +1847,19 @@ function wigSet(G,i){const c=G.userData.ch;$('cinfo').textContent='بيحمّل�
  const hm=headMetrics(c.o,head),hs=hm.box.getSize(new THREE.Vector3()),hc=hm.box.getCenter(new THREE.Vector3());
  const holder=new THREE.Group();holder.position.copy(hc);holder.scale.setScalar(hs.x);c.o.add(holder);holder.updateMatrixWorld(true);head.attach(holder);const _wb=holder.matrix.clone();c.wigBase=_wb;
  const wig=gl.scene;wig.traverse(m=>{if(m.isMesh){m.material=m.material.clone();m.castShadow=true;m.frustumCulled=false}});holder.add(wig);
- c.wig={holder,wig};const _wv=+$('wsc').value;if(_wv!==1){const m=c.wigBase.clone().multiply(new THREE.Matrix4().makeScale(_wv,_wv,_wv));m.decompose(holder.position,holder.quaternion,holder.scale)}
+ c.wig={holder,wig};const _wv=HS.scale;if(_wv!==1){const m=c.wigBase.clone().multiply(new THREE.Matrix4().makeScale(_wv,_wv,_wv));m.decompose(holder.position,holder.quaternion,holder.scale)}
  saved.forEach(([b,p,q,s2])=>{b.position.copy(p);b.quaternion.copy(q);b.scale.copy(s2)});c.o.updateMatrixWorld(true);
  $('cinfo').textContent='الباروكة اتركّبت ✔'},e=>{$('cinfo').textContent='فشل تركيب الباروكة'}))}
-function wigColor(G){const c=G.userData.ch;if(!c.wig)return;const col=new THREE.Color($('wc').value);c.wig.wig.traverse(m=>{if(m.isMesh)m.material.color.set(col)})}
+function wigColor(G){const c=G.userData.ch;if(!c.wig)return;const col=new THREE.Color(HS.color);c.wig.wig.traverse(m=>{if(m.isMesh)m.material.color.set(col)})}
 function wigRemove(G){const c=G&&G.userData.ch;if(!c||!c.wig)return;c.wig.holder.parent&&c.wig.holder.parent.remove(c.wig.holder);c.wig=null}
-$('wc').oninput=()=>{const G=chSel();if(G)wigColor(G)};
-$('wsc').oninput=()=>{const G=chSel(),c=G&&G.userData.ch;if(!c||!c.wig)return;const m=c.wigBase.clone().multiply(new THREE.Matrix4().makeScale(+$('wsc').value,+$('wsc').value,+$('wsc').value));m.decompose(c.wig.holder.position,c.wig.holder.quaternion,c.wig.holder.scale)};
-$('wrm').onclick=()=>wigRemove(chSel());
+function wscSet(v){HS.scale=v;hPaint();const G=chSel(),c=G&&G.userData.ch;if(!c||!c.wig)return;const m=c.wigBase.clone().multiply(new THREE.Matrix4().makeScale(v,v,v));m.decompose(c.wig.holder.position,c.wig.holder.quaternion,c.wig.holder.scale)}
+function wcSet(v){HS.color=v;hPaint();const G=chSel();if(G)wigColor(G)}
+function wigRemoveSel(){const G=chSel();if(G)wigRemove(G)}
+function fitRemoveSel(){const G=chSel();fitRemove(G);$('cinfo').textContent='الهدوم اتشالت'}
+$('wc').oninput=()=>wcSet($('wc').value);
+$('wsc').oninput=()=>wscSet(+$('wsc').value);
+$('wrm').onclick=wigRemoveSel;ACT['#wrm']=wigRemoveSel;
+window.hairApi={scale:wscSet,color:wcSet,removeWig:wigRemoveSel,removeFit:fitRemoveSel,state:()=>({hs:{...HS},ui:{wsc:+$('wsc').value,wc:$('wc').value},wig:(()=>{const G=chSel();const c=G&&G.userData.ch;if(!c||!c.wig)return null;const h=c.wig.holder;let col=null;c.wig.wig.traverse(m=>{if(m.isMesh&&col==null)col=m.material.color.getHex()});return {s:+h.scale.x.toFixed(4),p:h.position.toArray().map(v=>+v.toFixed(4)),color:col}})(),fits:(()=>{const G=chSel();const c=G&&G.userData.ch;return c&&c.fits?c.fits.length:0})()})};
 const FITS=[['casual','كاجوال'],['punk','بنك'],['suit','بدلة'],['adv','مغامرة'],['wpunk','بنك بنات'],['witch','ساحرة']];
 FITS.forEach(([id,n],i)=>{const b=document.createElement('button');b.textContent=n;b.onclick=()=>{const G=chSel();if(!G){$('cinfo').textContent='ضيف شخصية الأول';return}fitSet(G,i)};$('fits').appendChild(b)});
 const OCHUNKS=[3,2,2,3,3,2];
@@ -1889,7 +1896,7 @@ function fitSet(G,i){const c=G.userData.ch;$('cinfo').textContent='بيحمّل�
   src.parent.add(sm);sm.bind(src.skeleton,src.bindMatrix);made.push(sm)});
  if(!made.length){$('cinfo').textContent='ملف الهدوم مفيهوش سكينينج';return}
  c.fits=made;hideCovered(c,made);$('cinfo').textContent='الهدوم اتركّبت ✔'},e=>{$('cinfo').textContent='فشل تركيب الهدوم'}))}
-$('orm').onclick=()=>{fitRemove(chSel());$('cinfo').textContent='الهدوم اتشالت'};
+$('orm').onclick=fitRemoveSel;ACT['#orm']=fitRemoveSel;
 window.fitSet=fitSet;window.fitRemove=fitRemove;
 window.faceBuild=faceBuild;window.FCUR=FCUR;window.bodyTone=bodyTone;window.wigSet=wigSet;
 const PAN=[['faces','bf'],['lp','bli'],['qp','bq'],['vp','bvid'],['kp','bcam'],['cp','bchar']];
