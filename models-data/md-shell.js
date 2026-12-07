@@ -262,7 +262,7 @@ function setFab(p){if(p)phase=p;const f=fabInfo(),k=phase+f.l;if(k===fabKey)retu
 let fabAct=()=>{};
 fab.onclick=e=>{e.stopPropagation();fabAct()};
 // adoption of floating panels into the sheet
-const SKIP=new Set(['rs','ku','top','bot','kksvtoast','kksvbar','vwbar','kk-tlg','ku-set','scanov','rs-vm','rs-prog','lkp','kp','cp','xout','xo-chip','edopen','ed-bar','ed-cnt']);
+const SKIP=new Set(['rs','ku','top','bot','kksvtoast','kksvbar','vwbar','kk-tlg','ku-set','scanov','rs-vm','rs-prog','lkp','cp','xout','xo-chip','edopen','ed-bar','ed-cnt']);
 const seen=new WeakSet();
 function adopt(){
  const v=document.getElementById('vwbar');if(v&&v.parentElement!==vw)vw.appendChild(v);
