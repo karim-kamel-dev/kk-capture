@@ -3016,11 +3016,15 @@ function bridgeSel(){
  const tri=(x,y,z)=>{rec.push({a:x,b:y,c:z,mat,top:0})};
  const quad=(a,b,c,d)=>{if(!flip){tri(a,b,c);tri(a,c,d)}else{tri(a,c,b);tri(a,d,c)}};
  for(let i=0;i<segs;i++){const j=(i+1)%n;quad(A[i],A[j],order[j],order[i])}
- const tops=[];
- commitMesh(mesh,[],rec,null).forEach(t=>tops.push(t));
+ // commitMesh returns only the triangles flagged top, and a bridge quad is not one, so remember where
+ // the new triangles land in the buffer instead: they are appended after the ones already there
+ const gBefore=mesh.geometry.index?mesh.geometry.index.count/3:0;
+ commitMesh(mesh,[],rec,null);
+ const gAfter=mesh.geometry.index?mesh.geometry.index.count/3:0;
  core=buildCore(core.meshes);paintBase();
  const want=new Set();
- tops.forEach(t=>{const ti=core.T.findIndex(x=>x.m===t.m&&x.g===t.fi);if(ti>=0)want.add(core.fOf[ti])});
+ core.T.forEach(t=>{if(t.m===mesh&&t.g>=gBefore&&t.g<gAfter)want.add(core.fOf[t.g===undefined?-1:core.T.indexOf(t)])});
+ if(!want.size)core.T.forEach((t,ti)=>{if(t.m===mesh&&t.g>=gBefore&&t.g<gAfter)want.add(core.fOf[ti])});
  selV.clear();selE.clear();selF.clear();want.forEach(f=>selF.add(f));
  setMode('f');paintSel();hud();
  if(obj)obj.userData.edited=true;
