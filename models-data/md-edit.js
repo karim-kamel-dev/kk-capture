@@ -157,6 +157,14 @@ function tapAt(x,y){
  const i=pickFace(x,y);if(i<0){clearSel();return}selF.has(i)?selF.delete(i):selF.add(i);paintSel();hud();
 }
 
+// ---- one typed value per tool, in metres, remembered across sessions (audit item 1) ----
+// Blank means the tool keeps its own automatic value, so nothing that worked before moves.
+const PKEY='kk-ed-params';
+let PV={};try{PV=JSON.parse(localStorage.getItem(PKEY)||'{}')||{}}catch(e){PV={}}
+const pGet=k=>(PV[k]===undefined||PV[k]===null||PV[k]==='')?null:+PV[k];
+const pSet=(k,v)=>{if(v===null||v===undefined||v===''||!isFinite(+v))delete PV[k];else PV[k]=+v;try{localStorage.setItem(PKEY,JSON.stringify(PV))}catch(e){}};
+const PDEF={extrude:{t:'سحب',st:.01,min:-5,max:5}};
+const pSync=()=>{if(!bar)return;bar.querySelectorAll('#ed-params input').forEach(i=>{const v=pGet(i.dataset.pk);i.value=v===null?'':String(v)})};
 function hud(){
  const h=document.getElementById('ed-cnt');if(!h)return;
  const n=mode==='v'?selV.size:mode==='e'?selE.size:selF.size;
@@ -214,7 +222,7 @@ function bar_(){
  ex.addEventListener('pointerdown',ev=>{if(!exSnap||exObj!==obj){extrudeSel()}epx=ev.clientX;epd=false;try{ex.setPointerCapture(ev.pointerId)}catch(e){}});
  ex.addEventListener('pointermove',ev=>{if(epx===null)return;const dx=ev.clientX-epx;
   if(Math.abs(dx)>4)epd=true;
-  if(epd){const f=Math.max(.01,Math.min(.9,.12+dx/Math.max(40,(exSnap&&exSnap.px)||180)));extrudeSlide(f)}});
+  if(epd){if(pGet('extrude')!==null){pSet('extrude',null);pSync()}const f=Math.max(.01,Math.min(.9,.12+dx/Math.max(40,(exSnap&&exSnap.px)||180)));extrudeSlide(f)}});
  ex.addEventListener('pointerup',()=>{if(epx===null)return;const mv=epd;epx=null;epd=false;if(!mv)extrudeSel()});
  ex.addEventListener('pointercancel',()=>{epx=null;epd=false});
  r2.appendChild(ex);
@@ -309,6 +317,19 @@ function bar_(){
   paint();r3.appendChild(cl)}
  bar.appendChild(r3);
  bar.appendChild(bvw);
+ // one row of typed values, one field per tool that takes one. Blank = that tool's own default.
+ const r4=document.createElement('div');r4.className='row';r4.id='ed-params';
+ Object.keys(PDEF).forEach(k=>{
+  const d=PDEF[k];
+  const w=document.createElement('label');w.className='num';
+  const sp=document.createElement('span');sp.textContent=d.t;
+  const inp=document.createElement('input');inp.type='number';inp.inputMode='decimal';
+  inp.step=String(d.st);inp.min=String(d.min);inp.max=String(d.max);inp.placeholder='تلقائي';inp.dataset.pk=k;
+  const v=pGet(k);inp.value=v===null?'':String(v);
+  inp.oninput=()=>{if(inp.value===''){pSet(k,null);return}const n=+inp.value;if(!isFinite(n))return;pSet(k,Math.max(d.min,Math.min(d.max,n)))};
+  w.appendChild(sp);w.appendChild(inp);r4.appendChild(w);
+ });
+ bar.appendChild(r4);
  const lp=document.createElement('button');lp.id='ed-lc';lp.textContent='حلقة';
  let lpx=null,lpd=false;
  lp.addEventListener('pointerdown',ev=>{if(!lcSnap||lcObj!==obj){loopCutSel(.5)}lpx=ev.clientX;lpd=false;try{lp.setPointerCapture(ev.pointerId)}catch(e){}});
@@ -779,7 +800,8 @@ function doExtrude(frac){
  // keep the sign: a negative fraction has to pull the face inward, and clamping it to .01 made
  // an inward extrude impossible
  const f0=(frac===undefined||frac===null)?.12:(frac<0?-1:1)*Math.max(.01,Math.min(.9,Math.abs(frac)));
- const step=(f0<0?-1:1)*Math.max(.01,lo.distanceTo(hi)*Math.abs(f0));
+ const MT=pGet('extrude');
+ const step=MT!==null?MT:(f0<0?-1:1)*Math.max(.01,lo.distanceTo(hi)*Math.abs(f0));
  const off=dir.clone().multiplyScalar(step);
  core.meshes.forEach(m=>m.updateWorldMatrix(true,false));
  const perMesh=new Map();
