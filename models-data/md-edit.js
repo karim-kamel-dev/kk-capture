@@ -1026,7 +1026,7 @@ function doExtrude(frac,mode){
  // edges of the selection that still have a face outside it: bridge old edge to moved edge
  const em=new Map();
  core.T.forEach((t,ti)=>{for(let k=0;k<3;k++){const a=t.v[k],b=t.v[(k+1)%3],kk=a<b?a+'_'+b:b+'_'+a;
-  let r=em.get(kk);if(!r){r={out:false,n:0};em.set(kk,r)}r.n++;if(!selTri.has(ti))r.out=true}});
+  let r=em.get(kk);if(!r){r={out:false,n:0,fs:new Set()};em.set(kk,r)}r.n++;if(!selTri.has(ti))r.out=true;r.fs.add(core.fOf[ti])}});
  selTri.forEach(ti=>{
   const t=core.T[ti];const rec=perMesh.get(t.m);if(!rec)return;
   for(let k=0;k<3;k++){
@@ -1035,11 +1035,20 @@ function doExtrude(frac,mode){
    // bridged to it, and an edge on the mesh boundary (used by one triangle only, the selected one)
    // gets one too - otherwise extruding a face that sits on the border leaves the bump open, which
    // is what a single cell of a flat grid did (open edges 16 -> 18)
-   if(!r||(!r.out&&r.n!==1))continue;
+   // the face's own internal edges (the diagonal of a quad) never get a wall
+   if(r&&r.n>1&&r.fs.size===1)continue;
+   // individual faces: each face leaves on its own, so EVERY edge of the face gets its wall, the one
+   // it shares with another selected face included - that edge takes one wall from each side and the
+   // two close the gap. Blender builds a side quad per loop with no interior skip
+   // (bmo_extrude.cc:76 extrude_discrete_faces).
+   if(mode!=='indiv'&&(!r||(!r.out&&r.n!==1)))continue;
    const fid=mode==='indiv'?core.fOf[ti]:undefined;
    const ai=rec.vmap.get(fid===undefined?a:a+':f'+fid),bi=rec.vmap.get(fid===undefined?b:b+':f'+fid);
    if(ai===undefined||bi===undefined)continue;
-   const a0=mkVert(t.m,a,ZERO,fid),b0=mkVert(t.m,b,ZERO,fid);
+   // the wall's foot is the original vert, not a per-face copy, so the neighbour's wall on the same
+   // edge lands on the same vert and the two rims close instead of leaving a hole
+   const bfid=mode==='indiv'?undefined:fid;
+   const a0=mkVert(t.m,a,ZERO,bfid),b0=mkVert(t.m,b,ZERO,bfid);
    if(a0<0||b0<0)continue;
    const mat=matOf(t.m,t.g);
    // the wall keeps the edge's uvs and continues up the pull at the same texel density, so a
