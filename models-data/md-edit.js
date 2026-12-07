@@ -1412,10 +1412,87 @@ function dissolveFaces(){
  groups.forEach(g=>{if(dissolveGroup(g,perMesh))did=true});
  if(!did)return false;
  perMesh.forEach((rec,m)=>{if(rec.skip.size)commitMesh(m,rec.verts,rec.tris,rec.skip)});
- core=buildCore(core.meshes);paintBase();clearSel();hud();
+ selV.clear();selE.clear();selF.clear();
+ core=buildCore(core.meshes);paintBase();hud();
  if(obj)obj.userData.edited=true;
  return true;
 }
+
+// Triangulate a merged region that may be concave and may have holes. A fan from the first vertex
+// only works on a convex loop: on an L-shaped boundary it lays triangles outside the face and over
+// each other, and it covers a hole instead of leaving it open. Blender dissolves into one face over
+// the whole boundary; this does the same job by ear-clipping the outer loop and bridging each hole
+// into it first, which is what a face with a hole has to be once it is triangles.
+function triRegion(loops,n,push){
+ const uu=new THREE.Vector3(Math.abs(n.x)>.9?0:1,Math.abs(n.x)>.9?1:0,0);
+ uu.crossVectors(n,uu).normalize();
+ const ww=new THREE.Vector3().crossVectors(n,uu);
+ const P2=new Map();
+ const proj=vi=>{let q=P2.get(vi);if(!q){const p0=core.V[vi].p;q=[p0.dot(uu),p0.dot(ww)];P2.set(vi,q)}return q};
+ const area=loop=>{let a=0;for(let i=0;i<loop.length;i++){const p0=proj(loop[i]),p1=proj(loop[(i+1)%loop.length]);a+=p0[0]*p1[1]-p1[0]*p0[1]}return a/2};
+ const segHit=(a,b,c,d)=>{
+  const cr=(o,p,q)=>(p[0]-o[0])*(q[1]-o[1])-(p[1]-o[1])*(q[0]-o[0]);
+  const d1=cr(a,b,c),d2=cr(a,b,d),d3=cr(c,d,a),d4=cr(c,d,b);
+  return ((d1>1e-12&&d2<-1e-12)||(d1<-1e-12&&d2>1e-12))&&((d3>1e-12&&d4<-1e-12)||(d3<-1e-12&&d4>1e-12))};
+ let outer=loops.slice().sort((a,b)=>Math.abs(area(b))-Math.abs(area(a)))[0];
+ if(!outer||outer.length<3)return false;
+ if(area(outer)<0)outer=outer.slice().reverse();
+ const holes=loops.filter(l=>l!==outer).map(l=>area(l)>0?l.slice().reverse():l.slice());
+ // bridge every hole into the outer loop by the shortest pair that does not cross any edge
+ holes.forEach(h=>{
+  let best=null;
+  for(let i=0;i<outer.length;i++)for(let j=0;j<h.length;j++){
+   const A=outer[i],B=h[j];
+   const d=proj(A)[0]-proj(B)[0],e=proj(A)[1]-proj(B)[1],dist=d*d+e*e;
+   if(best&&dist>=best.d)continue;
+   let bad=false;
+   const test=(loop,skipA,skipB)=>{for(let k=0;k<loop.length&&!bad;k++){
+    const c=loop[k],dd=loop[(k+1)%loop.length];
+    if(c===A||dd===A||c===B||dd===B)continue;
+    if(segHit(proj(B),proj(A),proj(c),proj(dd)))bad=true}};
+   test(outer);holes.forEach(o=>{if(o!==h)test(o)});
+   if(bad)continue;
+   best={i,j,d:dist};
+  }
+  if(!best)return;
+  const ring=[];
+  // walk the hole right round and land back on its first vertex, so the bridge edge is traversed twice
+  for(let k=0;k<=h.length;k++)ring.push(h[(best.j+k)%h.length]);
+  // walk out to the hole, round it, and come back along the same bridge edge
+  outer=outer.slice(0,best.i+1).concat(ring,[outer[best.i]],outer.slice(best.i+1));
+ });
+ // ear clipping on the (possibly bridged) loop
+ const idx=outer.map((_,i)=>i);
+ const cr2=(o,a,b)=>{const p0=proj(outer[o]),p1=proj(outer[a]),p2=proj(outer[b]);
+  return (p1[0]-p0[0])*(p2[1]-p0[1])-(p1[1]-p0[1])*(p2[0]-p0[0])};
+ const inTri=(p,a,b,c)=>{const A=proj(outer[a]),B=proj(outer[b]),C=proj(outer[c]);
+  const d1=(B[0]-A[0])*(p[1]-A[1])-(B[1]-A[1])*(p[0]-A[0]);
+  const d2=(C[0]-B[0])*(p[1]-B[1])-(C[1]-B[1])*(p[0]-B[0]);
+  const d3=(A[0]-C[0])*(p[1]-C[1])-(A[1]-C[1])*(p[0]-C[0]);
+  return (d1>=0&&d2>=0&&d3>=0)||(d1<=0&&d2<=0&&d3<=0)};
+ let guard=0;
+ while(idx.length>3&&guard++<2000){
+  let clipped=false;
+  for(let i=0;i<idx.length;i++){
+   const a=idx[(i+idx.length-1)%idx.length],b=idx[i],c=idx[(i+1)%idx.length];
+   if(cr2(a,b,c)<=1e-12)continue;
+   let ok=true;
+   const pa=proj(outer[a]),pb=proj(outer[b]),pc=proj(outer[c]);
+   const same=(q,r)=>Math.abs(q[0]-r[0])<1e-9&&Math.abs(q[1]-r[1])<1e-9;
+   for(const j of idx){if(j===a||j===b||j===c)continue;
+    const pj=proj(outer[j]);
+    // a bridge repeats two vertices, so a copy sitting on an ear corner is not a blocker
+    if(same(pj,pa)||same(pj,pb)||same(pj,pc))continue;
+    if(inTri(pj,a,b,c)){ok=false;break}}
+   if(!ok)continue;
+   push(outer[a],outer[b],outer[c]);idx.splice(i,1);clipped=true;break;
+  }
+  if(!clipped)return false;
+ }
+ if(idx.length===3){push(outer[idx[0]],outer[idx[1]],outer[idx[2]]);return true}
+ return false;
+}
+
 function dissolveGroup(selG,perMesh){
  const selF={size:selG.length,forEach:fn=>selG.forEach(fn)};
  const BK=(a,b)=>a<b?a+'_'+b:b+'_'+a;
@@ -1446,12 +1523,21 @@ function dissolveGroup(selG,perMesh){
   if(!loops.length)return;
   const t0=core.T[tis[0]],mat=matOf(m,t0.g);
   tis.forEach(ti=>rec.skip.add(core.T[ti].g));
-  loops.forEach(loop=>{
-   const ids=loop.map(vi=>localIdx(m,vi));
+  // one region over the whole boundary, concave or holed: ear-clipped, not fanned
+  const nrm=new THREE.Vector3();loops.forEach(l=>l.forEach(vi=>nrm.add(core.F[core.fOf[tis[0]]]?core.F[core.fOf[tis[0]]].n:new THREE.Vector3())));
+  const nref=(core.F[core.fOf[tis[0]]]||{}).n||new THREE.Vector3(0,0,1);
+  let any=false;
+  const ok=triRegion(loops,nref,(a2,b2,c2)=>{
+   const ids=[a2,b2,c2].map(vi=>localIdx(m,vi));
    if(ids.some(i=>i<0))return;
-   for(let i=1;i+1<ids.length;i++)rec.tris.push({a:ids[0],b:ids[i],c:ids[i+1],mat});
-   did=true;
+   // wind each triangle the same way as the face it replaces
+   const A=core.V[a2].p,B=core.V[b2].p,C=core.V[c2].p;
+   const nn=new THREE.Vector3().subVectors(B,A).cross(new THREE.Vector3().subVectors(C,A));
+   if(nn.dot(nref)<0)rec.tris.push({a:ids[0],b:ids[2],c:ids[1],mat});
+   else rec.tris.push({a:ids[0],b:ids[1],c:ids[2],mat});
+   any=true;
   });
+  if(ok&&any)did=true;
  });
  return did;
 }
@@ -2428,7 +2514,7 @@ function bevelSel(){
  return true;
 }
 
-window.edApi={enter,exit,isOn:()=>on,cur:()=>obj,mode:()=>mode,setMode,tapAt,extrude:extrudeSel,extrudeslide:extrudeSlide,inset:insetSel,inseteach:insetEach,insetregion:insetRegion,merge:mergeByDistance,shade:shadeSel,weld:weldTJunctions,del:deleteSel,dissolve:dissolveFaces,insetslide:insetSlide,bevel:bevelSel,loopcut:loopCutSel,loopslide:loopSlide,lock:(a)=>{lockAxis=a||null;paintBar();return lockAxis},lockAxis:()=>lockAxis,screen:()=>core?core.V.map(v=>{const s=scr(v.p);return [Math.round(s.x),Math.round(s.y)]}):[],pts:()=>selVerts().map(i=>({i,p:core.V[i].p.toArray().map(v=>+v.toFixed(3))})),moves:()=>window.__edMoves||0,tj:()=>{if(!core)return 0;let n=0;const ab=new THREE.Vector3(),ap=new THREE.Vector3();core.E.forEach(e=>{const A=core.V[e.a].p,B=core.V[e.b].p;ab.subVectors(B,A);const L2=ab.lengthSq();if(L2<1e-12)return;core.V.forEach((v,i)=>{if(i===e.a||i===e.b)return;const t=ap.subVectors(v.p,A).dot(ab)/L2;if(t<=.02||t>=.98)return;const q=A.clone().addScaledVector(ab,t);if(q.distanceTo(v.p)<1.5e-3)n++})});return n},dragpx:()=>({loop:(lcSnap&&lcSnap.px)||0,inset:(inSnap&&inSnap.px)||0}),faces:()=>core?core.F.map((f,i)=>({i,n:f.n.toArray().map(v=>+v.toFixed(2))})):[],selFset:(arr)=>{selF.clear();(arr||[]).forEach(i=>{if(core&&core.F[i])selF.add(i)});paintSel();hud();return selF.size},selEset:(arr)=>{selE.clear();(arr||[]).forEach(i=>{if(core&&core.E[i])selE.add(i)});paintSel();hud();return selE.size},edges:()=>core?core.E.map(e=>({a:e.a,b:e.b})):[],state:()=>({on,mode,obj:obj&&obj.userData&&obj.userData.name,v:selV.size,e:selE.size,f:selF.size,V:core?core.V.length:0,E:core?core.E.length:0,F:core?core.F.length:0,T:core?core.T.length:0}),clearSel,snap:(on_,fix)=>{if(on_!==undefined)snapOn=!!on_;if(fix!==undefined)snapFix=+fix||0;paintSnap();return {on:snapOn,step:snapStep()}},snapState:()=>({on:snapOn,fix:snapFix,step:snapStep(),last:window.__snapLast||null}),cursor:()=>({on:window.cur3.on,p:window.cur3.p.toArray().map(v=>+v.toFixed(3)),armed:curArm}),arm:(v)=>{curArm=!!v;paintCur();return curArm},place:(x,y)=>{const r=placeCursor(x,y);if(r)curArm=false;paintCur();return {ok:r,p:window.cur3.p.toArray().map(v=>+v.toFixed(3))}},dragTest:(sx,sy,tx,ty)=>{if(!hitSel(sx,sy)||!startMove(sx,sy))return null;applyMove(tx,ty);const p=selVerts().map(i=>core.V[i].p.toArray().map(v=>+v.toFixed(3)));const l=window.__snapLast||null;dragMv=null;return {p,last:l}}};
+window.edApi={enter,exit,isOn:()=>on,cur:()=>obj,mode:()=>mode,setMode,tapAt,extrude:extrudeSel,extrudeslide:extrudeSlide,inset:insetSel,inseteach:insetEach,insetregion:insetRegion,merge:mergeByDistance,shade:shadeSel,weld:weldTJunctions,del:deleteSel,dissolve:dissolveFaces,insetslide:insetSlide,bevel:bevelSel,loopcut:loopCutSel,loopslide:loopSlide,lock:(a)=>{lockAxis=a||null;paintBar();return lockAxis},lockAxis:()=>lockAxis,screen:()=>core?core.V.map(v=>{const s=scr(v.p);return [Math.round(s.x),Math.round(s.y)]}):[],pts:()=>selVerts().map(i=>({i,p:core.V[i].p.toArray().map(v=>+v.toFixed(3))})),moves:()=>window.__edMoves||0,tj:()=>{if(!core)return 0;let n=0;const ab=new THREE.Vector3(),ap=new THREE.Vector3();core.E.forEach(e=>{const A=core.V[e.a].p,B=core.V[e.b].p;ab.subVectors(B,A);const L2=ab.lengthSq();if(L2<1e-12)return;core.V.forEach((v,i)=>{if(i===e.a||i===e.b)return;const t=ap.subVectors(v.p,A).dot(ab)/L2;if(t<=.02||t>=.98)return;const q=A.clone().addScaledVector(ab,t);if(q.distanceTo(v.p)<1.5e-3)n++})});return n},dragpx:()=>({loop:(lcSnap&&lcSnap.px)||0,inset:(inSnap&&inSnap.px)||0}),faces:()=>core?core.F.map((f,i)=>({i,n:f.n.toArray().map(v=>+v.toFixed(2))})):[],fcent:()=>core?core.F.map(F=>{const c=new THREE.Vector3();let k=0;F.t.forEach(ti=>core.T[ti].v.forEach(vi=>{c.add(core.V[vi].p);k++}));return k?[+(c.x/k).toFixed(3),+(c.y/k).toFixed(3),+(c.z/k).toFixed(3)]:null}):[],selFset:(arr)=>{selF.clear();(arr||[]).forEach(i=>{if(core&&core.F[i])selF.add(i)});paintSel();hud();return selF.size},selEset:(arr)=>{selE.clear();(arr||[]).forEach(i=>{if(core&&core.E[i])selE.add(i)});paintSel();hud();return selE.size},edges:()=>core?core.E.map(e=>({a:e.a,b:e.b})):[],state:()=>({on,mode,obj:obj&&obj.userData&&obj.userData.name,v:selV.size,e:selE.size,f:selF.size,V:core?core.V.length:0,E:core?core.E.length:0,F:core?core.F.length:0,T:core?core.T.length:0}),clearSel,snap:(on_,fix)=>{if(on_!==undefined)snapOn=!!on_;if(fix!==undefined)snapFix=+fix||0;paintSnap();return {on:snapOn,step:snapStep()}},snapState:()=>({on:snapOn,fix:snapFix,step:snapStep(),last:window.__snapLast||null}),cursor:()=>({on:window.cur3.on,p:window.cur3.p.toArray().map(v=>+v.toFixed(3)),armed:curArm}),arm:(v)=>{curArm=!!v;paintCur();return curArm},place:(x,y)=>{const r=placeCursor(x,y);if(r)curArm=false;paintCur();return {ok:r,p:window.cur3.p.toArray().map(v=>+v.toFixed(3))}},dragTest:(sx,sy,tx,ty)=>{if(!hitSel(sx,sy)||!startMove(sx,sy))return null;applyMove(tx,ty);const p=selVerts().map(i=>core.V[i].p.toArray().map(v=>+v.toFixed(3)));const l=window.__snapLast||null;dragMv=null;return {p,last:l}}};
 // keep the object's shading through edits: every op rebuilds the geometry (see reapplyShade)
 ['extrude','extrudeslide','inset','inseteach','insetregion','merge','weld','del','dissolve','insetslide','bevel','loopcut','loopslide'].forEach(k=>{
  const f=window.edApi[k];
