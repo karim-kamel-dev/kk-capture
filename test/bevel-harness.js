@@ -3,6 +3,13 @@
 // winding, and t_junctions (a vertex sitting on the interior of an edge it is not an endpoint of -
 // the class a visible crack shows up as while every edge is still paired).
 //
+// winding_ok pairs every shared edge: two triangles that traverse the same edge the same way round
+// disagree. flipped counts triangles whose normal fights the smooth normal at their own vertices -
+// the check that stays valid on a non-planar patch (a beveled corner is one). A per-triangle normal
+// compared against the direction from the mesh centroid is NOT valid there: on a non-planar cap the
+// triangles sit nearly perpendicular to that direction and read as inward while being wound
+// correctly, so that test is not used here.
+//
 //   node srv.js 8985 &                      # serve the repo root
 //   VM=1 SEG=4 PGURL='http://127.0.0.1:8985/ready-room-v2.html?vm=1' node test/bevel-harness.js
 //   VM=1 SEG=4 node test/bevel-harness.js cube_all12   # one case
@@ -81,7 +88,23 @@ const METRICS=`(()=>{const it=items[items.length-1];let m=null;it.traverse(x=>{i
    const dx=ap[0]-ab[0]*t,dy=ap[1]-ab[1]*t,dz=ap[2]-ab[2]*t;
    if(dx*dx+dy*dy+dz*dz<1e-12){tj++;if(tjP.length<10)tjP.push([pp.map(v=>+v.toFixed(4)),[a,b].map(q=>q.map(v=>+v.toFixed(4)))])}
   }}
- return {tris:n,verts:nv,edges:em.size,bndP,t_junctions:tj,tjP,euler:+euler.toFixed(0),boundary,nonman,boundary_edges:boundary,
+ // flipped: a triangle whose own normal fights the smooth (area-weighted) normal at its own three
+ // vertices. Valid on a non-planar patch, unlike a centroid-direction test.
+ const vn=new Map();
+ for(let t=0;t<n;t++){const ids=[0,1,2].map(k=>I?I[t*3+k]:t*3+k);const a=V(ids[0]),b=V(ids[1]),c=V(ids[2]);
+  const u=[b[0]-a[0],b[1]-a[1],b[2]-a[2]],v=[c[0]-a[0],c[1]-a[1],c[2]-a[2]];
+  const nr=[u[1]*v[2]-u[2]*v[1],u[2]*v[0]-u[0]*v[2],u[0]*v[1]-u[1]*v[0]];
+  const w3=ids.map(W);
+  for(const wv of w3){const r=vn.get(wv)||[0,0,0];r[0]+=nr[0];r[1]+=nr[1];r[2]+=nr[2];vn.set(wv,r)}}
+ let flipped=0;
+ for(let t=0;t<n;t++){const ids=[0,1,2].map(k=>I?I[t*3+k]:t*3+k);const a=V(ids[0]),b=V(ids[1]),c=V(ids[2]);
+  const u=[b[0]-a[0],b[1]-a[1],b[2]-a[2]],v=[c[0]-a[0],c[1]-a[1],c[2]-a[2]];
+  const nr=[u[1]*v[2]-u[2]*v[1],u[2]*v[0]-u[0]*v[2],u[0]*v[1]-u[1]*v[0]];
+  const L=Math.hypot(...nr);if(L<1e-12)continue;const nn=nr.map(x=>x/L);
+  const sm=[0,0,0];ids.map(W).forEach(wv=>{const r=vn.get(wv)||[0,0,0];sm[0]+=r[0];sm[1]+=r[1];sm[2]+=r[2]});
+  const sl=Math.hypot(...sm);if(sl<1e-12)continue;
+  if((nn[0]*sm[0]+nn[1]*sm[1]+nn[2]*sm[2])/sl<-0.7)flipped++}
+ return {tris:n,verts:nv,edges:em.size,bndP,t_junctions:tj,tjP,flipped,euler:+euler.toFixed(0),boundary,nonman,boundary_edges:boundary,
   degenerate:degen,volume:+vol.toFixed(4),winding_ok:winding,rawVerts:P.length/3}})()`;
 
 (async()=>{
