@@ -1063,8 +1063,8 @@ window.getRoom=()=>roomOn;
 (function(){const st=document.createElement('style');st.textContent='#xo-chip{position:fixed;left:72px;top:calc(142px + env(safe-area-inset-top));height:27px;padding:0 10px;display:none;align-items:center;gap:6px;border-radius:9px;background:rgba(11,12,14,.86);border:1px solid rgba(76,201,240,.45);color:#9fd8ff;font:600 11px system-ui,sans-serif;z-index:78}#xo-chip:before{content:"";width:7px;height:7px;border-radius:50%;background:#4cc9f0;box-shadow:0 0 8px #4cc9f0}';document.head.appendChild(st);
  const c=document.createElement('button');c.id='xo-chip';c.textContent='وش خارجي';c.onclick=()=>setOutside(false);document.body.appendChild(c);
  const b=document.createElement('button');b.id='xout';b.style.display='none';const actXOUT=()=>setOutside(!outside);ACT['#xout']=actXOUT;b.onclick=actXOUT;document.body.appendChild(b);
- const ra=document.createElement('button');ra.id='roomadd';ra.style.display='none';ra.onclick=()=>window.addRoom();document.body.appendChild(ra);
- const rd=document.createElement('button');rd.id='roomdel';rd.style.display='none';rd.onclick=()=>window.delRoom();document.body.appendChild(rd)})();
+ const ra=document.createElement('button');ra.id='roomadd';ra.style.display='none';const actRA=()=>window.addRoom();ACT['#roomadd']=actRA;ra.onclick=actRA;document.body.appendChild(ra);
+ const rd=document.createElement('button');rd.id='roomdel';rd.style.display='none';const actRD=()=>window.delRoom();ACT['#roomdel']=actRD;rd.onclick=actRD;document.body.appendChild(rd)})();
 const furn=new THREE.Group();S.add(furn);
 let roomOn=false;
 function buildRoom(){
@@ -1320,10 +1320,11 @@ function tint(o,c){o.userData.col=c;o.traverse(m=>{if(m.userData.tint)m.material
 function select(o){if(sel)sel.traverse(m=>{const a=Array.isArray(m.material)?m.material:[m.material];a.forEach(mm=>{if(mm&&mm.emissive)mm.emissive.setHex(0)})});sel=o;
  if(o&&o.userData&&o.userData.room)o.traverse(m=>{const a=Array.isArray(m.material)?m.material:[m.material];a.forEach(mm=>{if(mm&&mm.emissive)mm.emissive.setHex(0x16233a)})});
  else if(o)o.traverse(m=>m.material&&m.material.emissive&&m.material.emissive.setHex(0x223355));$('sel').textContent=o?o.userData.name+(o.userData.light?'':' ×'+(o.userData.sc==null?1:+o.userData.sc).toFixed(2)):'';lightUI()}
-$('add').onclick=()=>{const v=$('cat').value;const cp=(window.cur3&&window.cur3.on)?window.cur3.p:null;
+const actADD=()=>{const v=$('cat').value;const cp=(window.cur3&&window.cur3.on)?window.cur3.p:null;
  const cx=cp?cp.x:0,cz=cp?cp.z:0;
  if(v[1]==':'&&(v[0]=='k'||v[0]=='p'))addModel(v,cx,cz);else addItem(v,cx,cz)};
-$('glb').onclick=()=>$('glbf').click();
+ACT['#add']=actADD;$('add').onclick=actADD;
+const actGLB=()=>$('glbf').click();ACT['#glb']=actGLB;$('glb').onclick=actGLB;
 $('glbf').onchange=e=>{const f=e.target.files[0];if(!f)return;f.arrayBuffer().then(buf=>new GLTFLoader().parse(buf,'',gl=>{
  const o=gl.scene,bb=new THREE.Box3().setFromObject(o),sz=bb.getSize(new THREE.Vector3());const k=1.0/Math.max(sz.x,sz.y,sz.z||1);
  const G=new THREE.Group();o.scale.setScalar(k);o.updateMatrixWorld(true);const b2=new THREE.Box3().setFromObject(o);o.position.y-=b2.min.y;o.position.x-=(b2.min.x+b2.max.x)/2;o.position.z-=(b2.min.z+b2.max.z)/2;
@@ -1372,9 +1373,10 @@ $('c').addEventListener('wheel',e=>{dist=Math.max(2,Math.min(120,dist*(1+e.delta
 ['W','L','H'].forEach(i=>$(i).onchange=()=>{buildRoom();applyLight();faceUrl.forEach((u,k)=>u&&setFace(k,u));faceUrlX.forEach((u,k)=>u&&setFaceX(k,u));});
 function sceneData(){return {room:roomOn?1:0,W:+$('W').value,L:+$('L').value,H:+$('H').value,shp:$('rshp').value,exd:exd.slice(),faces:faceUrl.map(u=>u||null),facesX:faceUrlX.map(u=>u||null),adj,adjX,xo:outside?1:0,rgeo:faceMesh.map(m=>Array.from(m.geometry.attributes.position.array)),LS,kf:kfSave(),items:items.filter(o=>!o.userData.glb&&!o.userData.room).map(o=>({pk:o.userData.ch?o.userData.pid:undefined,ck:o.userData.ch&&!o.userData.pid?'ual':undefined,cc:o.userData.ch?(((o.userData.ch.clips||[])[o.userData.ch.clip]||{}).name??o.userData.ch.clip):undefined,pq:(o.userData.ch&&(o.userData.ch.pose||o.userData.ch.frozen))?poseDump(o):undefined,m:o.userData.ch?undefined:o.userData.model,L:o.userData.light?{y:o.position.y,i:o.userData.pl.intensity,c:o.userData.pl.color.getHex()}:undefined,n:o.userData.name,shp:o.userData.shape,g:o.userData.shape?geoDump(o):undefined,pc:o.userData.shape?pcDump(o):undefined,q:o.userData.qed?qedDump(o):undefined,rx:o.rotation.x||undefined,rz:o.rotation.z||undefined,x:o.position.x,z:o.position.z,r:o.rotation.y,s:o.userData.sc,c:o.userData.col,gm:o.userData.edited?meshList(o).map(m=>Array.from(m.geometry.attributes.position.array)):undefined}))}}
 window.sceneData=sceneData;
-$('bs').onclick=()=>{const d=sceneData();
+const actBS=()=>{const d=sceneData();
  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(d)],{type:'application/json'}));a.download='room.json';a.click()};
-$('bl').onclick=()=>$('lf').click();
+ACT['#bs']=actBS;$('bs').onclick=actBS;
+const actBL=()=>$('lf').click();ACT['#bl']=actBL;$('bl').onclick=actBL;
 $('lf').onchange=e=>{const f=e.target.files[0];if(!f)return;f.text().then(t=>loadRoom(JSON.parse(t)))};
 function loadRoom(d){roomOn=d.room===undefined?true:!!d.room;if(d.kf)kfLoad(d.kf);if(d.adj)d.adj.forEach((a,i)=>Object.assign(adj[i],a));$('W').value=d.W;$('L').value=d.L;$('H').value=d.H;if(d.shp)$('rshp').value=d.shp;if(d.exd)d.exd.forEach((v,i)=>exd[i]=v);buildRoom();if(d.rgeo)d.rgeo.forEach((a,i)=>{const m=faceMesh[i];if(!m||!a)return;const pa=m.geometry.attributes.position;if(pa.count!==a.length/3)return;pa.array.set(a);pa.needsUpdate=true;m.geometry.computeVertexNormals();m.geometry.computeBoundingSphere()});d.faces.forEach((u,i)=>u&&setFace(i,u));if(d.adjX)d.adjX.forEach((a,i)=>Object.assign(adjX[i],a));if(d.facesX)d.facesX.forEach((u,i)=>u&&setFaceX(i,u));setOutside(!!d.xo);
  items.slice().forEach(o=>furn.remove(o));items=[];if(d.LS){Object.assign(LS,d.LS)}d.items.forEach(i=>{if(i.pk||i.ck){const pi=i.pk?PCHARS.findIndex(p=>p[0]===i.pk):-1;if(pi>=0)addDressed(pi,{x:i.x,z:i.z,r:i.r,s:i.s,clip:i.cc}).then(G=>{if(G&&i.pq)poseLoad(G,i.pq)});else loadCharData(buf=>addCharacterFromGLB(buf,'Quaternius',{key:'ual',x:i.x,z:i.z,r:i.r,s:i.s,clip:i.cc}).then(G=>{if(i.pq)poseLoad(G,i.pq)}),()=>{});return}if(i.L)addLight(i.x,i.z,i.L.y,i.L.i,i.L.c);else if(i.m)addModel(i.m,i.x,i.z,i.r,i.s,i.c,i.gm);else if(i.shp)shapeLoad(i);else addItem(i.n,i.x,i.z,i.r,i.s,i.c)});attachRoom();applyLight();select(null)}
@@ -1531,7 +1533,8 @@ function charUI(){const G=chSel();const L=$('cclips');L.innerHTML='';if(!G||!G.p
  const ry=Math.round(G.rotation.y*180/Math.PI);$('cyr').value=ry;$('cyv').textContent=ry+'°';$('chy').value=G.position.y;$('cyhv').textContent=G.position.y.toFixed(2);
  const rx=Math.round(G.rotation.x*180/Math.PI);$('crx').value=rx;$('cxv').textContent=rx+'°';const rz=Math.round(G.rotation.z*180/Math.PI);$('crz').value=rz;$('czv').textContent=rz+'°';}
 const _sel2=select;select=function(o){_sel2(o);if(o&&o.userData.ch){curCH=o;charUI()}};
-$('cadd').onclick=()=>{$('cinfo').textContent='بيحمّل…';loadCharData(buf=>addCharacterFromGLB(buf,'Quaternius',{key:'ual',x:((CHARS.length)%3-1)*.6,z:.4}).catch(e=>$('cinfo').textContent='فشل: '+e),()=>$('cinfo').textContent='مقدرتش أحمّل الشخصية (الملفات models-data/md-c*.js ناقصة)')};
+const actCADD=()=>{$('cinfo').textContent='بيحمّل…';loadCharData(buf=>addCharacterFromGLB(buf,'Quaternius',{key:'ual',x:((CHARS.length)%3-1)*.6,z:.4}).catch(e=>$('cinfo').textContent='فشل: '+e),()=>$('cinfo').textContent='مقدرتش أحمّل الشخصية (الملفات models-data/md-c*.js ناقصة)')};
+ACT['#cadd']=actCADD;$('cadd').onclick=actCADD;
 $('cimp').onclick=()=>$('cimpf').click();
 $('cimpf').onchange=e=>{const f=e.target.files[0];if(!f)return;f.arrayBuffer().then(buf=>addCharacterFromGLB(buf,f.name.replace(/\.\w+$/,''))).then(G=>{if(!G.userData.ch.clips.length)$('cinfo').textContent='الملف ده مفيهوش حركات (بس اتحط كمجسم)'}).catch(err=>alert('GLB مش شغال: '+(err.message||err)));e.target.value=''};
 $('csp').oninput=e=>{const G=chSel();if(!G)return;const c=G.userData.ch;c.speed=+e.target.value;$('cspv').textContent=c.speed.toFixed(1);if(c.action)c.action.setEffectiveTimeScale(c.speed)};
@@ -1831,9 +1834,10 @@ $('qhi').onclick=()=>{Object.assign(Q,{env:true,ao:true,bloom:true,aa:true,soft:
 $('qex').oninput=e=>{R.toneMappingExposure=+e.target.value};
 function envK(){return .22*Math.min(1,(LS.hemi+LS.sun*.4)/1.1)}
 let envN=0;function draw(){updBB();updChars();if(S.environment&&(envN++%20==0)){const k=envK();S.traverse(o=>{if(o.material)[].concat(o.material).forEach(m=>{if(m.envMapIntensity!==undefined&&m.envMapIntensity!==k)m.envMapIntensity=k})})}if(comp)comp.render();else R.render(S,cam)}
-$('shot').onclick=()=>{const ow=innerWidth,oh=innerHeight,pr=R.getPixelRatio();const k=Math.min(2,4096/Math.max(ow,oh));
+const actSHOT=()=>{const ow=innerWidth,oh=innerHeight,pr=R.getPixelRatio();const k=Math.min(2,4096/Math.max(ow,oh));
  R.setPixelRatio(pr*k);size();if(comp){comp.setPixelRatio(pr*k);comp.setSize(ow,oh)}draw();
  $('c').toBlob(b=>{const a=document.createElement('a');a.href=URL.createObjectURL(b);a.download='room.png';a.click();R.setPixelRatio(pr);size();if(comp){comp.setPixelRatio(pr);comp.setSize(ow,oh)}},'image/png')};
+ACT['#shot']=actSHOT;$('shot').onclick=actSHOT;
 window.Q=Q;window.applyQ=applyQ;
 (function loop(){updCam();kfTick();draw();frames++;const n=performance.now();if(n-t0>1000){$('qfps').textContent='FPS '+Math.round(frames*1000/(n-t0));frames=0;t0=n}requestAnimationFrame(loop)})();
 </script><script src="models-data/md-mdl.js"></script><script src="models-data/md-rlz.js"></script><script src="models-data/md-qed.js"></script><a href="credits.html" target="_blank" rel="noopener" title="حقوق وتراخيص" style="position:fixed;right:6px;bottom:112px;z-index:4;font-size:10px;line-height:1;padding:5px 7px;border-radius:8px;background:rgba(20,22,28,.55);color:#8b93a7;text-decoration:none;border:1px solid rgba(255,255,255,.08)">حقوق وتراخيص</a><script src="models-data/md-door.js"></script><script src="models-data/md-grid.js"></script><script src="models-data/md-subd.js"></script><script>(function w(){if(window.kuApi){var s=document.createElement('script');s.src='models-data/md-shell.js?v='+Date.now();document.body.appendChild(s)}else setTimeout(w,300)})()</script></body></html>

@@ -41,7 +41,8 @@ if(typeof od==='function')window.draw=function(){
  if(again&&now-settledAt>2500){stats.full++;again=false;return od.apply(this,arguments)}
  stats.skip++};
 const shot=document.getElementById('shot');
-if(shot)shot.addEventListener('click',()=>{window.__vmExport=1;setTimeout(()=>{window.__vmExport=0;poke()},0)},true);
+if(shot){const before=()=>{window.__vmExport=1;setTimeout(()=>{window.__vmExport=0;poke()},0)};shot.addEventListener('click',before,true);
+ if(window.kkAct&&window.kkAct['#shot']){const after=window.kkAct['#shot'];window.kkAct['#shot']=()=>{before();after()}}}
 function setPR(pr){if(Math.abs(R.getPixelRatio()-pr)>.01){R.setPixelRatio(pr);size()}}
 function apply(m,persist){mode=m;const d=MODES[m];
  try{if(d.q){Object.assign(Q,{env:true,ao:true,bloom:true,aa:true,soft:true,hq:true})}else{Object.assign(Q,{env:false,ao:false,bloom:false,aa:false,soft:false,hq:false})}}catch(e){}

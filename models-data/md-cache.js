@@ -45,7 +45,10 @@ function begin(files,lb){const need=files.filter(u=>!done[u]);if(!need.length)re
 function dressedFiles(i){const id='models-data/md-p'+i+'-';const f=Object.keys(SIZES).filter(u=>u.startsWith(id));return ['models-data/md-a0-0.js','models-data/md-a0-1.js','models-data/md-a1-0.js','models-data/md-a1-1.js'].concat(f)}
 const mannequin=[0,1,2,3,4].map(i=>'models-data/md-c'+i+'.js');
 if(typeof addDressed==='function'){const oa=addDressed;window.addDressed=function(i,o){const end=begin(dressedFiles(i),'بيحمّل الشخصية…');const p=oa.apply(this,arguments);Promise.resolve(p).then(end,end);return p}}
-const cadd=document.getElementById('cadd');if(cadd)cadd.addEventListener('click',()=>{const end=begin(mannequin,'بيحمّل الشخصية…');const t0=Date.now();const iv=setInterval(()=>{if(mannequin.every(u=>done[u])||Date.now()-t0>60000){clearInterval(iv);end()}},200)},true);
+const cadd=document.getElementById('cadd');if(cadd){const after=()=>{const end=begin(mannequin,'بيحمّل الشخصية…');const t0=Date.now();const iv=setInterval(()=>{if(mannequin.every(u=>done[u])||Date.now()-t0>60000){clearInterval(iv);end()}},200)};
+ cadd.addEventListener('click',after,true);
+ // a click runs this capture listener first, then the button's own handler; the action does both
+ if(window.kkAct&&window.kkAct['#cadd']){const first=window.kkAct['#cadd'];window.kkAct['#cadd']=()=>{after();first()}}}
 // ---- background preload: libs, mannequin, then the dressed characters, one file at a time ----
 function preload(){const c=navigator.connection;if(c&&(c.saveData||/2g/.test(c.effectiveType||'')))return;
  const list=['models-data/md-a0-0.js','models-data/md-a0-1.js','models-data/md-a1-0.js','models-data/md-a1-1.js'].concat(mannequin);
