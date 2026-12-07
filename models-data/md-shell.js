@@ -222,7 +222,7 @@ const HIDD={};
 function showOnly(panel){['rs-grid','rs-extra','rs-view'].forEach(i=>{const x=document.getElementById(i);if(!x)return;
  if(panel){if(HIDD[i]===undefined)HIDD[i]=x.style.display;x.style.display='none'}
  else if(HIDD[i]!==undefined){x.style.display=HIDD[i];delete HIDD[i]}})}
-function renderTab(t){cur=t;title.textContent=t.n;try{if(window.openPanel)window.openPanel(null);[...live.children].forEach(c=>c.classList.remove('rs-cur'));showOnly(false)}catch(_){}grid.innerHTML='';body.classList.remove('sw');void body.offsetWidth;body.classList.add('sw');
+function renderTab(t){cur=t;title.textContent=t.n;try{if(window.openPanel)window.openPanel(null);[...live.children].forEach(c=>c.classList.remove('rs-cur'));showOnly(false)}catch(_){}grid.innerHTML='';grid.classList.remove('dense');body.classList.remove('sw');void body.offsetWidth;body.classList.add('sw');
  if(t.all){const q=$('input','rs-srch',grid);q.placeholder='ابحث عن أداة';q.type='search';const box=$('div',null,grid);box.style.cssText='display:contents';
   const draw=f=>{[...grid.children].forEach(c=>{if(c!==q)c.remove()});
    MODES.forEach(m=>{const all=[];m.tools.forEach(tt=>{if(tt.edit){if(m.k==='create')EDIT.forEach(x=>all.push(x));return}tt.items.forEach(x=>all.push(x))});const its=all.filter(x=>!f||x[0].includes(f));if(!its.length)return;$('h4',null,grid,m.n);its.forEach(([l,tg])=>itemBtn(grid,l,tg,m.k))});
@@ -231,7 +231,9 @@ function renderTab(t){cur=t;title.textContent=t.n;try{if(window.openPanel)window
  else{if(curMode)$('h4',null,grid,curMode.n+' · '+t.n);const items=t.edit?EDIT.concat(t.items):t.items;
   const hasRoom=!!(window.getRoom&&window.getRoom());
   const its=t.room?(hasRoom?items.filter(x=>x[1]!=='#roomadd'):items.filter(x=>x[1]==='#roomadd')):items;
-  its.forEach(([l,tg])=>itemBtn(grid,l,tg))}
+  its.forEach(([l,tg])=>itemBtn(grid,l,tg));
+  {const bs=[...grid.querySelectorAll('button')];const dn=!!t.edit&&bs.length>6;grid.classList.toggle('dense',dn);
+   if(dn)bs.forEach((b,i)=>b.classList.toggle('w2',i>=4))}}
  roomBox.style.display=t.room?'grid':'none';vw.style.display=t.view?'block':'none';
  [...tabs.children].forEach((b,i)=>b.classList.toggle('on',curMode&&curMode.tools[i]===t));hideCards();
  autoOpen()}
@@ -306,7 +308,7 @@ addEventListener('resize',()=>setState(state));
 // touching the scene collapses the sheet (drag the handle up to get height back)
 {const cv=document.getElementById('c');if(cv)cv.addEventListener('pointerdown',()=>{if(state>0)setState(0)},{passive:true})}
 // plain transparency instead of blur (v2 only)
-{const st=document.createElement('style');st.textContent=`*,*::before,*::after{-webkit-backdrop-filter:none!important;backdrop-filter:none!important}:root{--glass:rgba(14,15,18,.6)}#rs-top,#rs-modes{background:rgba(11,12,14,.78)!important}#rs-tabs{background:#0b0c0e!important}#rs-sheet{background:rgba(16,17,20,.76)!important;overflow:hidden}#rs-sheet:after{background:linear-gradient(transparent,rgba(16,17,20,.6))!important}#rs-tabs button:not(.on),#rs-modes button:not(.on):not(.all),#rs-top button:not(.on){color:#dcdee4!important}#rs-grid button:not(.on),#rs-title,#rs-grid h4,#rs-sheet h4,#rs-sheet label{color:#e6e8ec!important}#rs-live>*{background:rgba(30,31,37,.42)!important}#rs-grid button{background:rgba(255,255,255,.07)!important}#rs-live button,#rs-view button,#rs-extra button{background:rgba(255,255,255,.1)!important}#rs-tabs button,#rs-modes button{background:rgba(255,255,255,.05)}#rs-live .qxgrab{display:none!important}#rs-top,#rs-modes,#rs-tabs,#rs-sheet,#rs-live{text-shadow:0 1px 3px rgba(0,0,0,.75)}`;document.head.appendChild(st)}
+{const st=document.createElement('style');st.textContent=`*,*::before,*::after{-webkit-backdrop-filter:none!important;backdrop-filter:none!important}:root{--glass:rgba(14,15,18,.6)}#rs-top,#rs-modes{background:rgba(11,12,14,.78)!important}#rs-tabs{background:#0b0c0e!important}#rs-sheet{background:rgba(16,17,20,.76)!important;overflow:hidden}#rs-sheet:after{background:linear-gradient(transparent,rgba(16,17,20,.6))!important}#rs-tabs button:not(.on),#rs-modes button:not(.on):not(.all),#rs-top button:not(.on){color:#dcdee4!important}#rs-grid button:not(.on),#rs-title,#rs-grid h4,#rs-sheet h4,#rs-sheet label{color:#e6e8ec!important}#rs-live>*{background:rgba(30,31,37,.42)!important}#rs-grid button{background:rgba(255,255,255,.07)!important}#rs-live button,#rs-view button,#rs-extra button{background:rgba(255,255,255,.1)!important}#rs-tabs button,#rs-modes button{background:rgba(255,255,255,.05)}#rs-live .qxgrab{display:none!important}#rs-top,#rs-modes,#rs-tabs,#rs-sheet,#rs-live{text-shadow:0 1px 3px rgba(0,0,0,.75)}#rs-grid.dense{grid-template-columns:repeat(12,1fr);gap:6px;margin-bottom:8px}#rs-grid.dense button{grid-column:span 3;min-height:46px;flex-direction:row;gap:5px;padding:6px 6px;border-radius:14px;font-size:11px;white-space:nowrap}#rs-grid.dense button.w2{grid-column:span 4}#rs-grid.dense button svg{width:17px;height:17px;flex:0 0 17px}`;document.head.appendChild(st)}
 window.rsShell={setState,renderTab,MODES,setMode,live,suggest,toast};window.rsToast=toast;
 {const m=document.createElement('script');m.src='models-data/md-meas.js?v='+Date.now();document.body.appendChild(m)}
 {const m=document.createElement('script');m.src='models-data/md-cache.js?v='+Date.now();document.body.appendChild(m)}
