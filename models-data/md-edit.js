@@ -199,6 +199,39 @@ function tapAt(x,y){
  const i=pickFace(x,y);if(i<0){clearSel();return}selF.has(i)?selF.delete(i):selF.add(i);paintSel();hud();
 }
 
+// ---- knife path: taps place points on the surface, the next press cuts along them ----
+// Blender's knife is modal: click a point, click the next, Enter to cut. A phone has no Enter, so
+// the button is the mode: first press arms it, taps drop points, second press cuts and disarms.
+let kpArm=false,kpPts=[],kpG=null;
+function kpPaint(){
+ if(kpG&&kpG.parent)kpG.parent.remove(kpG);
+ kpG=null;
+ const kn=document.getElementById('ed-kn');
+ if(kn){kn.classList.toggle('on',kpArm);kn.textContent=kpArm?(kpPts.length?'قص ✓'+kpPts.length:'قص •'):'قص'}
+ if(!root||!kpPts.length)return;
+ const g=new THREE.BufferGeometry();
+ g.setAttribute('position',new THREE.Float32BufferAttribute(kpPts.flatMap(p=>[p[0],p[1],p[2]]),3));
+ kpG=new THREE.Points(g,new THREE.PointsMaterial({size:12,sizeAttenuation:false,map:DISC,color:0xffa64d,transparent:true,depthTest:false,depthWrite:false}));
+ kpG.renderOrder=12;root.add(kpG);
+}
+function kpHit(x,y){
+ const r=document.getElementById('c').getBoundingClientRect();
+ ray.setFromCamera(new THREE.Vector2((x-r.left)/r.width*2-1,-((y-r.top)/r.height)*2+1),cam);
+ const hits=ray.intersectObjects(core.meshes,false);
+ for(const h of hits){if(h.point)return h.point.clone()}
+ return null;
+}
+function kpTap(x,y){const p=kpHit(x,y);if(!p)return false;kpPts.push(p.toArray());kpPaint();return true}
+function kpOff(){kpArm=false;kpPts=[];kpPaint()}
+function kpApply(){
+ const pts=kpPts.slice();
+ kpArm=false;kpPts=[];
+ let ok=0;try{ok=knifePath(pts)}catch(e){ok=0}
+ kpPaint();
+ if(!ok&&window.alert)alert('القص محتاج نقطتين على وش واحد أو وشين متجاورين');
+ return ok;
+}
+
 // ---- one typed value per tool, in metres, remembered across sessions (audit item 1) ----
 // Blank means the tool keeps its own automatic value, so nothing that worked before moves.
 const PKEY='kk-ed-params';
@@ -297,6 +330,13 @@ function bar_(){
    const n=spinSel(a,st,[0,1,0],[0,0,0]);
    if(!n&&window.alert)alert('اختار وش الأول (وضع الوش) وبعدين لف')};
   r2.appendChild(sp)}
+ // knife: the mode lives in the button, because the cut needs two presses and no Enter key exists here
+ {const kn=document.createElement('button');kn.id='ed-kn';kn.textContent='قص';
+  kn.title='سكينة: دوس عليها تفعّل، دوس نقط على السطح، ودوس عليها تاني عشان تقص';
+  kn.onclick=()=>{if(!kpArm){kpArm=true;kpPts=[];kpPaint()}
+   else if(kpPts.length>=2)kpApply();
+   else kpOff()};
+  r2.appendChild(kn)}
  // the width handle: press شطف once, then pull the knob. A finger on a button cannot be trusted to
  // drag - the page takes it for a selection or a zoom - so the drag lives on its own element that
  // owns its touch, and the button stays a plain press.
@@ -2179,7 +2219,7 @@ window.addEventListener('pointerup',e=>{
  if(!wasTap&&md)try{applyMove(e.clientX,e.clientY)}catch(err){}
  d0=null;dragMv=null;
  if(!wasTap&&md)try{syncGeom(md.vs,true)}catch(err){}
- if(wasTap){if(curArm&&placeCursor(e.clientX,e.clientY)){curArm=false;paintCur()}else tapAt(e.clientX,e.clientY)}
+ if(wasTap){if(kpArm&&kpTap(e.clientX,e.clientY)){}else if(curArm&&placeCursor(e.clientX,e.clientY)){curArm=false;paintCur()}else tapAt(e.clientX,e.clientY)}
 },true);
 // the room is a model too: tap a wall in object mode and it selects like any item
 (function(){
@@ -3595,6 +3635,9 @@ function knifeCut(fi,eA,tA,eB,tB){
 // editmesh_knife.cc:1725).
 function knifePath(pts){
  if(!core||!pts||pts.length<2)return false;
+ // a point is a plain [x,y,z] or a Vector3 - the taps hand over one, the test harness the other,
+ // and a Vector3 read as an array is undefined, which silently lands no face at all
+ pts=pts.map(q=>Array.isArray(q)?q:[q.x,q.y,q.z]);
  const basis=n=>{
   const u0=new THREE.Vector3(Math.abs(n.x)>.9?0:1,Math.abs(n.x)>.9?1:0,0);
   const u=u0.clone().cross(n).normalize();
@@ -3756,7 +3799,7 @@ function spinSel(angleDeg,steps,axis,cent,dvec){
  perMesh.forEach((rec,m)=>{if(!rec.polys||!rec.polys.length)return;const tops=[];writeBack(rec,m,tops)});
  return did;
 }
-window.edApi={enter,exit,isOn:()=>on,knife:knifeCut,knifepath:knifePath,spin:spinSel,cur:()=>obj,mode:()=>mode,setMode,tapAt,extrude:extrudeSel,extrudeslide:extrudeSlide,extrudenorm:extrudeNormalSel,extrudeindiv:extrudeIndivSel,inset:insetSel,subdivide:subdivideSel,bridge:bridgeSel,symmetrize:symmetrizeSel,inseteach:insetEach,insetregion:insetRegion,merge:mergeByDistance,shade:shadeSel,weld:weldTJunctions,crease:creaseSel,del:deleteSel,dissolve:dissolveFaces,insetslide:insetSlide,bevel:bevelSel,loopcut:loopCutSel,loopslide:loopSlide,lock:(a)=>{lockAxis=a||null;paintBar();return lockAxis},lockAxis:()=>lockAxis,screen:()=>core?core.V.map(v=>{const s=scr(v.p);return [Math.round(s.x),Math.round(s.y)]}):[],pts:()=>selVerts().map(i=>({i,p:core.V[i].p.toArray().map(v=>+v.toFixed(3))})),moves:()=>window.__edMoves||0,tj:()=>{if(!core)return 0;let n=0;const ab=new THREE.Vector3(),ap=new THREE.Vector3();core.E.forEach(e=>{const A=core.V[e.a].p,B=core.V[e.b].p;ab.subVectors(B,A);const L2=ab.lengthSq();if(L2<1e-12)return;core.V.forEach((v,i)=>{if(i===e.a||i===e.b)return;const t=ap.subVectors(v.p,A).dot(ab)/L2;if(t<=.02||t>=.98)return;const q=A.clone().addScaledVector(ab,t);if(q.distanceTo(v.p)<1.5e-3)n++})});return n},dragpx:()=>({loop:(lcSnap&&lcSnap.px)||0,inset:(inSnap&&inSnap.px)||0}),faces:()=>core?core.F.map((f,i)=>({i,n:f.n.toArray().map(v=>+v.toFixed(2))})):[],fcent:()=>core?core.F.map(F=>{const c=new THREE.Vector3();let k=0;F.t.forEach(ti=>core.T[ti].v.forEach(vi=>{c.add(core.V[vi].p);k++}));return k?[+(c.x/k).toFixed(3),+(c.y/k).toFixed(3),+(c.z/k).toFixed(3)]:null}):[],selVset:(arr)=>{selV.clear();(arr||[]).forEach(i=>{if(core&&core.V[i])selV.add(i)});paintSel();hud();return selV.size},selFset:(arr)=>{selF.clear();(arr||[]).forEach(i=>{if(core&&core.F[i])selF.add(i)});paintSel();hud();return selF.size},selEset:(arr)=>{selE.clear();(arr||[]).forEach(i=>{if(core&&core.E[i])selE.add(i)});paintSel();hud();return selE.size},faceLoop:(fi)=>{if(!core)return null;const l=core.loopOf(fi);return l?l.slice():null},faceLoops:()=>core?core.F.map((f,i)=>core.loopOf(i)||[]):[],edges:()=>core?core.E.map(e=>({a:e.a,b:e.b,t:(e.t||[]).length,pa:core.V[e.a].p.toArray().map(v=>+v.toFixed(4)),pb:core.V[e.b].p.toArray().map(v=>+v.toFixed(4))})):[],state:()=>({on,mode,obj:obj&&obj.userData&&obj.userData.name,v:selV.size,e:selE.size,f:selF.size,V:core?core.V.length:0,E:core?core.E.length:0,F:core?core.F.length:0,T:core?core.T.length:0}),clearSel,snap:(on_,fix)=>{if(on_!==undefined)snapOn=!!on_;if(fix!==undefined)snapFix=+fix||0;paintSnap();return {on:snapOn,step:snapStep()}},snapState:()=>({on:snapOn,fix:snapFix,step:snapStep(),last:window.__snapLast||null}),cursor:()=>({on:window.cur3.on,p:window.cur3.p.toArray().map(v=>+v.toFixed(3)),armed:curArm}),arm:(v)=>{curArm=!!v;paintCur();return curArm},place:(x,y)=>{const r=placeCursor(x,y);if(r)curArm=false;paintCur();return {ok:r,p:window.cur3.p.toArray().map(v=>+v.toFixed(3))}},dragTest:(sx,sy,tx,ty)=>{if(!hitSel(sx,sy)||!startMove(sx,sy))return null;applyMove(tx,ty);const p=selVerts().map(i=>core.V[i].p.toArray().map(v=>+v.toFixed(3)));const l=window.__snapLast||null;dragMv=null;return {p,last:l}}};
+window.edApi={enter,exit,isOn:()=>on,knife:knifeCut,knifepath:knifePath,kpts:()=>kpPts.map(p=>p.map(v=>+v.toFixed(4))),karm:(v)=>{if(v===true){kpArm=true;kpPts=[];kpPaint()}else if(v===false)kpOff();return {arm:kpArm,n:kpPts.length}},spin:spinSel,cur:()=>obj,mode:()=>mode,setMode,tapAt,extrude:extrudeSel,extrudeslide:extrudeSlide,extrudenorm:extrudeNormalSel,extrudeindiv:extrudeIndivSel,inset:insetSel,subdivide:subdivideSel,bridge:bridgeSel,symmetrize:symmetrizeSel,inseteach:insetEach,insetregion:insetRegion,merge:mergeByDistance,shade:shadeSel,weld:weldTJunctions,crease:creaseSel,del:deleteSel,dissolve:dissolveFaces,insetslide:insetSlide,bevel:bevelSel,loopcut:loopCutSel,loopslide:loopSlide,lock:(a)=>{lockAxis=a||null;paintBar();return lockAxis},lockAxis:()=>lockAxis,screen:()=>core?core.V.map(v=>{const s=scr(v.p);return [Math.round(s.x),Math.round(s.y)]}):[],pts:()=>selVerts().map(i=>({i,p:core.V[i].p.toArray().map(v=>+v.toFixed(3))})),moves:()=>window.__edMoves||0,tj:()=>{if(!core)return 0;let n=0;const ab=new THREE.Vector3(),ap=new THREE.Vector3();core.E.forEach(e=>{const A=core.V[e.a].p,B=core.V[e.b].p;ab.subVectors(B,A);const L2=ab.lengthSq();if(L2<1e-12)return;core.V.forEach((v,i)=>{if(i===e.a||i===e.b)return;const t=ap.subVectors(v.p,A).dot(ab)/L2;if(t<=.02||t>=.98)return;const q=A.clone().addScaledVector(ab,t);if(q.distanceTo(v.p)<1.5e-3)n++})});return n},dragpx:()=>({loop:(lcSnap&&lcSnap.px)||0,inset:(inSnap&&inSnap.px)||0}),faces:()=>core?core.F.map((f,i)=>({i,n:f.n.toArray().map(v=>+v.toFixed(2))})):[],fcent:()=>core?core.F.map(F=>{const c=new THREE.Vector3();let k=0;F.t.forEach(ti=>core.T[ti].v.forEach(vi=>{c.add(core.V[vi].p);k++}));return k?[+(c.x/k).toFixed(3),+(c.y/k).toFixed(3),+(c.z/k).toFixed(3)]:null}):[],selVset:(arr)=>{selV.clear();(arr||[]).forEach(i=>{if(core&&core.V[i])selV.add(i)});paintSel();hud();return selV.size},selFset:(arr)=>{selF.clear();(arr||[]).forEach(i=>{if(core&&core.F[i])selF.add(i)});paintSel();hud();return selF.size},selEset:(arr)=>{selE.clear();(arr||[]).forEach(i=>{if(core&&core.E[i])selE.add(i)});paintSel();hud();return selE.size},faceLoop:(fi)=>{if(!core)return null;const l=core.loopOf(fi);return l?l.slice():null},faceLoops:()=>core?core.F.map((f,i)=>core.loopOf(i)||[]):[],edges:()=>core?core.E.map(e=>({a:e.a,b:e.b,t:(e.t||[]).length,pa:core.V[e.a].p.toArray().map(v=>+v.toFixed(4)),pb:core.V[e.b].p.toArray().map(v=>+v.toFixed(4))})):[],state:()=>({on,mode,obj:obj&&obj.userData&&obj.userData.name,v:selV.size,e:selE.size,f:selF.size,V:core?core.V.length:0,E:core?core.E.length:0,F:core?core.F.length:0,T:core?core.T.length:0}),clearSel,snap:(on_,fix)=>{if(on_!==undefined)snapOn=!!on_;if(fix!==undefined)snapFix=+fix||0;paintSnap();return {on:snapOn,step:snapStep()}},snapState:()=>({on:snapOn,fix:snapFix,step:snapStep(),last:window.__snapLast||null}),cursor:()=>({on:window.cur3.on,p:window.cur3.p.toArray().map(v=>+v.toFixed(3)),armed:curArm}),arm:(v)=>{curArm=!!v;paintCur();return curArm},place:(x,y)=>{const r=placeCursor(x,y);if(r)curArm=false;paintCur();return {ok:r,p:window.cur3.p.toArray().map(v=>+v.toFixed(3))}},dragTest:(sx,sy,tx,ty)=>{if(!hitSel(sx,sy)||!startMove(sx,sy))return null;applyMove(tx,ty);const p=selVerts().map(i=>core.V[i].p.toArray().map(v=>+v.toFixed(3)));const l=window.__snapLast||null;dragMv=null;return {p,last:l}}};
 // keep the object's shading through edits: every op rebuilds the geometry (see reapplyShade)
 ['extrude','extrudeslide','inset','inseteach','insetregion','merge','weld','del','dissolve','insetslide','bevel','loopcut','loopslide','subdivide'].forEach(k=>{
  const f=window.edApi[k];
