@@ -2050,9 +2050,15 @@ function bevelSel(){
  const capFor=L=>CLAMP?Math.min(D,L*0.42):D;
  let D=CLAMP?Math.max(1e-4,Math.min(sum/Math.max(cnt,1)*.22,minL*.42,minAll*.42)):Math.max(1e-4,sum/Math.max(cnt,1)*.22);
  // the spec matrix needs a chosen offset; the same hook becomes the UI's distance field
+ const asked=window.BEVEL_D?+window.BEVEL_D:0;
  if(window.BEVEL_D) D=Math.max(1e-4,+window.BEVEL_D);
  // clamp_overlap: never let the offset pass the halfway mark of the shortest edge it cuts along
  if(CLAMP) D=Math.min(D,Math.max(1e-4,minAll*0.5));
+ // and no corner may cut more than 42% of the edge it runs along (capFor below), so that is the
+ // width that really lands. Say so when the typed number did not survive, instead of quietly
+ // applying a different one.
+ const land=CLAMP?Math.min(D,minAll*0.42):D;
+ if(asked>land*1.001){try{if(window.toast)toast('العرض اتقص لـ'+land.toFixed(2)+' (أقصى حاجة الوش بيسمح بيها)')}catch(e){}}
  window.__vmD=D;   // the width this bevel used, so the drag can start from it
  core.meshes.forEach(m=>m.updateWorldMatrix(true,false));
  const perMesh=new Map();
