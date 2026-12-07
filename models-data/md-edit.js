@@ -2938,19 +2938,23 @@ function subdivideSel(){
  // A quad whose four edges are all cut is filled with a lattice of quads instead of a fan: the cut
  // points on its border are the same points the face beside it uses, and the inside is the bilinear
  // grid between them. Every other face keeps the fan the triangle path builds.
- const gridFaces=new Set();
+ const gridFaces=new Set(),keepFaces=new Set();
  if(window.SUBD_GRID!==0){
   core.F.forEach((f,fi)=>{
-   const loop=core.loopOf(fi);if(!loop||loop.length!==4)return;
-   for(let i=0;i<4;i++){const a2=loop[i],b2=loop[(i+1)%4];if(!cutKeys.has(ekU(a2,b2)))return}
-   gridFaces.add(fi);
+   const loop=core.loopOf(fi);if(!loop||loop.length<3)return;
+   for(let i=0;i<loop.length;i++){const a2=loop[i],b2=loop[(i+1)%loop.length];if(!cutKeys.has(ekU(a2,b2)))return}
+   // Blender's grid fill only has a pattern for a quad (quad_4edge) and a triangle (tri_3edge,
+   // bmo_subdivide.cc:963). A face with more sides than four has none, so it stays ONE face and simply
+   // gains the cut points on its boundary - it is not fanned and it does not get a lattice. A cylinder
+   // cap is the case that shows up in the app.
+   if(loop.length===4)gridFaces.add(fi);else keepFaces.add(fi);
   });
  }
  let did=false,cutFaces=0;
  window.__sd={cutKeys:cutKeys.size,cutPts:cutPts.size,copy:0,lattice:0,fan:0,skip:0};
  core.T.forEach((t,ti)=>{
   const rec=perMesh.get(t.m);if(!rec)return;
-  if(gridFaces.size&&gridFaces.has(core.fOf[ti])){rec.skip.add(t.g);return}
+  if((gridFaces.size||keepFaces.size)&&(gridFaces.has(core.fOf[ti])||keepFaces.has(core.fOf[ti]))){rec.skip.add(t.g);return}
   // commitMesh keeps every triangle already in the mesh and appends the new ones, so an op that
   // re-creates all of them must skip the originals. Without this the old 12 cube triangles stayed
   // under the 36 new ones: 48 triangles, and the old face diagonals showed 4 users each.
@@ -3077,6 +3081,23 @@ function subdivideSel(){
    for(let j=0;j<K;j++)for(let i=0;i<K;i++)
     poly(rec,[ids[j][i],ids[j][i+1],ids[j+1][i+1],ids[j+1][i]],mat,N,1);
    did=true;window.__sd.grid=(window.__sd.grid||0)+1;
+  });
+ }
+ if(keepFaces.size){
+  keepFaces.forEach(fi=>{
+   const loop=core.loopOf(fi);if(!loop||loop.length<3)return;
+   const t0=core.T[core.F[fi].t[0]],m=t0.m,rec=perMesh.get(m);if(!rec)return;
+   const mat=matOf(m,t0.g),N=core.F[fi].n;
+   const ids=[];
+   for(let i=0;i<loop.length;i++){
+    const a2=loop[i],b2=loop[(i+1)%loop.length];
+    ids.push(addW(m,core.V[a2].p,uvOf(m,a2)));
+    const arr=ptsAlong(a2,b2);
+    if(arr)arr.forEach(q=>ids.push(addW(m,q,null)));
+   }
+   if(ids.some(i=>i<0))return;
+   poly(rec,ids,mat,N,1);
+   did=true;window.__sd.keep=(window.__sd.keep||0)+1;
   });
  }
  if(!did)return false;
