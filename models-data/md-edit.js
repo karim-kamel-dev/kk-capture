@@ -73,7 +73,6 @@ function buildCore(ms){
   const fs=[...new Set(e.t.map(ti=>fOf[ti]))];
   if(e.t.length>1){
    if(fs.length===1)return;
-   if(fs.length===2&&Math.abs(F[fs[0]].n.dot(F[fs[1]].n))>0.9995)return;
   }
   const kk=e.a<e.b?e.a+'_'+e.b:e.b+'_'+e.a;emap2.set(kk,E2.length);E2.push({a:e.a,b:e.b,t:e.t})});
  const vf=V.map(()=>[]),ve=V.map(()=>[]);
