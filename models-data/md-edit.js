@@ -2957,32 +2957,6 @@ function subdivideSel(){
   cutPts.set(k,arr)});
  const ptsAlong=(a,b)=>{const k=a<b?a+'_'+b:b+'_'+a;const arr=cutPts.get(k);
   if(!arr)return null;return a<b?arr:arr.slice().reverse()};
- // ===== a quad with one cut edge (Blender: quad_1edge, bmo_subdivide.cc:489) =====
- // Blender does not fan this face. It puts the same cut points on the edge OPPOSITE the cut one and
- // connects each to its partner, so the face becomes numcuts+1 quads. Those points land on an edge the
- // user never selected, so the face on the other side of that edge takes them as boundary points and
- // stays one face - which is what Blender leaves behind there too. Only when exactly one of the four
- // edges is cut; two cut edges are Blender's quad_2edge_path, a separate item.
- const ladderFaces=new Map();
- // one and two cuts are the ladder above. Three or more cuts take Blender's odd-count rule (an extra
- // connection through the middle point, quad_1edge_split bmo_subdivide.cc:489), which is not built yet:
- // with three cuts the ladder left 4 open edges on a cube, so those still take the fan, which closes.
- if(window.SUBD_GRID!==0&&CUTS<=2){
-  core.F.forEach((f,fi)=>{
-   const loop=core.loopOf(fi);if(!loop||loop.length!==4)return;
-   const ci=[];for(let i=0;i<4;i++){if(cutKeys.has(ekU(loop[i],loop[(i+1)%4])))ci.push(i)}
-   if(ci.length!==1)return;
-   const i0=ci[0],a2=loop[i0],b2=loop[(i0+1)%4],c2=loop[(i0+2)%4],d2=loop[(i0+3)%4];
-   const opp=ekU(c2,d2);if(cutKeys.has(opp))return;
-   const C=core.V[c2].p,D=core.V[d2].p;
-   if(!C||!D)return;
-   // stored the way ptsAlong wants them: from the smaller vertex id along the edge
-   const pos=[];
-   for(let i=CUTS;i>=1;i--)pos.push(C.clone().lerp(D,1-i/(CUTS+1)));
-   cutPts.set(opp,pos);
-   ladderFaces.set(fi,{a2,b2,c2,d2});
-  });
- }
  // a whole face as one polygon, wound the way the face points; the write-back cuts it
  const poly=(rec,ids,mat,nRef,top)=>{
   const uniq=[];ids.forEach(i=>{if(uniq[uniq.length-1]!==i)uniq.push(i)});
@@ -2997,6 +2971,21 @@ function subdivideSel(){
   const out=flip?uniq.slice().reverse():uniq;
   (rec.polys=rec.polys||[]).push({v:out.map(i=>-1-i),mat,top:top?1:0});
  };
+ // ===== a quad with one cut edge (Blender: quad_1edge, bmo_subdivide.cc:489) =====
+ // Blender does not fan this face, and it does NOT put points on the edge opposite the cut one: it
+ // connects the cut points to the two corners across from the cut edge. The corner is the far one (d)
+ // until the middle point and the near one (c) after it, and an odd count connects the middle point to
+ // both - that is quad_1edge_split, read line for line. Nothing outside the face changes, so no other
+ // face has to take a new vertex.
+ const oneEdgeFaces=new Map();
+ if(window.SUBD_GRID!==0){
+  core.F.forEach((f,fi)=>{
+   const loop=core.loopOf(fi);if(!loop||loop.length!==4)return;
+   const ci=[];for(let i=0;i<4;i++){if(cutKeys.has(ekU(loop[i],loop[(i+1)%4])))ci.push(i)}
+   if(ci.length!==1)return;
+   oneEdgeFaces.set(fi,{loop,i0:ci[0]});
+  });
+ }
  // ===== grid fill (Blender: bmo_subdivide_edges, use_grid_fill) =====
  // A quad whose four edges are all cut is filled with a lattice of quads instead of a fan: the cut
  // points on its border are the same points the face beside it uses, and the inside is the bilinear
@@ -3019,7 +3008,7 @@ function subdivideSel(){
  window.__sd={cutKeys:cutKeys.size,cutPts:cutPts.size,copy:0,lattice:0,fan:0,skip:0};
  core.T.forEach((t,ti)=>{
   const rec=perMesh.get(t.m);if(!rec)return;
-  if((gridFaces.size||keepFaces.size||triFaces.size||ladderFaces.size)&&(gridFaces.has(core.fOf[ti])||keepFaces.has(core.fOf[ti])||triFaces.has(core.fOf[ti])||ladderFaces.has(core.fOf[ti]))){rec.skip.add(t.g);return}
+  if((gridFaces.size||keepFaces.size||triFaces.size||oneEdgeFaces.size)&&(gridFaces.has(core.fOf[ti])||keepFaces.has(core.fOf[ti])||triFaces.has(core.fOf[ti])||oneEdgeFaces.has(core.fOf[ti]))){rec.skip.add(t.g);return}
   // commitMesh keeps every triangle already in the mesh and appends the new ones, so an op that
   // re-creates all of them must skip the originals. Without this the old 12 cube triangles stayed
   // under the 36 new ones: 48 triangles, and the old face diagonals showed 4 users each.
@@ -3122,26 +3111,55 @@ function subdivideSel(){
   }
   did=true;window.__sd.fan++;
  });
- // ===== the ladder for a quad with one cut edge =====
- if(ladderFaces.size){
-  ladderFaces.forEach((L,fi)=>{
+ // ===== the face with one cut edge, split the way quad_1edge_split does =====
+ if(oneEdgeFaces.size){
+  oneEdgeFaces.forEach((L,fi)=>{
    const F2=core.F[fi];if(!F2||!F2.t.length)return;
    const t0=core.T[F2.t[0]],m=t0.m,rec=perMesh.get(m);if(!rec)return;
    const mat=matOf(m,t0.g),N=F2.n;
-   const cutArr=ptsAlong(L.a2,L.b2);if(!cutArr)return;
-   const uA=uvOf(m,L.a2),uB=uvOf(m,L.b2),uC=uvOf(m,L.c2),uD=uvOf(m,L.d2);
-   const A=core.V[L.a2].p,Bp=core.V[L.b2].p,Cp=core.V[L.c2].p,Dp=core.V[L.d2].p;
-   if(!A||!Bp||!Cp||!Dp)return;
-   const P=[addW(m,A,uA)],Q=[addW(m,Dp,uD)];
-   for(let i=1;i<=CUTS;i++){const t=i/(CUTS+1);P.push(addW(m,cutArr[i-1],lerp2(uA,uB,t)))}
-   P.push(addW(m,Bp,uB));
-   // the partner sits the same fraction along the opposite edge, measured from the corner across from
-   // a2, so the first strip keeps one corner and the last strip keeps the other
-   for(let i=1;i<=CUTS;i++){const t=i/(CUTS+1);Q.push(addW(m,Dp.clone().lerp(Cp,t),lerp2(uD,uC,t)))}
-   Q.push(addW(m,Cp,uC));
-   if(P.some(i=>i<0)||Q.some(i=>i<0))return;
-   for(let i=0;i<=CUTS;i++)poly(rec,[P[i],P[i+1],Q[i+1],Q[i]],mat,N,1);
-   did=true;window.__sd.ladder=(window.__sd.ladder||0)+1;
+   const lp=L.loop,i0=L.i0;
+   const a2=lp[i0],b2=lp[(i0+1)%4],c2=lp[(i0+2)%4],d2=lp[(i0+3)%4];
+   const cutArr=ptsAlong(a2,b2);if(!cutArr)return;
+   const uA=uvOf(m,a2),uB=uvOf(m,b2);
+   // the face's boundary in loop order from a2, with the cut points on its one cut edge
+   const ids=[addW(m,core.V[a2].p,uA)];
+   for(let i=1;i<=CUTS;i++)ids.push(addW(m,cutArr[i-1],lerp2(uA,uB,i/(CUTS+1))));
+   ids.push(addW(m,core.V[b2].p,uB));
+   ids.push(addW(m,core.V[c2].p,uvOf(m,c2)));
+   ids.push(addW(m,core.V[d2].p,uvOf(m,d2)));
+   if(ids.some(i=>i<0))return;
+   // Blender's verts[] starts at the cut point after the edge's first corner, and the corner before it
+   // closes the array, so verts[n+2] is d and verts[n+1] is c; here ids[0] is that first corner, so the
+   // same entries are ids[n+3] and ids[n+2].
+   const n=CUTS,chords=[];let add=2;
+   for(let i=0;i<n;i++){
+    const from=ids[i+1];
+    if(n%2===0){
+     if(i===n/2)add=1;
+     chords.push([from,ids[n+add+1]]);
+    }else{
+     chords.push([from,ids[n+add+1]]);
+     if(i===Math.floor(n/2)){add=1;chords.push([from,ids[n+add+1]])}
+    }
+   }
+   // each chord cuts the polygon that holds both of its ends; the chords never cross, so a plain
+   // walk round the boundary is enough
+   const faces=[ids.slice()];
+   chords.forEach(ch=>{
+    const [x,y]=ch;
+    for(let k=0;k<faces.length;k++){
+     const f2=faces[k],ix=f2.indexOf(x),iy=f2.indexOf(y);
+     if(ix<0||iy<0||ix===iy)continue;
+     const p1=[],p2=[];let q=ix;
+     while(true){p1.push(f2[q]);if(q===iy)break;q=(q+1)%f2.length}
+     q=iy;
+     while(true){p2.push(f2[q]);if(q===ix)break;q=(q+1)%f2.length}
+     if(p1.length>2&&p2.length>2)faces.splice(k,1,p1,p2);
+     return;
+    }
+   });
+   faces.forEach(f2=>poly(rec,f2,mat,N,1));
+   did=true;window.__sd.oneEdge=(window.__sd.oneEdge||0)+1;
   });
  }
  if(gridFaces.size){
