@@ -1977,6 +1977,23 @@ function bevelSel(){
     if(used.every(Boolean)&&out.length>=3)ring=out;
     (DBG.walk=DBG.walk||[0,0])[ring?0:1]++;
    }
+   if(!ring&&cols.length===1){
+    // One beveled edge at this vertex (a cylinder rim): the hole is the strip's own end column
+    // followed by the point the second face kept, then the first face's - a straight chain, not a
+    // sort by angle. Sorting is what tore the rim above seg 1: the profile's middle point sits off
+    // both face planes, so the angle order stepped over it and the fan left it with one face.
+    const c=cols[0];
+    const f1=faceOf(c[0]),f2=faceOf(c[c.length-1]);
+    if(f1>=0&&f2>=0&&f1!==f2){
+     const out=[];
+     const push=q=>{if(!out.some(z=>same(z,q)))out.push(q)};
+     c.forEach(push);
+     const r1=fpts.find(z=>z.fi===f2),r2=fpts.find(z=>z.fi===f1);
+     if(r1)r1.pts.forEach(push);
+     if(r2)r2.pts.forEach(push);
+     if(out.length>=3)ring=out;
+    }
+   }
    if(!ring){
     // fall back to the angular order when the walk cannot close
     const pts=[];
