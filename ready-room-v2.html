@@ -23,7 +23,7 @@ input[type=number]{width:62px}button.on{background:#3d7bff}
 <div class="panel" id="fedit" style="display:none;position:fixed;bottom:150px;right:8px;left:auto;flex-direction:row;align-items:center;gap:6px;z-index:6"><b id="fename"></b><button id="feplus">توسيع +</button><button id="feminus">تصغير −</button><button id="fezero">تصفير</button></div>
 <div class="panel" id="qp" style="display:none;top:60px;left:6px;width:240px;flex-direction:column;gap:6px">
 <div style="display:flex;gap:4px"><button id="qlo">سريع</button><button id="qhi">جودة عالية</button></div>
-<button id="qenv">إضاءة بيئة (انعكاسات)</button><button id="qao">ظلال التلامس AO</button><button id="qbl">توهج اللمبات</button><button id="qaa">حواف ناعمة AA</button><button id="qss">ظلال ناعمة</button>
+<button id="qenv">إضاءة بيئة (انعكاسات)</button><button id="qao">ظلال التلامس AO</button><button id="qbl">توهج اللمبات</button><button id="qaa">حواف ناعمة AA</button><button id="qss">ظلال ناعمة</button><button id="qcull">قص خارج الكادر ✔</button>
 <label>سطوع (exposure)<input id="qex" type="range" min=".4" max="2" step=".02" value="1" style="width:100%;padding:0"></label>
 <div id="qfps" style="font-size:12px;opacity:.8"></div></div>
 <div class="panel" id="vp" style="display:none;top:60px;left:6px;width:260px;flex-direction:column;gap:6px">
@@ -1341,6 +1341,11 @@ function shade(o){o.traverse(m=>{if(m.isMesh){m.castShadow=true;m.receiveShadow=
 function addItem(name,x=0,z=0,ry=0,sc=1,col=null){const o=CAT[name]();o.userData={name,sc,col};o.position.set(x,0,z);o.rotation.y=ry;o.scale.setScalar(sc);
  if(col!=null)tint(o,col);shade(o);addShadow(o);furn.add(o);items.push(o);select(o);return o}
 const shTex=(()=>{const c=document.createElement('canvas');c.width=c.height=64;const x=c.getContext('2d'),g=x.createRadialGradient(32,32,2,32,32,32);g.addColorStop(0,'rgba(0,0,0,.55)');g.addColorStop(1,'rgba(0,0,0,0)');x.fillStyle=g;x.fillRect(0,0,64,64);return new THREE.CanvasTexture(c)})();
+let perfCull=true;window.__perfCull=true;
+function cullMesh(m){if(!(m.isMesh||m.isSkinnedMesh)||!m.geometry)return;try{m.geometry.computeBoundingSphere()}catch(e){return}
+ const bs=m.geometry.boundingSphere;if(!bs)return;if(m.userData.cullR==null)m.userData.cullR=bs.radius;bs.radius=m.userData.cullR*2;m.frustumCulled=perfCull}
+function applyCullTo(o){if(o)o.traverse(cullMesh)}
+function setPerfCull(on){perfCull=!!on;window.__perfCull=perfCull;CHARS.forEach(G=>applyCullTo(G.userData.ch&&G.userData.ch.o));const b=$('qcull');if(b)b.textContent='قص خارج الكادر '+(perfCull?'✔':'✘')}
 function addShadow(G){G.updateMatrixWorld(true);const b=new THREE.Box3().setFromObject(G),z=b.getSize(new THREE.Vector3());
  const m=new THREE.Mesh(new THREE.PlaneGeometry(1,1),new THREE.MeshBasicMaterial({map:shTex,transparent:true,depthWrite:false}));
  m.rotation.x=-Math.PI/2;m.position.y=.006;const inv=1/(G.scale.x||1);m.scale.set((z.x*1.3+.1)*inv,(z.z*1.3+.1)*inv,1);m.position.x=((b.min.x+b.max.x)/2-G.position.x)*inv;m.position.z=((b.min.z+b.max.z)/2-G.position.z)*inv;m.userData.shadow=1;m.raycast=()=>{};G.add(m)}
@@ -1406,7 +1411,7 @@ window.RW=()=>ROOM.w;window.RL=()=>ROOM.l;window.RH=()=>ROOM.h;
 window.roomApi={set:roomSet,get:()=>({...ROOM}),state:()=>({...ROOM,dom:{W:RW(),L:RL(),H:RH()}})};
 ['W','L','H'].forEach(i=>$(i).onchange=()=>{ROOM[i.toLowerCase()]=+$(i).value;roomRebuild()});
 function sceneData(){return {room:roomOn?1:0,W:RW(),L:RL(),H:RH(),shp:$('rshp').value,exd:exd.slice(),faces:faceUrl.map(u=>u||null),facesX:faceUrlX.map(u=>u||null),adj,adjX,xo:outside?1:0,rgeo:faceMesh.map(m=>Array.from(m.geometry.attributes.position.array)),LS,kf:kfSave(),items:items.filter(o=>!o.userData.glb&&!o.userData.room).map(o=>({pk:o.userData.ch?o.userData.pid:undefined,ck:o.userData.ch&&!o.userData.pid?'ual':undefined,cc:o.userData.ch?(((o.userData.ch.clips||[])[o.userData.ch.clip]||{}).name??o.userData.ch.clip):undefined,pq:(o.userData.ch&&(o.userData.ch.pose||o.userData.ch.frozen))?poseDump(o):undefined,m:o.userData.ch?undefined:o.userData.model,L:o.userData.light?{y:o.position.y,i:o.userData.pl.intensity,c:o.userData.pl.color.getHex()}:undefined,n:o.userData.name,shp:o.userData.shape,g:o.userData.shape?geoDump(o):undefined,pc:o.userData.shape?pcDump(o):undefined,q:o.userData.qed?qedDump(o):undefined,rx:o.rotation.x||undefined,rz:o.rotation.z||undefined,x:o.position.x,z:o.position.z,r:o.rotation.y,s:o.userData.sc,c:o.userData.col,gm:o.userData.edited?meshList(o).map(m=>Array.from(m.geometry.attributes.position.array)):undefined}))}}
-window.sceneData=sceneData;
+window.sceneData=sceneData;window.kkR=()=>R;window.kkCam=()=>cam;window.kkPerf=setPerfCull;window.kkCullState=()=>perfCull;
 const actBS=()=>{const d=sceneData();
  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(d)],{type:'application/json'}));a.download='room.json';a.click()};
 ACT['#bs']=actBS;$('bs').onclick=actBS;
@@ -1575,7 +1580,7 @@ function addCharacterFromGLB(buf,name,opts={}){return new Promise((ok,no)=>new G
  const o=gl.scene;o.traverse(m=>{if(m.isMesh||m.isSkinnedMesh){m.frustumCulled=false;m.castShadow=false;m.receiveShadow=true}}); // characters use the blob shadow under them, not the shadow map
  const skUp=()=>{o.updateMatrixWorld(true);o.traverse(m=>m.isSkinnedMesh&&m.skeleton.update())};skUp();const bb=new THREE.Box3().setFromObject(o,true),sz=bb.getSize(new THREE.Vector3());const H=opts.h||1.7,k=H/Math.max(.01,sz.y);
  const G=new THREE.Group();o.scale.setScalar(k);skUp();const b2=new THREE.Box3().setFromObject(o,true);o.position.y-=b2.min.y;o.position.x-=(b2.min.x+b2.max.x)/2;o.position.z-=(b2.min.z+b2.max.z)/2;
- G.add(o);const mixer=new THREE.AnimationMixer(o);const clips=gl.animations||[];
+ G.add(o);applyCullTo(o);const mixer=new THREE.AnimationMixer(o);const clips=gl.animations||[];
  G.userData={name:'🧍 '+(name||'شخصية').slice(0,16),sc:1,col:null,glb:!opts.key,model:opts.key?'c:'+opts.key:undefined,ch:{mixer,clips,action:null,speed:1,clip:-1,h:H,o,k}};
  G.position.set(opts.x||0,0,opts.z||0);G.rotation.y=opts.r||0;if(opts.s){G.userData.sc=opts.s;G.scale.setScalar(opts.s)}
  addShadow(G);furn.add(G);items.push(G);CHARS.push(G);select(G);curCH=G;
@@ -1851,7 +1856,7 @@ function wigSet(G,i){const c=G.userData.ch;$('cinfo').textContent='بيحمّل�
  c.o.traverse(m=>m.isSkinnedMesh&&m.skeleton.pose());c.o.updateMatrixWorld(true);
  const hm=headMetrics(c.o,head),hs=hm.box.getSize(new THREE.Vector3()),hc=hm.box.getCenter(new THREE.Vector3());
  const holder=new THREE.Group();holder.position.copy(hc);holder.scale.setScalar(hs.x);c.o.add(holder);holder.updateMatrixWorld(true);head.attach(holder);const _wb=holder.matrix.clone();c.wigBase=_wb;
- const wig=gl.scene;wig.traverse(m=>{if(m.isMesh){m.material=m.material.clone();m.castShadow=false;m.frustumCulled=false}});holder.add(wig);
+ const wig=gl.scene;wig.traverse(m=>{if(m.isMesh){m.material=m.material.clone();m.castShadow=false;m.frustumCulled=false}});holder.add(wig);applyCullTo(wig);
  c.wig={holder,wig};const _wv=HS.scale;if(_wv!==1){const m=c.wigBase.clone().multiply(new THREE.Matrix4().makeScale(_wv,_wv,_wv));m.decompose(holder.position,holder.quaternion,holder.scale)}
  saved.forEach(([b,p,q,s2])=>{b.position.copy(p);b.quaternion.copy(q);b.scale.copy(s2)});c.o.updateMatrixWorld(true);
  $('cinfo').textContent='الباروكة اتركّبت ✔'},e=>{$('cinfo').textContent='فشل تركيب الباروكة'}))}
@@ -1900,7 +1905,7 @@ function fitSet(G,i){const c=G.userData.ch;$('cinfo').textContent='بيحمّل�
   sm.castShadow=false;sm.frustumCulled=false;sm.userData.isFit=true;
   src.parent.add(sm);sm.bind(src.skeleton,src.bindMatrix);made.push(sm)});
  if(!made.length){$('cinfo').textContent='ملف الهدوم مفيهوش سكينينج';return}
- c.fits=made;hideCovered(c,made);$('cinfo').textContent='الهدوم اتركّبت ✔'},e=>{$('cinfo').textContent='فشل تركيب الهدوم'}))}
+ c.fits=made;made.forEach(applyCullTo);hideCovered(c,made);$('cinfo').textContent='الهدوم اتركّبت ✔'},e=>{$('cinfo').textContent='فشل تركيب الهدوم'}))}
 $('orm').onclick=fitRemoveSel;ACT['#orm']=fitRemoveSel;
 window.fitSet=fitSet;window.fitRemove=fitRemove;
 window.faceBuild=faceBuild;window.FCUR=FCUR;window.bodyTone=bodyTone;window.wigSet=wigSet;
@@ -1939,6 +1944,7 @@ function qpExpo(v){R.toneMappingExposure=v}
 const actQLO=()=>qpPreset(false),actQHI=()=>qpPreset(true);
 ACT['#qlo']=actQLO;ACT['#qhi']=actQHI;$('qlo').onclick=actQLO;$('qhi').onclick=actQHI;
 [['qenv','env'],['qao','ao'],['qbl','bloom'],['qaa','aa'],['qss','soft']].forEach(([b,k])=>{const f=()=>qpToggle(k);ACT['#'+b]=f;const e=$(b);if(e)e.onclick=f});
+{const f=()=>setPerfCull(!perfCull);ACT['#qcull']=f;const e=$('qcull');if(e)e.onclick=f;setPerfCull(perfCull)}
 $('qex').oninput=e=>qpExpo(+e.target.value);
 window.qpApi={state:()=>({...Q,expo:R.toneMappingExposure,comp:!!comp,ms:sun.shadow.mapSize.x}),preset:qpPreset,toggle:qpToggle,expo:qpExpo};
 function envK(){return .22*Math.min(1,(LS.hemi+LS.sun*.4)/1.1)}
