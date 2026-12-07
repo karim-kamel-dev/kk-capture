@@ -802,22 +802,11 @@ function extrudeNormalSel(f){
  return doExtrude(f===undefined?.12:f,'normal');
 }
 // Blender's "Extrude Individual Faces": every face leaves along its own normal, so the faces come
-// apart instead of moving as one slab. Each face is extruded on its own, one after the other.
+// apart instead of moving as one slab. Each face keeps its own copy of its verts, which is what
+// makes the gap: a vert shared by two selected faces becomes two verts, one per face.
 function extrudeIndivSel(f){
  if(!selF.size){if(window.alert)alert('اختار وش الأول (وضع الوش) وبعدين سحب');return false}
- const cents=[...selF].map(fi=>{const F=core.F[fi];if(!F)return null;
-  const c=new THREE.Vector3();let k=0;
-  F.t.forEach(ti=>core.T[ti].v.forEach(vi=>{c.add(core.V[vi].p);k++}));
-  return k?c.multiplyScalar(1/k):null}).filter(Boolean);
- let any=false;
- cents.forEach(c=>{
-  const cs=core.F.map(F=>{const q=new THREE.Vector3();let k=0;F.t.forEach(ti=>core.T[ti].v.forEach(vi=>{q.add(core.V[vi].p);k++}));return k?q.multiplyScalar(1/k):null});
-  let bi=-1,bd=1e9;cs.forEach((q,i)=>{if(!q)return;const d=q.distanceTo(c);if(d<bd){bd=d;bi=i}});
-  if(bi<0||bd>1e-4)return;
-  selV.clear();selE.clear();selF.clear();selF.add(bi);paintSel();
-  if(doExtrude(f===undefined?.12:f))any=true;
- });
- return any;
+ return doExtrude(f===undefined?.12:f,'indiv');
 }
 function extrudeSlide(f){
  if(!exSnap||exObj!==obj||!on)return false;
@@ -862,6 +851,7 @@ function doExtrude(frac,mode){
  // along normals runs shrink_fatten on the new verts with "offset even", which divides by how far
  // the vert's normal leans off the region direction, so the thickness stays the same on slanted
  // faces. That division is the one line that makes the difference between even and pinched.
+ let indivFace=-1;
  const vn=new Map();
  if(mode==='normal'){
   // every face around the vert counts, not only the selected ones: that is Blender's vertex normal,
@@ -879,6 +869,7 @@ function doExtrude(frac,mode){
    q.addScaledVector(t.n,isFinite(ang)?ang:1e-3)})});
  }
  const offFor=cv=>{
+  if(mode==='indiv'){const F=core.F[indivFace];return (F?F.n.clone():dir.clone()).multiplyScalar(step)}
   if(mode!=='normal')return off;
   const q=vn.get(cv);
   if(!q||q.lengthSq()<1e-14)return off;
@@ -889,11 +880,12 @@ function doExtrude(frac,mode){
  const perMesh=new Map();
  core.meshes.forEach(m=>perMesh.set(m,{verts:[],tris:[],vmap:new Map(),inv3:new THREE.Matrix3().setFromMatrix4(new THREE.Matrix4().copy(m.matrixWorld).invert()),skip:new Set()}));
  const ZERO=new THREE.Vector3();
- const mkVert=(m,cv,offv)=>{
+ const keyOf=(cv,fid)=>(fid===undefined?(cv+':0'):(cv+':0:f'+fid));
+ const mkVert=(m,cv,offv,fid)=>{
   const rec=perMesh.get(m),gi=localIdx(m,cv);
   if(gi<0)return -1;
   const base=offv||off;
-  const key=base===ZERO?cv+':0':cv;
+  const key=base===ZERO?keyOf(cv,fid):(fid===undefined?cv:cv+':f'+fid);
   let ni=rec.vmap.get(key);if(ni!==undefined)return ni;
   const pos=m.geometry.attributes.position,uv=m.geometry.attributes.uv,nor=m.geometry.attributes.normal;
   const lo2=base.clone().applyMatrix3(rec.inv3);
@@ -904,7 +896,8 @@ function doExtrude(frac,mode){
  // the moved face: the original one is dropped, this replaces it
  selTri.forEach(ti=>{
   const t=core.T[ti];const rec=perMesh.get(t.m);if(!rec)return;
-  const tri=t.v.map(cv=>mkVert(t.m,cv,offFor(cv)));
+  indivFace=mode==='indiv'?core.fOf[ti]:-1;
+  const tri=t.v.map(cv=>mkVert(t.m,cv,offFor(cv),mode==='indiv'?core.fOf[ti]:undefined));
   if(tri.some(i=>i<0))return;
   const UVs=triUVof(t.m,t.g);
   rec.tris.push({a:-1-tri[0],b:-1-tri[1],c:-1-tri[2],mat:matOf(t.m,t.g),top:1,uv:UVs||null});
@@ -919,9 +912,10 @@ function doExtrude(frac,mode){
   for(let k=0;k<3;k++){
    const a=t.v[k],b=t.v[(k+1)%3],kk=a<b?a+'_'+b:b+'_'+a;const r=em.get(kk);
    if(!r||!r.out)continue;
-   const ai=rec.vmap.get(a),bi=rec.vmap.get(b);
+   const fid=mode==='indiv'?core.fOf[ti]:undefined;
+   const ai=rec.vmap.get(fid===undefined?a:a+':f'+fid),bi=rec.vmap.get(fid===undefined?b:b+':f'+fid);
    if(ai===undefined||bi===undefined)continue;
-   const a0=mkVert(t.m,a,ZERO),b0=mkVert(t.m,b,ZERO);
+   const a0=mkVert(t.m,a,ZERO,fid),b0=mkVert(t.m,b,ZERO,fid);
    if(a0<0||b0<0)continue;
    const mat=matOf(t.m,t.g);
    // the wall keeps the edge's uvs and continues up the pull at the same texel density, so a
