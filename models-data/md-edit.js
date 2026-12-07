@@ -296,12 +296,14 @@ function bar_(){
  const x=document.createElement('button');x.id='ed-x';x.textContent='✕ خروج';x.onclick=()=>exit();r1.appendChild(x);
  const r2=document.createElement('div');r2.className='row';
  const ex=document.createElement('button');ex.id='ed-ex';ex.textContent='سحب +';
- let epx=null,epd=false;
- ex.addEventListener('pointerdown',ev=>{if(!exSnap||exObj!==obj){extrudeSel()}epx=ev.clientX;epd=false;try{ex.setPointerCapture(ev.pointerId)}catch(e){}});
+ let epx=null,epd=false,epr=false;
+ // the press already ran the tool on the way down, so the release must not run it a second time:
+ // one tap used to extrude twice (8 verts became 16), which reads as the tool overshooting
+ ex.addEventListener('pointerdown',ev=>{epr=false;if(!exSnap||exObj!==obj){extrudeSel();epr=true}epx=ev.clientX;epd=false;try{ex.setPointerCapture(ev.pointerId)}catch(e){}});
  ex.addEventListener('pointermove',ev=>{if(epx===null)return;const dx=ev.clientX-epx;
   if(Math.abs(dx)>4)epd=true;
   if(epd){if(pGet('extrude')!==null){pSet('extrude',null);pSync()}const f=Math.max(.01,Math.min(.9,.12+dx/Math.max(40,(exSnap&&exSnap.px)||180)));extrudeSlide(f)}});
- ex.addEventListener('pointerup',()=>{if(epx===null)return;const mv=epd;epx=null;epd=false;if(!mv)extrudeSel()});
+ ex.addEventListener('pointerup',()=>{if(epx===null)return;const mv=epd;epx=null;epd=false;if(!mv&&!epr)extrudeSel()});
  ex.addEventListener('pointercancel',()=>{epx=null;epd=false});
  r2.appendChild(ex);
  {const exn=document.createElement('button');exn.id='ed-exn';exn.textContent='سحب ⊥';
@@ -311,12 +313,12 @@ function bar_(){
   exi.title='سحب كل وش لوحده (Extrude Individual Faces)';
   exi.onclick=()=>{const n=extrudeIndivSel();if(!n&&window.alert)alert('اختار وش الأول')};r2.appendChild(exi)}
  const ins=document.createElement('button');ins.id='ed-in';ins.textContent='إنسِت';
- let ipx=null,ipd=false;
- ins.addEventListener('pointerdown',ev=>{if(!inSnap||inObj!==obj){insetSel()}ipx=ev.clientX;ipd=false;try{ins.setPointerCapture(ev.pointerId)}catch(e){}});
+ let ipx=null,ipd=false,ipr=false;
+ ins.addEventListener('pointerdown',ev=>{ipr=false;if(!inSnap||inObj!==obj){insetSel();ipr=true}ipx=ev.clientX;ipd=false;try{ins.setPointerCapture(ev.pointerId)}catch(e){}});
  ins.addEventListener('pointermove',ev=>{if(ipx===null)return;const dx=ev.clientX-ipx;
   if(Math.abs(dx)>4)ipd=true;
   if(ipd){if(pGet('inset')!==null){pSet('inset',null);pSync()}const f=Math.max(.05,Math.min(.6,.24+dx/Math.max(40,(inSnap&&inSnap.px)||180)));insetSlide(f)}});
- ins.addEventListener('pointerup',()=>{if(ipx===null)return;const mv=ipd;ipx=null;ipd=false;if(!mv)insetSel()});
+ ins.addEventListener('pointerup',()=>{if(ipx===null)return;const mv=ipd;ipx=null;ipd=false;if(!mv&&!ipr)insetSel()});
  ins.addEventListener('pointercancel',()=>{ipx=null;ipd=false});
  r2.appendChild(ins);
  const bv=document.createElement('button');bv.id='ed-bv';bv.textContent='شطف';r2.appendChild(bv);
@@ -462,14 +464,14 @@ function bar_(){
  }
  bar.appendChild(r4);
  const lp=document.createElement('button');lp.id='ed-lc';lp.textContent='حلقة';
- let lpx=null,lpd=false;
- lp.addEventListener('pointerdown',ev=>{if(!lcSnap||lcObj!==obj){loopCutSel(pGet('loopcut')===null?.5:pGet('loopcut'))}lpx=ev.clientX;lpd=false;try{lp.setPointerCapture(ev.pointerId)}catch(e){}});
+ let lpx=null,lpd=false,lpr=false;
+ lp.addEventListener('pointerdown',ev=>{lpr=false;if(!lcSnap||lcObj!==obj){loopCutSel(pGet('loopcut')===null?.5:pGet('loopcut'));lpr=true}lpx=ev.clientX;lpd=false;try{lp.setPointerCapture(ev.pointerId)}catch(e){}});
  lp.addEventListener('pointermove',ev=>{if(lpx===null)return;const dx=ev.clientX-lpx;
   if(Math.abs(dx)>4)lpd=true;
   if(lpd){const t0=pGet('loopcut')===null?.5:pGet('loopcut');
    const t=Math.max(.05,Math.min(.95,t0+dx/Math.max(30,(lcSnap&&lcSnap.px)||140)));
    pSet('loopcut',+t.toFixed(3));pSync();loopSlide(t)}});
- lp.addEventListener('pointerup',()=>{if(lpx===null)return;const mv=lpd;lpx=null;lpd=false;if(!mv)loopCutSel(pGet('loopcut')===null?.5:pGet('loopcut'))});
+ lp.addEventListener('pointerup',()=>{if(lpx===null)return;const mv=lpd;lpx=null;lpd=false;if(!mv&&!lpr)loopCutSel(pGet('loopcut')===null?.5:pGet('loopcut'))});
  lp.addEventListener('pointercancel',()=>{lpx=null;lpd=false});
  r2.appendChild(lp);
  {const sd=document.createElement('button');sd.id='ed-sd';sd.textContent='تقسيم';
