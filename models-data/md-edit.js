@@ -1957,14 +1957,57 @@ function reapplyShade(){
  try{return shadeSel(m,obj.userData.shadeAngle)}catch(e){return false}finally{reapplying=false}
 }
 
+// ear-clip one polygon, in the plane of its own normal, keeping the order it came in: the polygon is
+// already wound the way its face points, so the ears are taken as they are instead of re-orienting.
+function triPolyPts(pts,emit){
+ const n=pts.length;if(n<3)return;
+ if(n===3){emit(0,1,2);return}
+ let nx=0,ny=0,nz=0;
+ for(let i=0;i<n;i++){const a=pts[i],b=pts[(i+1)%n];
+  nx+=(a.y-b.y)*(a.z+b.z);ny+=(a.z-b.z)*(a.x+b.x);nz+=(a.x-b.x)*(a.y+b.y)}
+ const nn=new THREE.Vector3(nx,ny,nz);
+ if(nn.lengthSq()<1e-20){for(let i=1;i+1<n;i++)emit(0,i,i+1);return}
+ nn.normalize();
+ const uu=new THREE.Vector3(Math.abs(nn.x)>.9?0:1,Math.abs(nn.x)>.9?1:0,0);uu.crossVectors(nn,uu).normalize();
+ const ww=new THREE.Vector3().crossVectors(nn,uu);
+ const p2=pts.map(q=>[q.dot(uu),q.dot(ww)]);
+ const cr=(o,a,b)=>(p2[a][0]-p2[o][0])*(p2[b][1]-p2[o][1])-(p2[a][1]-p2[o][1])*(p2[b][0]-p2[o][0]);
+ const inTri=(p,a,b,c)=>{
+  const d1=(p2[b][0]-p2[a][0])*(p[1]-p2[a][1])-(p2[b][1]-p2[a][1])*(p[0]-p2[a][0]);
+  const d2=(p2[c][0]-p2[b][0])*(p[1]-p2[b][1])-(p2[c][1]-p2[b][1])*(p[0]-p2[b][0]);
+  const d3=(p2[a][0]-p2[c][0])*(p[1]-p2[c][1])-(p2[a][1]-p2[c][1])*(p[0]-p2[c][0]);
+  return d1>=-1e-12&&d2>=-1e-12&&d3>=-1e-12};
+ const idx=[...Array(n).keys()];let guard=0;
+ while(idx.length>3&&guard++<4000){
+  let clipped=false;
+  for(let i=0;i<idx.length;i++){
+   const a=idx[(i+idx.length-1)%idx.length],b=idx[i],c=idx[(i+1)%idx.length];
+   if(cr(a,b,c)<=1e-14)continue;
+   let ok=true;
+   for(const j of idx){if(j===a||j===b||j===c)continue;if(inTri(p2[j],a,b,c)){ok=false;break}}
+   if(!ok)continue;
+   emit(a,b,c);idx.splice(i,1);clipped=true;break;
+  }
+  if(!clipped)break;
+ }
+ if(idx.length===3)emit(idx[0],idx[1],idx[2]);
+ else if(idx.length>3)for(let i=1;i+1<idx.length;i++)emit(idx[0],idx[i],idx[i+1]);
+}
 // write-back: the one place a tool's polygons become the mesh's triangles. A tool that builds from the
 // face layer hands over faces (an n-gon per face, a quad per border edge); nothing is cut to triangles
 // before this point, and the disk still only ever sees triangles.
-function writeBack(rec,m,tops){
- if(rec.polys&&rec.polys.length)rec.polys.forEach(pl=>{
-  for(let i=1;i+1<pl.v.length;i++)rec.tris.push({a:pl.v[0],b:pl.v[i],c:pl.v[i+1],mat:pl.mat,top:pl.top})});
+function writeBack(rec,m,tops,harden){
+ if(rec.polys&&rec.polys.length){
+  const pos=m.geometry.attributes.position;
+  rec.polys.forEach(pl=>{
+   const pts=pl.v.map(id=>id<0?new THREE.Vector3().fromArray(rec.verts[-1-id].p):new THREE.Vector3().fromBufferAttribute(pos,id));
+   triPolyPts(pts,(i,j,k)=>{const a=pl.v[i],b=pl.v[j],c=pl.v[k];
+    if(a===b||b===c||a===c)return;
+    rec.tris.push({a,b,c,mat:pl.mat,top:pl.top})});
+  });
+ }
  if(!rec.tris.length&&!rec.skip.size)return;
- commitMesh(m,rec.verts,rec.tris,rec.skip).forEach(t=>{if(tops)tops.push(t)});
+ commitMesh(m,rec.verts,rec.tris,rec.skip,harden).forEach(t=>{if(tops)tops.push(t)});
 }
 function doInset(fct){
  if(!selF.size){if(window.alert)alert('اختار وش الأول (وضع الوش) وبعدين إنسِت');return false}
@@ -2179,6 +2222,21 @@ function bevelSel(){
   if(window.BEVEL_DEBUG_SRC)(window.__tri=window.__tri||[]).push({s:src||'?',p:[A.slice(),B.slice(),Cc.slice()]});
   const flip=nRef&&n.dot(nRef)<0;
   if(flip)rec.tris.push({a:-1-x,b:-1-z,c:-1-y,mat,top});else rec.tris.push({a:-1-x,b:-1-y,c:-1-z,mat,top});
+ };
+ // the same for a whole face: the ids round the face in order, wound the way nRef points. Nothing is
+ // cut here - writeBack ear-clips it when the mesh is written.
+ const poly=(rec,ids,mat,nRef,top)=>{
+  const uniq=[];ids.forEach(i=>{if(uniq[uniq.length-1]!==i)uniq.push(i)});
+  if(uniq.length>2&&uniq[0]===uniq[uniq.length-1])uniq.pop();
+  if(uniq.length<3)return;
+  const P=uniq.map(i=>new THREE.Vector3().fromArray(rec.verts[i].p));
+  let nx=0,ny=0,nz=0;
+  for(let i=0;i<P.length;i++){const a=P[i],b=P[(i+1)%P.length];
+   nx+=(a.y-b.y)*(a.z+b.z);ny+=(a.z-b.z)*(a.x+b.x);nz+=(a.x-b.x)*(a.y+b.y)}
+  const nrm=new THREE.Vector3(nx,ny,nz);
+  const flip=nRef&&nrm.dot(nRef)<0;
+  const out=flip?uniq.slice().reverse():uniq;
+  (rec.polys=rec.polys||[]).push({v:out.map(i=>-1-i),mat,top:top?1:0});
  };
  // boundary loop of a merged face - read from the face layer, which is what keeps it, so a loop is
  // walked once per enter instead of once per tool
@@ -2412,8 +2470,9 @@ function bevelSel(){
     if(A.some(i=>i<0)||B.some(i=>i<0))return;
     DBG.strips++;
     for(let s=0;s<SEG;s++){
-     tri(rec,A[s],B[s],B[s+1],mat,null,1,'chamfer');
-     tri(rec,A[s],B[s+1],A[s+1],mat,null,1,'chamfer');
+     // one quad per profile cell, wound with the edge it wraps (nAvg is the two faces' average
+     // normal, which is the side the strip faces)
+     poly(rec,[A[s],B[s],B[s+1],A[s+1]],mat,nAvg,1);
     }
    });
   });
@@ -2626,26 +2685,16 @@ function bevelSel(){
      }
     }
    }
-   let guard=0;
-   while(idx.length>3&&guard++<500){
-    let clipped=false;
-    for(let i=0;i<idx.length;i++){
-     const a2=idx[(i+idx.length-1)%idx.length],b2=idx[i],c=idx[(i+1)%idx.length];
-     if(cr2(a2,b2,c)<=0)continue;
-     let ok=true;
-     for(const j of idx){if(j===a2||j===b2||j===c)continue;if(inTri(p2[j],a2,b2,c)){ok=false;break}}
-     if(!ok)continue;
-     tri(rec,ids[a2],ids[b2],ids[c],mat,n,1,'cap');patchN++;
-     idx.splice(i,1);clipped=true;break;
-    }
-    if(!clipped)break;
-   }
-   if(idx.length===3){tri(rec,ids[idx[0]],ids[idx[1]],ids[idx[2]],mat,n,1,'cap');patchN++}
-   else if(idx.length>3){for(let i=1;i+1<idx.length;i++){tri(rec,ids[idx[0]],ids[idx[i]],ids[idx[i+1]],mat,n,1,'cap');patchN++}}
+   // the corner patch is one face over its ring - it is already the boundary loop Blender covers with
+   // bevel_build_poly, so it goes to the write-back as a polygon and is ear-clipped there
+   poly(rec,ids,mat,n,1);patchN++;
   });
   window.__vm={cells:vmCell.size,faces:rebuilt.size,patches:patchN,seg:SEG};
   const tops=[];
-  perMesh.forEach((rec,m)=>{if(!rec.tris.length)return;commitMesh(m,rec.verts,rec.tris,rec.skip,window.BEVEL_HARDEN!==0).forEach(t=>tops.push(t))});
+  perMesh.forEach((rec,m)=>{if(!rec.tris.length&&!(rec.polys&&rec.polys.length))return;
+   if(window.BEVEL_HARDEN!==0){writeBack(rec,m,tops,true);return}
+   // harden off: the old path cut its own triangles and still does
+   commitMesh(m,rec.verts,rec.tris,rec.skip,false).forEach(t=>tops.push(t))});
   if(!tops.length)return false;
   core=buildCore(core.meshes);
   paintBase();
