@@ -163,7 +163,7 @@ const PKEY='kk-ed-params';
 let PV={};try{PV=JSON.parse(localStorage.getItem(PKEY)||'{}')||{}}catch(e){PV={}}
 const pGet=k=>(PV[k]===undefined||PV[k]===null||PV[k]==='')?null:+PV[k];
 const pSet=(k,v)=>{if(v===null||v===undefined||v===''||!isFinite(+v))delete PV[k];else PV[k]=+v;try{localStorage.setItem(PKEY,JSON.stringify(PV))}catch(e){}};
-const PDEF={extrude:{t:'سحب',st:.01,min:-5,max:5}};
+const PDEF={extrude:{t:'سحب',st:.01,min:-5,max:5},inset:{t:'إنسِت',st:.01,min:.001,max:5}};
 const pSync=()=>{if(!bar)return;bar.querySelectorAll('#ed-params input').forEach(i=>{const v=pGet(i.dataset.pk);i.value=v===null?'':String(v)})};
 function hud(){
  const h=document.getElementById('ed-cnt');if(!h)return;
@@ -231,7 +231,7 @@ function bar_(){
  ins.addEventListener('pointerdown',ev=>{if(!inSnap||inObj!==obj){insetSel()}ipx=ev.clientX;ipd=false;try{ins.setPointerCapture(ev.pointerId)}catch(e){}});
  ins.addEventListener('pointermove',ev=>{if(ipx===null)return;const dx=ev.clientX-ipx;
   if(Math.abs(dx)>4)ipd=true;
-  if(ipd){const f=Math.max(.05,Math.min(.6,.24+dx/Math.max(40,(inSnap&&inSnap.px)||180)));insetSlide(f)}});
+  if(ipd){if(pGet('inset')!==null){pSet('inset',null);pSync()}const f=Math.max(.05,Math.min(.6,.24+dx/Math.max(40,(inSnap&&inSnap.px)||180)));insetSlide(f)}});
  ins.addEventListener('pointerup',()=>{if(ipx===null)return;const mv=ipd;ipx=null;ipd=false;if(!mv)insetSel()});
  ins.addEventListener('pointercancel',()=>{ipx=null;ipd=false});
  r2.appendChild(ins);
@@ -1114,6 +1114,7 @@ function insetSlide(f){
 // ---- region inset: one inner ring around the whole selection ----
 function insetRegion(fct){
  if(!selF.size){if(window.alert)alert('اختار وش أو أكتر (وضع الوش) وبعدين إنسِت منطقة');return false}
+ const MT=pGet('inset');
  const F=Math.max(.05,Math.min(.6,(fct===undefined||fct===null)?.24:fct));
  const BK=(a,b)=>a<b?a+'_'+b:b+'_'+a;
  core.meshes.forEach(m=>m.updateWorldMatrix(true,false));
@@ -1157,8 +1158,12 @@ function insetRegion(fct){
   ns.forEach(n=>{const q=core.V[n].p;const d=q.clone().sub(p);if(d.lengthSq()>1e-12)dir.add(d.normalize())});
   if(dir.lengthSq()<1e-9)dir.copy(cen).sub(p);
   if(dir.lengthSq()<1e-9)dir.set(0,1,0);
+  const m0=dir.length();
   dir.normalize();
-  inner.set(v,p.add(dir.multiplyScalar(F*avg)));
+  // even offset: the move runs along the bisector, so the border it makes is sin(half angle) of
+  // the move - scale it back up so the number typed is the border width
+  const kEven=MT!==null?2/Math.max(0.7,m0):1;
+  inner.set(v,p.add(dir.multiplyScalar(MT!==null?Math.max(1e-4,MT*kEven):F*avg)));
  });
  // 3. rebuild every selected face on the inner ring and bridge the border
  const tops=[];
@@ -1516,6 +1521,7 @@ function shadeSel(mode,deg){
 
 function doInset(fct){
  if(!selF.size){if(window.alert)alert('اختار وش الأول (وضع الوش) وبعدين إنسِت');return false}
+ const MT=pGet('inset');
  const F=(fct===undefined||fct===null)?.24:Math.max(.05,Math.min(.6,fct));
  core.meshes.forEach(m=>m.updateWorldMatrix(true,false));
  const perMesh=new Map();
@@ -1545,10 +1551,30 @@ function doInset(fct){
   const t0=core.T[face.t[0]],m=t0.m,rec=perMesh.get(m);if(!rec)return;
   const c=new THREE.Vector3();loop.forEach(vi=>c.add(core.V[vi].p));c.multiplyScalar(1/loop.length);
   const idxOld=[],idxNew=[],wp=[];
-  for(const vi of loop){
+  const NF=core.F[fi].n;
+  for(let li=0;li<loop.length;li++){
+   const vi=loop[li],pr=loop[(li-1+loop.length)%loop.length],nx2=loop[(li+1)%loop.length];
    const p=core.V[vi].p;
    idxOld.push(localIdx(m,vi));
-   const w=p.clone().add(c.clone().sub(p).multiplyScalar(F));wp.push(w);
+   let w;
+   if(MT!==null){
+    // even offset: walk the bisector of the two edges at this corner, by 1/cos(half angle) of the
+    // typed width, so the border is the same width all the way round and is the number typed. A
+    // walk toward the centroid gives a narrower border at a square corner (0.035 for a typed 0.05).
+    const e1=new THREE.Vector3().subVectors(core.V[pr].p,p),e2=new THREE.Vector3().subVectors(core.V[nx2].p,p);
+    const n1=new THREE.Vector3().crossVectors(NF,e1),n2=new THREE.Vector3().crossVectors(NF,e2);
+    const toC=c.clone().sub(p);
+    if(n1.dot(toC)<0)n1.negate();
+    if(n2.dot(toC)<0)n2.negate();
+    if(n1.lengthSq()<1e-12)n1.copy(toC);
+    if(n2.lengthSq()<1e-12)n2.copy(toC);
+    n1.normalize();n2.normalize();
+    const bis=n1.clone().add(n2);
+    if(bis.lengthSq()<1e-12)bis.copy(n1);else bis.normalize();
+    const k=1/Math.max(0.35,bis.dot(n1));
+    w=p.clone().addScaledVector(bis,Math.min(MT*k,c.distanceTo(p)*0.95));
+   } else w=p.clone().add(c.clone().sub(p).multiplyScalar(F));
+   wp.push(w);
    idxNew.push(mkNew(m,vi,w));
   }
   if(idxOld.some(i=>i<0)||idxNew.some(i=>i<0))return;
