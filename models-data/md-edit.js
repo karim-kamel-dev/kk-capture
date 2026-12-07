@@ -3559,7 +3559,110 @@ function knifeCut(fi,eA,tA,eB,tB){
  return did;
 }
 
-window.edApi={enter,exit,isOn:()=>on,knife:knifeCut,cur:()=>obj,mode:()=>mode,setMode,tapAt,extrude:extrudeSel,extrudeslide:extrudeSlide,extrudenorm:extrudeNormalSel,extrudeindiv:extrudeIndivSel,inset:insetSel,subdivide:subdivideSel,bridge:bridgeSel,symmetrize:symmetrizeSel,inseteach:insetEach,insetregion:insetRegion,merge:mergeByDistance,shade:shadeSel,weld:weldTJunctions,crease:creaseSel,del:deleteSel,dissolve:dissolveFaces,insetslide:insetSlide,bevel:bevelSel,loopcut:loopCutSel,loopslide:loopSlide,lock:(a)=>{lockAxis=a||null;paintBar();return lockAxis},lockAxis:()=>lockAxis,screen:()=>core?core.V.map(v=>{const s=scr(v.p);return [Math.round(s.x),Math.round(s.y)]}):[],pts:()=>selVerts().map(i=>({i,p:core.V[i].p.toArray().map(v=>+v.toFixed(3))})),moves:()=>window.__edMoves||0,tj:()=>{if(!core)return 0;let n=0;const ab=new THREE.Vector3(),ap=new THREE.Vector3();core.E.forEach(e=>{const A=core.V[e.a].p,B=core.V[e.b].p;ab.subVectors(B,A);const L2=ab.lengthSq();if(L2<1e-12)return;core.V.forEach((v,i)=>{if(i===e.a||i===e.b)return;const t=ap.subVectors(v.p,A).dot(ab)/L2;if(t<=.02||t>=.98)return;const q=A.clone().addScaledVector(ab,t);if(q.distanceTo(v.p)<1.5e-3)n++})});return n},dragpx:()=>({loop:(lcSnap&&lcSnap.px)||0,inset:(inSnap&&inSnap.px)||0}),faces:()=>core?core.F.map((f,i)=>({i,n:f.n.toArray().map(v=>+v.toFixed(2))})):[],fcent:()=>core?core.F.map(F=>{const c=new THREE.Vector3();let k=0;F.t.forEach(ti=>core.T[ti].v.forEach(vi=>{c.add(core.V[vi].p);k++}));return k?[+(c.x/k).toFixed(3),+(c.y/k).toFixed(3),+(c.z/k).toFixed(3)]:null}):[],selVset:(arr)=>{selV.clear();(arr||[]).forEach(i=>{if(core&&core.V[i])selV.add(i)});paintSel();hud();return selV.size},selFset:(arr)=>{selF.clear();(arr||[]).forEach(i=>{if(core&&core.F[i])selF.add(i)});paintSel();hud();return selF.size},selEset:(arr)=>{selE.clear();(arr||[]).forEach(i=>{if(core&&core.E[i])selE.add(i)});paintSel();hud();return selE.size},faceLoop:(fi)=>{if(!core)return null;const l=core.loopOf(fi);return l?l.slice():null},faceLoops:()=>core?core.F.map((f,i)=>core.loopOf(i)||[]):[],edges:()=>core?core.E.map(e=>({a:e.a,b:e.b,t:(e.t||[]).length,pa:core.V[e.a].p.toArray().map(v=>+v.toFixed(4)),pb:core.V[e.b].p.toArray().map(v=>+v.toFixed(4))})):[],state:()=>({on,mode,obj:obj&&obj.userData&&obj.userData.name,v:selV.size,e:selE.size,f:selF.size,V:core?core.V.length:0,E:core?core.E.length:0,F:core?core.F.length:0,T:core?core.T.length:0}),clearSel,snap:(on_,fix)=>{if(on_!==undefined)snapOn=!!on_;if(fix!==undefined)snapFix=+fix||0;paintSnap();return {on:snapOn,step:snapStep()}},snapState:()=>({on:snapOn,fix:snapFix,step:snapStep(),last:window.__snapLast||null}),cursor:()=>({on:window.cur3.on,p:window.cur3.p.toArray().map(v=>+v.toFixed(3)),armed:curArm}),arm:(v)=>{curArm=!!v;paintCur();return curArm},place:(x,y)=>{const r=placeCursor(x,y);if(r)curArm=false;paintCur();return {ok:r,p:window.cur3.p.toArray().map(v=>+v.toFixed(3))}},dragTest:(sx,sy,tx,ty)=>{if(!hitSel(sx,sy)||!startMove(sx,sy))return null;applyMove(tx,ty);const p=selVerts().map(i=>core.V[i].p.toArray().map(v=>+v.toFixed(3)));const l=window.__snapLast||null;dragMv=null;return {p,last:l}}};
+
+// ---- spin: extrude the selected region round an axis, once per step --------------------------
+// bmo_spin_exec (bmo_dupe.cc:547): for each step it extrudes the region and rotates the new ring by
+// the ABSOLUTE step angle, not by a chained delta, so the last ring lands exactly on the total
+// angle. The original faces stay as the first ring. Built from the face layer; the walls are one
+// quad per boundary edge, the same side quad an extrude makes (bmo_extrude.cc:76).
+function spinSel(angleDeg,steps,axis,cent,dvec){
+ if(!core||!selF.size)return false;
+ const NS=Math.max(1,Math.min(64,(steps|0)||4));
+ const ang=((angleDeg===undefined||angleDeg===null?90:+angleDeg)*Math.PI/180);
+ const ax=(axis?new THREE.Vector3(axis[0],axis[1],axis[2]):new THREE.Vector3(0,1,0));
+ if(ax.lengthSq()<1e-12)return false;
+ ax.normalize();
+ const C=cent?new THREE.Vector3(cent[0],cent[1],cent[2]):new THREE.Vector3(0,0,0);
+ const dv=dvec?new THREE.Vector3(dvec[0],dvec[1],dvec[2]):new THREE.Vector3();
+ core.meshes.forEach(m=>m.updateWorldMatrix(true,false));
+ const perMesh=new Map();
+ core.meshes.forEach(m=>perMesh.set(m,{verts:[],tris:[],vmap:new Map(),inv:new THREE.Matrix4().copy(m.matrixWorld).invert(),skip:new Set()}));
+ const LP=new THREE.Vector3();
+ const addV=(m,wp,gi)=>{
+  const rec=perMesh.get(m);if(!rec)return -1;
+  LP.copy(wp).applyMatrix4(rec.inv);
+  const k='p'+Math.round(LP.x*1e4)+','+Math.round(LP.y*1e4)+','+Math.round(LP.z*1e4);
+  let ni=rec.vmap.get(k);if(ni!==undefined)return ni;
+  const uv=m.geometry.attributes.uv;
+  let u0=0,v0=0;if(uv&&gi>=0&&gi<uv.count){u0=uv.getX(gi);v0=uv.getY(gi)}
+  rec.verts.push({p:[LP.x,LP.y,LP.z],uv:[u0,v0],n:[0,1,0]});
+  ni=rec.verts.length-1;rec.vmap.set(k,ni);return ni;
+ };
+ // every vertex of the region, with the mesh it lives in
+ const vmesh=new Map();
+ selF.forEach(fi=>{const F=core.F[fi];if(!F)return;F.t.forEach(ti=>{const t=core.T[ti];if(!t)return;
+  t.v.forEach(vi=>{if(!vmesh.has(vi))vmesh.set(vi,t.m)})})});
+ if(!vmesh.size)return false;
+ // boundary of the region: an edge used by exactly one selected face, taken in the direction the
+ // owning face walks it, so the wall comes out wound the way that face is
+ const ecnt=new Map();
+ selF.forEach(fi=>{const F=core.F[fi];if(!F)return;
+  F.t.forEach(ti=>{const t=core.T[ti];if(!t)return;
+   for(let k=0;k<3;k++){const u=t.v[k],v=t.v[(k+1)%3];const key=u<v?u+'_'+v:v+'_'+u;
+    const e=ecnt.get(key)||{n:0,u,v,fi};e.n++;ecnt.set(key,e)}})});
+ const rot=(p,step)=>{
+  const a=ang*(step/NS);
+  const q=p.clone().sub(C);
+  const cs=Math.cos(a),sn=Math.sin(a);
+  // Rodrigues around the unit axis
+  const out=q.clone().multiplyScalar(cs).add(new THREE.Vector3().crossVectors(ax,q).multiplyScalar(sn))
+   .addScaledVector(ax,ax.dot(q)*(1-cs));
+  return out.add(C).addScaledVector(dv,step);
+ };
+ // ring 0 is the geometry that is already there; each step adds a rotated copy of the whole region
+ const rings=[new Map()];
+ vmesh.forEach((m,vi)=>{const gi=localIdx(m,vi);rings[0].set(vi,gi)});
+ for(let a=1;a<=NS;a++){
+  const r=new Map();
+  vmesh.forEach((m,vi)=>{const wp=rot(core.V[vi].p,a);r.set(vi,addV(m,wp,localIdx(m,vi)))});
+  rings.push(r);
+ }
+ let did=false;
+ selF.forEach(fi=>{const F=core.F[fi];if(!F||!F.t.length)return;
+  const loop=core.loopOf(fi);if(!loop||loop.length<3)return;
+  const t0=core.T[F.t[0]],m=t0.m,rec=perMesh.get(m);if(!rec)return;
+  const mat=matOf(m,t0.g);
+  // Blender extrudes the region step by step and the region face is the top of the newest walls:
+  // no face is left at the intermediate rings, only at the last one. A copy at every ring puts
+  // three faces on each ring edge (the two walls and the copy), which is non-manifold.
+  for(let a=NS;a<=NS;a++){
+   // ring 0 is geometry that is already there, so its corners are used by their geometry index;
+   // only the added rings are rec points, and those are encoded -1-id
+   if(loop.some(vi=>rings[a].get(vi)===undefined))return;
+   const ids=loop.map(vi=>-1-rings[a].get(vi));
+   (rec.polys=rec.polys||[]).push({v:ids,mat,top:1});
+   did=true;
+  }
+ });
+ ecnt.forEach(e=>{
+  if(e.n!==1)return;
+  const fi=e.fi,F=core.F[fi];if(!F)return;
+  const m=vmesh.get(e.u);if(!m)return;
+  const rec=perMesh.get(m);if(!rec)return;
+  const t0=core.T[F.t[0]];const mat=matOf(m,t0.g);
+  for(let a=1;a<=NS;a++){
+   if([e.u,e.v].some(vi=>rings[a-1].get(vi)===undefined||rings[a].get(vi)===undefined))continue;
+   // ring 0 corners are geometry indices, the added rings are rec points encoded -1-id
+   const enc=(k,vi)=>k===0?rings[0].get(vi):-1-rings[k].get(vi);
+   const wpos=(k,vi)=>k===0?core.V[vi].p:rot(core.V[vi].p,k);
+   const pu0=wpos(a-1,e.u),pv0=wpos(a-1,e.v),pu1=wpos(a,e.u);
+   const nRef=new THREE.Vector3().subVectors(pv0,pu0).cross(new THREE.Vector3().subVectors(pu1,pu0));
+   const quad=[enc(a-1,e.u),enc(a-1,e.v),enc(a,e.v),enc(a,e.u)];
+   const P4=[pu0,pv0,wpos(a,e.v),pu1];
+   let nx=0,ny=0,nz=0;
+   for(let i=0;i<4;i++){const A=P4[i],B=P4[(i+1)%4];
+    nx+=(A.y-B.y)*(A.z+B.z);ny+=(A.z-B.z)*(A.x+B.x);nz+=(A.x-B.x)*(A.y+B.y)}
+   const nn=new THREE.Vector3(nx,ny,nz);
+   const out=nn.dot(nRef)<0?quad.slice().reverse():quad;
+   (rec.polys=rec.polys||[]).push({v:out,mat});
+   did=true;
+  }
+ });
+ perMesh.forEach((rec,m)=>{if(!rec.polys||!rec.polys.length)return;const tops=[];writeBack(rec,m,tops)});
+ return did;
+}
+
+window.edApi={enter,exit,isOn:()=>on,knife:knifeCut,spin:spinSel,cur:()=>obj,mode:()=>mode,setMode,tapAt,extrude:extrudeSel,extrudeslide:extrudeSlide,extrudenorm:extrudeNormalSel,extrudeindiv:extrudeIndivSel,inset:insetSel,subdivide:subdivideSel,bridge:bridgeSel,symmetrize:symmetrizeSel,inseteach:insetEach,insetregion:insetRegion,merge:mergeByDistance,shade:shadeSel,weld:weldTJunctions,crease:creaseSel,del:deleteSel,dissolve:dissolveFaces,insetslide:insetSlide,bevel:bevelSel,loopcut:loopCutSel,loopslide:loopSlide,lock:(a)=>{lockAxis=a||null;paintBar();return lockAxis},lockAxis:()=>lockAxis,screen:()=>core?core.V.map(v=>{const s=scr(v.p);return [Math.round(s.x),Math.round(s.y)]}):[],pts:()=>selVerts().map(i=>({i,p:core.V[i].p.toArray().map(v=>+v.toFixed(3))})),moves:()=>window.__edMoves||0,tj:()=>{if(!core)return 0;let n=0;const ab=new THREE.Vector3(),ap=new THREE.Vector3();core.E.forEach(e=>{const A=core.V[e.a].p,B=core.V[e.b].p;ab.subVectors(B,A);const L2=ab.lengthSq();if(L2<1e-12)return;core.V.forEach((v,i)=>{if(i===e.a||i===e.b)return;const t=ap.subVectors(v.p,A).dot(ab)/L2;if(t<=.02||t>=.98)return;const q=A.clone().addScaledVector(ab,t);if(q.distanceTo(v.p)<1.5e-3)n++})});return n},dragpx:()=>({loop:(lcSnap&&lcSnap.px)||0,inset:(inSnap&&inSnap.px)||0}),faces:()=>core?core.F.map((f,i)=>({i,n:f.n.toArray().map(v=>+v.toFixed(2))})):[],fcent:()=>core?core.F.map(F=>{const c=new THREE.Vector3();let k=0;F.t.forEach(ti=>core.T[ti].v.forEach(vi=>{c.add(core.V[vi].p);k++}));return k?[+(c.x/k).toFixed(3),+(c.y/k).toFixed(3),+(c.z/k).toFixed(3)]:null}):[],selVset:(arr)=>{selV.clear();(arr||[]).forEach(i=>{if(core&&core.V[i])selV.add(i)});paintSel();hud();return selV.size},selFset:(arr)=>{selF.clear();(arr||[]).forEach(i=>{if(core&&core.F[i])selF.add(i)});paintSel();hud();return selF.size},selEset:(arr)=>{selE.clear();(arr||[]).forEach(i=>{if(core&&core.E[i])selE.add(i)});paintSel();hud();return selE.size},faceLoop:(fi)=>{if(!core)return null;const l=core.loopOf(fi);return l?l.slice():null},faceLoops:()=>core?core.F.map((f,i)=>core.loopOf(i)||[]):[],edges:()=>core?core.E.map(e=>({a:e.a,b:e.b,t:(e.t||[]).length,pa:core.V[e.a].p.toArray().map(v=>+v.toFixed(4)),pb:core.V[e.b].p.toArray().map(v=>+v.toFixed(4))})):[],state:()=>({on,mode,obj:obj&&obj.userData&&obj.userData.name,v:selV.size,e:selE.size,f:selF.size,V:core?core.V.length:0,E:core?core.E.length:0,F:core?core.F.length:0,T:core?core.T.length:0}),clearSel,snap:(on_,fix)=>{if(on_!==undefined)snapOn=!!on_;if(fix!==undefined)snapFix=+fix||0;paintSnap();return {on:snapOn,step:snapStep()}},snapState:()=>({on:snapOn,fix:snapFix,step:snapStep(),last:window.__snapLast||null}),cursor:()=>({on:window.cur3.on,p:window.cur3.p.toArray().map(v=>+v.toFixed(3)),armed:curArm}),arm:(v)=>{curArm=!!v;paintCur();return curArm},place:(x,y)=>{const r=placeCursor(x,y);if(r)curArm=false;paintCur();return {ok:r,p:window.cur3.p.toArray().map(v=>+v.toFixed(3))}},dragTest:(sx,sy,tx,ty)=>{if(!hitSel(sx,sy)||!startMove(sx,sy))return null;applyMove(tx,ty);const p=selVerts().map(i=>core.V[i].p.toArray().map(v=>+v.toFixed(3)));const l=window.__snapLast||null;dragMv=null;return {p,last:l}}};
 // keep the object's shading through edits: every op rebuilds the geometry (see reapplyShade)
 ['extrude','extrudeslide','inset','inseteach','insetregion','merge','weld','del','dissolve','insetslide','bevel','loopcut','loopslide','subdivide'].forEach(k=>{
  const f=window.edApi[k];
