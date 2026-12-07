@@ -14,6 +14,16 @@ try{
   if(dd!==null&&dd!==''&&+dd>0)window.BEVEL_D=+dd;
  }
 }catch(e){}
+// the face layer is the default now: every face keeps its boundary outline in memory when the object is
+// entered, the tools read it instead of walking the face's triangles each time, and a tool that builds
+// from it hands back polygons that are cut to triangles only at write-back. The mesh on disk is still
+// triangles, and the save format does not change. ?face=0 (or window.ED_FACE=0 before this file runs)
+// puts the old per-tool walks back.
+try{
+ const q=new URLSearchParams(location.search);const f=q.get('face');
+ if(f==='0'||f==='off'||f==='false')window.ED_FACE=0;
+ else if(window.ED_FACE===undefined)window.ED_FACE=1;
+}catch(e){if(window.ED_FACE===undefined)window.ED_FACE=1}
 // v2 only: وضع تعديل الشبكة (Edit Mode) — أساس: نقط / أضلاع / أوش على أي مجسم
 // بيانات قابلة للتعديل (رؤوس موحّدة + أضلاع + أوش + جيران) قبل أي أداة.
 (function(){
@@ -1037,6 +1047,9 @@ function doExtrude(frac,mode){
 // ---- loop cut: insert a ring of points through the selected edge ----
 function loopVerts(fi){
  const F=core.F[fi];if(!F||!F.t.length)return null;
+ // the face layer holds this outline; with ED_FACE off loopOf walks the same triangles this function
+ // used to, so both paths answer with the same loop
+ if(core&&core.loopOf)return core.loopOf(fi);
  const cnt=new Map(),dir=new Map();
  F.t.forEach(ti=>{const t=core.T[ti];for(let k=0;k<3;k++){const a=t.v[k],b=t.v[(k+1)%3];const key=a<b?a+'_'+b:b+'_'+a;cnt.set(key,(cnt.get(key)||0)+1);dir.set(key,[a,b])}});
  const next=new Map();let start=null;
@@ -1944,6 +1957,15 @@ function reapplyShade(){
  try{return shadeSel(m,obj.userData.shadeAngle)}catch(e){return false}finally{reapplying=false}
 }
 
+// write-back: the one place a tool's polygons become the mesh's triangles. A tool that builds from the
+// face layer hands over faces (an n-gon per face, a quad per border edge); nothing is cut to triangles
+// before this point, and the disk still only ever sees triangles.
+function writeBack(rec,m,tops){
+ if(rec.polys&&rec.polys.length)rec.polys.forEach(pl=>{
+  for(let i=1;i+1<pl.v.length;i++)rec.tris.push({a:pl.v[0],b:pl.v[i],c:pl.v[i+1],mat:pl.mat,top:pl.top})});
+ if(!rec.tris.length&&!rec.skip.size)return;
+ commitMesh(m,rec.verts,rec.tris,rec.skip).forEach(t=>{if(tops)tops.push(t)});
+}
 function doInset(fct){
  if(!selF.size){if(window.alert)alert('اختار وش الأول (وضع الوش) وبعدين إنسِت');return false}
  const MT=pGet('inset');
@@ -2035,12 +2057,7 @@ function doInset(fct){
  });
  if(!did)return false;
  const tops=[];
- perMesh.forEach((rec,m)=>{
-  // write-back: the polygons become triangles here and nowhere earlier
-  if(rec.polys&&rec.polys.length)rec.polys.forEach(pl=>{
-   for(let i=1;i+1<pl.v.length;i++)rec.tris.push({a:pl.v[0],b:pl.v[i],c:pl.v[i+1],mat:pl.mat,top:pl.top})});
-  if(!rec.tris.length&&!rec.skip.size)return;
-  commitMesh(m,rec.verts,rec.tris,rec.skip).forEach(t=>tops.push(t))});
+ perMesh.forEach((rec,m)=>{writeBack(rec,m,tops)});
  core=buildCore(core.meshes);
  paintBase();
  const want=new Set();
