@@ -1009,7 +1009,8 @@ function applyLight(){hemi.intensity=inside?Math.min(1.5,LS.hemi*1.8):LS.hemi;he
  fillL.position.set(tx-Math.sin(az)*Math.cos(fe)*r*1.2,ty+Math.sin(fe)*r*1.2,tz-Math.cos(az)*Math.cos(fe)*r*1.2);fillL.target.position.set(tx,ty,tz);fillL.target.updateMatrixWorld();
  const c=sun.shadow.camera;c.left=-r;c.right=r;c.top=r;c.bottom=-r;c.near=.1;c.far=r*5;c.updateProjectionMatrix();
  sun.castShadow=LS.shadows;S.traverse(o=>{if(o.isPointLight)o.castShadow=false});
- $('lh').value=LS.hemi;$('ls').value=LS.sun;$('lfl').value=LS.fill;$('laz').value=LS.az;$('lel').value=LS.el;$('lsh').classList.toggle('on',LS.shadows)}
+ lpPaint()}
+function lpPaint(){const sv=(id,v)=>{const e=$(id);if(e)e.value=v};sv('lh',LS.hemi);sv('ls',LS.sun);sv('lfl',LS.fill);sv('laz',LS.az);sv('lel',LS.el);const sh=$('lsh');if(sh)sh.classList.toggle('on',LS.shadows)}
 const FACES=[['حيطة أمامية','front'],['حيطة يمين','right'],['حيطة خلفية','back'],['حيطة شمال','left'],['الأرضية','floor'],['السقف','ceiling']];
 const faceTex=[null,null,null,null,null,null],faceCol=[0xd9d4c8,0xcfc9bb,0xd9d4c8,0xcfc9bb,0x9a7b5a,0xeeeeee];
 const roomG=new THREE.Group();roomG.userData={name:'الغرفة',room:1,sc:1};
@@ -1306,20 +1307,30 @@ function addLight(x=0,z=0,y=2.2,inten=1.5,col=0xffd9a0){
  const pl=new THREE.PointLight(col,inten,8,1.6);G.add(pl);G.userData.pl=pl;
  const m=new THREE.Mesh(new THREE.SphereGeometry(.09,16,12),new THREE.MeshBasicMaterial({color:col}));m.userData.marker=1;G.add(m);
  G.position.set(x,y,z);furn.add(G);items.push(G);select(G);return G}
-function lightUI(){const l=sel&&sel.userData.light;$('lsel').classList.toggle('show',!!l);if(l){$('li').value=sel.userData.pl.intensity;$('ly').value=sel.position.y;$('lc').value='#'+sel.userData.pl.color.getHexString()}}
-$('li').oninput=e=>{sel&&sel.userData.light&&(sel.userData.pl.intensity=+e.target.value)};
-$('ly').oninput=e=>{sel&&sel.userData.light&&(sel.position.y=sel.userData.y=+e.target.value)};
-$('lc').oninput=e=>{if(sel&&sel.userData.light){const c=new THREE.Color(e.target.value);sel.userData.pl.color.copy(c);sel.children.find(m=>m.userData.marker).material.color.copy(c);sel.userData.col=c.getHex()}};
-$('ladd').onclick=()=>{const h=+$('H').value;addLight(0,0,Math.min(2.4,h-.3));openPanel('lp')};
+function lightUI(){lpLampPaint()}
+function lpLampPaint(){const l=sel&&sel.userData.light;const box=$('lsel');if(box)box.classList.toggle('show',!!l);if(!l)return;const a=$('li'),b=$('ly'),c=$('lc');if(a)a.value=sel.userData.pl.intensity;if(b)b.value=sel.position.y;if(c)c.value='#'+sel.userData.pl.color.getHexString()}
+function lpLamp(k,v){if(!(sel&&sel.userData.light))return;if(k==='i')sel.userData.pl.intensity=v;else if(k==='y')sel.position.y=sel.userData.y=v;else if(k==='c'){const c=new THREE.Color(v);sel.userData.pl.color.copy(c);const mk=sel.children.find(m=>m.userData.marker);if(mk)mk.material.color.copy(c);sel.userData.col=c.getHex()}}
+$('li').oninput=e=>lpLamp('i',+e.target.value);
+$('ly').oninput=e=>lpLamp('y',+e.target.value);
+$('lc').oninput=e=>lpLamp('c',e.target.value);
+function lpAdd(){const h=+$('H').value;addLight(0,0,Math.min(2.4,h-.3));openPanel('lp')}
+$('ladd').onclick=lpAdd;
 
-$('lh').oninput=e=>{LS.hemi=+e.target.value;applyLight()};$('ls').oninput=e=>{LS.sun=+e.target.value;applyLight()};
-$('lfl').oninput=e=>{LS.fill=+e.target.value;applyLight()};
- $('laz').oninput=e=>{LS.az=+e.target.value;applyLight()};$('lel').oninput=e=>{LS.el=+e.target.value;applyLight()};
-$('lsh').onclick=()=>{LS.shadows=!LS.shadows;applyLight()};
+function lpSet(k,v){LS[k]=v;applyLight()}
+function lpShadow(){LS.shadows=!LS.shadows;applyLight()}
+$('lh').oninput=e=>lpSet('hemi',+e.target.value);$('ls').oninput=e=>lpSet('sun',+e.target.value);
+$('lfl').oninput=e=>lpSet('fill',+e.target.value);
+$('laz').oninput=e=>lpSet('az',+e.target.value);$('lel').oninput=e=>lpSet('el',+e.target.value);
+$('lsh').onclick=lpShadow;
 function preset(p){const P={d:{hemi:.4,sun:1.85,fill:.42,az:35,el:60,hc:0xffffff,sc:0xfff4e0},s:{hemi:.3,sun:1.15,fill:.32,az:-60,el:12,hc:0xffb070,sc:0xff9a50},n:{hemi:.12,sun:0,fill:.07,az:0,el:30,hc:0x5566aa,sc:0x8899cc}}[p];Object.assign(LS,P);
  items.forEach(o=>{if(o.userData.light)o.userData.pl.intensity=p=='n'?2.2:(p=='s'?1.0:.0)});applyLight();lightUI();
  if(p=='n'&&!items.some(o=>o.userData.light)){const h=+$('H').value;addLight(0,0,Math.min(2.4,h-.3),2.2)}}
-$('pd').onclick=()=>preset('d');$('ps').onclick=()=>preset('s');$('pn').onclick=()=>preset('n');
+function lpPreset(k){preset(k)}
+const actPD=()=>lpPreset('d'),actPS=()=>lpPreset('s'),actPN=()=>lpPreset('n');
+ACT['#pd']=actPD;ACT['#ps']=actPS;ACT['#pn']=actPN;
+ACT['#lsh']=lpShadow;ACT['#ladd']=lpAdd;
+$('pd').onclick=actPD;$('ps').onclick=actPS;$('pn').onclick=actPN;
+window.lpApi={preset:lpPreset,set:lpSet,shadow:lpShadow,lamp:lpLamp,add:lpAdd,state:()=>({...LS,lamp:sel&&sel.userData.light?{i:sel.userData.pl.intensity,y:sel.position.y,c:sel.userData.pl.color.getHex()}:null,vals:['lh','ls','lfl','laz','lel'].map(i=>+($(i).value)),cls:[$('lsh').classList.contains('on')?1:0,$('lsel').classList.contains('show')?1:0].join('')})};
 function shade(o){o.traverse(m=>{if(m.isMesh){m.castShadow=true;m.receiveShadow=true}})}
 function addItem(name,x=0,z=0,ry=0,sc=1,col=null){const o=CAT[name]();o.userData={name,sc,col};o.position.set(x,0,z);o.rotation.y=ry;o.scale.setScalar(sc);
  if(col!=null)tint(o,col);shade(o);addShadow(o);furn.add(o);items.push(o);select(o);return o}
@@ -1347,7 +1358,7 @@ ACT['#sp']=actSP;$('sp').onclick=actSP;
 const actSM=()=>sel&&sel.userData.light?(sel.userData.pl.intensity/=1.2,lightUI()):sel&&(sel.userData.sc/=1.1,sel.scale.setScalar(sel.userData.sc),select(sel));
 ACT['#sm']=actSM;$('sm').onclick=actSM;
 const PAL=[0x4a6fa5,0xb33a3a,0x3a8a5a,0xc9a23a,0x7a4a9a,0x8a5a3a,0xdddddd,0x222222];let pi=0;
-const actCOL=()=>{if(!sel)return;if(sel.userData.light){const W=[0xffd9a0,0xffffff,0xa0c8ff,0xff9a60,0xffe070];$('lc').value='#'+new THREE.Color(W[pi++%W.length]).getHexString();$('lc').oninput({target:$('lc')});return}tint(sel,PAL[pi++%PAL.length])};
+const actCOL=()=>{if(!sel)return;if(sel.userData.light){const W=[0xffd9a0,0xffffff,0xa0c8ff,0xff9a60,0xffe070];lpLamp('c','#'+new THREE.Color(W[pi++%W.length]).getHexString());return}tint(sel,PAL[pi++%PAL.length])};
 ACT['#col']=actCOL;$('col').onclick=actCOL;
 const actDEL=()=>{if(!sel)return;if(sel.userData&&sel.userData.room){window.delRoom();select(null);return}furn.remove(sel);items=items.filter(i=>i!==sel);select(null)};
 window.kkDelSel=actDEL;$('del').onclick=actDEL;
