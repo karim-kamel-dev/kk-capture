@@ -2920,10 +2920,37 @@ function subdivideSel(){
   cutPts.set(k,arr)});
  const ptsAlong=(a,b)=>{const k=a<b?a+'_'+b:b+'_'+a;const arr=cutPts.get(k);
   if(!arr)return null;return a<b?arr:arr.slice().reverse()};
+ // a whole face as one polygon, wound the way the face points; the write-back cuts it
+ const poly=(rec,ids,mat,nRef,top)=>{
+  const uniq=[];ids.forEach(i=>{if(uniq[uniq.length-1]!==i)uniq.push(i)});
+  if(uniq.length>2&&uniq[0]===uniq[uniq.length-1])uniq.pop();
+  if(uniq.length<3)return;
+  const P=uniq.map(i=>new THREE.Vector3().fromArray(rec.verts[i].p));
+  let nx=0,ny=0,nz=0;
+  for(let i=0;i<P.length;i++){const a2=P[i],b2=P[(i+1)%P.length];
+   nx+=(a2.y-b2.y)*(a2.z+b2.z);ny+=(a2.z-b2.z)*(a2.x+b2.x);nz+=(a2.x-b2.x)*(a2.y+b2.y)}
+  const nrm=new THREE.Vector3(nx,ny,nz);
+  const flip=nRef&&nrm.dot(nRef)<0;
+  const out=flip?uniq.slice().reverse():uniq;
+  (rec.polys=rec.polys||[]).push({v:out.map(i=>-1-i),mat,top:top?1:0});
+ };
+ // ===== grid fill (Blender: bmo_subdivide_edges, use_grid_fill) =====
+ // A quad whose four edges are all cut is filled with a lattice of quads instead of a fan: the cut
+ // points on its border are the same points the face beside it uses, and the inside is the bilinear
+ // grid between them. Every other face keeps the fan the triangle path builds.
+ const gridFaces=new Set();
+ if(window.SUBD_GRID!==0){
+  core.F.forEach((f,fi)=>{
+   const loop=core.loopOf(fi);if(!loop||loop.length!==4)return;
+   for(let i=0;i<4;i++){const a2=loop[i],b2=loop[(i+1)%4];if(!cutKeys.has(ekU(a2,b2)))return}
+   gridFaces.add(fi);
+  });
+ }
  let did=false,cutFaces=0;
  window.__sd={cutKeys:cutKeys.size,cutPts:cutPts.size,copy:0,lattice:0,fan:0,skip:0};
- core.T.forEach(t=>{
+ core.T.forEach((t,ti)=>{
   const rec=perMesh.get(t.m);if(!rec)return;
+  if(gridFaces.size&&gridFaces.has(core.fOf[ti])){rec.skip.add(t.g);return}
   // commitMesh keeps every triangle already in the mesh and appends the new ones, so an op that
   // re-creates all of them must skip the originals. Without this the old 12 cube triangles stayed
   // under the 36 new ones: 48 triangles, and the old face diagonals showed 4 users each.
@@ -3026,11 +3053,37 @@ function subdivideSel(){
   }
   did=true;window.__sd.fan++;
  });
+ if(gridFaces.size){
+  const K=CUTS+1;
+  gridFaces.forEach(fi=>{
+   const loop=core.loopOf(fi);if(!loop||loop.length!==4)return;
+   const t0=core.T[core.F[fi].t[0]],m=t0.m,rec=perMesh.get(m);if(!rec)return;
+   const mat=matOf(m,t0.g),N=core.F[fi].n;
+   const P=loop.map(vi=>core.V[vi].p),U=loop.map(vi=>uvOf(m,vi));
+   const ids=[];
+   for(let j=0;j<=K;j++){
+    ids.push([]);
+    for(let i=0;i<=K;i++){
+     const u=i/K,v=j/K;
+     const q=P[0].clone().multiplyScalar((1-u)*(1-v))
+      .addScaledVector(P[1],u*(1-v)).addScaledVector(P[2],u*v).addScaledVector(P[3],(1-u)*v);
+     const uv=[U[0][0]*((1-u)*(1-v))+U[1][0]*u*(1-v)+U[2][0]*u*v+U[3][0]*(1-u)*v,
+               U[0][1]*((1-u)*(1-v))+U[1][1]*u*(1-v)+U[2][1]*u*v+U[3][1]*(1-u)*v];
+     ids[j].push(addW(m,q,uv));
+    }
+   }
+   let ok=true;ids.forEach(row=>row.forEach(i=>{if(i<0)ok=false}));
+   if(!ok)return;
+   for(let j=0;j<K;j++)for(let i=0;i<K;i++)
+    poly(rec,[ids[j][i],ids[j][i+1],ids[j+1][i+1],ids[j+1][i]],mat,N,1);
+   did=true;window.__sd.grid=(window.__sd.grid||0)+1;
+  });
+ }
  if(!did)return false;
  const tops=[];
  window.__sd.commit=[];
- perMesh.forEach((rec,m)=>{if(!rec.tris.length)return;window.__sd.commit.push({verts:rec.verts.length,tris:rec.tris.length,skip:rec.skip.size,mat:m.material&&m.material.type});
-  commitMesh(m,rec.verts,rec.tris,rec.skip).forEach(t=>tops.push(t))});
+ perMesh.forEach((rec,m)=>{if(!rec.tris.length&&!(rec.polys&&rec.polys.length))return;window.__sd.commit.push({verts:rec.verts.length,tris:rec.tris.length,skip:rec.skip.size,mat:m.material&&m.material.type});
+  writeBack(rec,m,tops)});
  core=buildCore(core.meshes);
  paintBase();
  const want=new Set();
