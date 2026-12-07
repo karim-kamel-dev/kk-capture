@@ -3486,14 +3486,16 @@ function bridgeSel(){
 // the cut lands on are split, so the face on the other side of each of them takes the same new
 // vertex and the mesh stays welded, and the face itself becomes two polygons. Built from the face
 // layer; the triangles are only cut at write-back.
-function knifeCut(fi,eA,tA,eB,tB){
- if(!core)return false;
- if(!core.F[fi]||!core.E[eA]||!core.E[eB])return false;
- if(eA===eB)return false;
- const E1=core.E[eA],E2=core.E[eB];
- const A=core.V[E1.a].p.clone().lerp(core.V[E1.b].p,Math.max(.02,Math.min(.98,tA===undefined?.5:tA)));
- const B=core.V[E2.a].p.clone().lerp(core.V[E2.b].p,Math.max(.02,Math.min(.98,tB===undefined?.5:tB)));
- if(A.distanceToSquared(B)<1e-10)return false;
+function knifeSplit(fi,A,B){
+ if(!core||!core.F[fi])return false;
+ const posOf=X=>{
+  if(X.v!==undefined)return core.V[X.v]?core.V[X.v].p.clone():null;
+  const E=core.E[X.e];if(!E)return null;
+  return core.V[E.a].p.clone().lerp(core.V[E.b].p,Math.max(.02,Math.min(.98,X.t===undefined?.5:X.t)));
+ };
+ const PA=posOf(A),PB=posOf(B);
+ if(!PA||!PB||PA.distanceToSquared(PB)<1e-10)return false;
+ if(A.e!==undefined&&A.e===B.e)return false;
  core.meshes.forEach(m=>m.updateWorldMatrix(true,false));
  const perMesh=new Map();
  core.meshes.forEach(m=>perMesh.set(m,{verts:[],tris:[],vmap:new Map(),inv:new THREE.Matrix4().copy(m.matrixWorld).invert(),skip:new Set()}));
@@ -3510,15 +3512,16 @@ function knifeCut(fi,eA,tA,eB,tB){
  };
  const eiIndex=new Map();
  core.E.forEach((e,i)=>eiIndex.set(e.a<e.b?e.a+'_'+e.b:e.b+'_'+e.a,i));
- // every face on either of the two cut edges takes the new point in its own loop
+ // an edge cut splits that edge, so every face on it takes the same new vertex. A cut that starts
+ // on a vertex splits nothing: the vertex is already in every loop that uses it.
+ const cutPt=new Map();
+ [A,B].forEach(X=>{if(X.e!==undefined&&core.E[X.e])cutPt.set(X.e,posOf(X))});
  const rebuild=new Set([fi]);
- [eA,eB].forEach(ei=>{(core.E[ei].t||[]).forEach(ti=>{const f2=core.fOf[ti];if(f2!==undefined)rebuild.add(f2)})});
- const cutPt=new Map([[eA,A],[eB,B]]);
+ cutPt.forEach((q,ei)=>{(core.E[ei].t||[]).forEach(ti=>{const f2=core.fOf[ti];if(f2!==undefined)rebuild.add(f2)})});
  const ptId=(ei,m,gi)=>{const rec=perMesh.get(m);if(!rec)return -1;
   const k='k'+ei+'|'+core.meshes.indexOf(m);
   let id=rec.vmap.get(k);if(id!==undefined)return id;
   id=addV(m,cutPt.get(ei),gi);rec.vmap.set(k,id);return id};
- const skipT=new Set();
  rebuild.forEach(f=>{
   const F=core.F[f];if(!F||!F.t.length)return;
   const loop=core.loopOf(f);if(!loop||loop.length<3)return;
@@ -3529,42 +3532,124 @@ function knifeCut(fi,eA,tA,eB,tB){
    const a=loop[i],b=loop[(i+1)%loop.length];
    seq.push({vi:a});
    const ei=eiIndex.get(a<b?a+'_'+b:b+'_'+a);
-   if(ei===eA||ei===eB)seq.push({nw:ptId(ei,m,localIdx(m,a)),ei});
+   if(ei!==undefined&&cutPt.has(ei))seq.push({nw:ptId(ei,m,localIdx(m,a)),ei});
   }
-  // a new point is encoded -1-id, so -1 is a real id (the first point added) and cannot double as
-  // "this corner is not in the mesh": check the existing corners before encoding
+  // a new point is encoded -1-id, so -1 is a real id and cannot double as "missing"
   if(seq.some(e=>e.vi!==undefined&&localIdx(m,e.vi)<0))return;
   const enc=e=>e.nw!==undefined?-1-e.nw:localIdx(m,e.vi);
+  const idxOf=X=>{
+   if(X.v!==undefined)return seq.findIndex(e=>e.vi===X.v);
+   return seq.findIndex(e=>e.ei===X.e);
+  };
   if(f!==fi){
    const ids=seq.map(enc);
    if(ids.length<3)return;
    (rec.polys=rec.polys||[]).push({v:ids,mat,top:1});
   }else{
-   const iA=seq.findIndex(e=>e.ei===eA),iB=seq.findIndex(e=>e.ei===eB);
-   if(iA<0||iB<0)return;
+   const iA=idxOf(A),iB=idxOf(B);
+   if(iA<0||iB<0||iA===iB)return;
    const n0=seq.length;
    const walk=(from,to)=>{const out=[];let i=from,g=0;
     while(g++<=n0){out.push(seq[i]);if(i===to)break;i=(i+1)%n0}return out};
-   const p1=walk(iA,iB),p2=walk(iB,iA);
-   [p1,p2].forEach(part=>{
+   [walk(iA,iB),walk(iB,iA)].forEach(part=>{
     const ids=part.map(enc);
     if(ids.length<3)return;
     (rec.polys=rec.polys||[]).push({v:ids,mat,top:1});
    });
   }
-  F.t.forEach(ti=>{const t=core.T[ti];const r2=perMesh.get(t.m);if(r2)r2.skip.add(t.g);skipT.add(t.g)});
+  F.t.forEach(ti=>{const t=core.T[ti];const r2=perMesh.get(t.m);if(r2)r2.skip.add(t.g)});
+  // the cut line has to stay a seam, or the face layer pairs its two sides and reads the two pieces
+  // as one polygon again (the first attempt turned the cut quad into a 6-gon that way)
+  if(f===fi)seams.add(skey(PA,PB));
  });
  let did=false;
  perMesh.forEach((rec,m)=>{if(!rec.polys||!rec.polys.length)return;const tops=[];writeBack(rec,m,tops);did=true});
+ if(!did)return false;
+ // the next segment of a path resolves its face and edges by position, so the face layer has to be
+ // rebuilt before it looks again
+ core=buildCore(core.meshes);
+ paintBase();paintSel();hud();
+ if(obj)obj.userData.edited=true;
+ return true;
+}
+// knife: one straight cut across one face, between two points on its own boundary
+function knifeCut(fi,eA,tA,eB,tB){
+ if(!core||!core.F[fi]||!core.E[eA]||!core.E[eB])return false;
+ if(eA===eB)return false;
+ return knifeSplit(fi,{e:eA,t:tA===undefined?.5:tA},{e:eB,t:tB===undefined?.5:tB});
+}
+// The path a knife actually draws: a run of segments across faces. Each segment is cut in the face
+// it runs through, between the two boundary edges it crosses, and because an edge cut splits the
+// edge the next segment starts at the same new vertex - that is what makes the run continuous
+// (Blender keeps the cut as its own KnifeVert/KnifeEdge graph and splits edges as it goes,
+// editmesh_knife.cc:1725).
+function knifePath(pts){
+ if(!core||!pts||pts.length<2)return false;
+ const basis=n=>{
+  const u0=new THREE.Vector3(Math.abs(n.x)>.9?0:1,Math.abs(n.x)>.9?1:0,0);
+  const u=u0.clone().cross(n).normalize();
+  return [u,new THREE.Vector3().crossVectors(n,u)];
+ };
+ let did=false;
+ for(let k=0;k+1<pts.length;k++){
+  const P=new THREE.Vector3().fromArray(pts[k]),Q=new THREE.Vector3().fromArray(pts[k+1]);
+  if(P.distanceToSquared(Q)<1e-12)continue;
+  const M=P.clone().add(Q).multiplyScalar(.5);
+  let fi=-1,bestA=1e18,bb=null;
+  core.F.forEach((F,idx)=>{
+   if(!F||!F.t.length)return;
+   const n=F.n.clone().normalize();
+   const loop=core.loopOf(idx);if(!loop||loop.length<3)return;
+   const c=new THREE.Vector3();loop.forEach(vi=>c.add(core.V[vi].p));c.multiplyScalar(1/loop.length);
+   if(Math.abs(M.clone().sub(c).dot(n))>2e-3)return;
+   const [u,w]=basis(n);
+   const p2=q=>[q.clone().sub(c).dot(u),q.clone().sub(c).dot(w)];
+   // inside test, even-odd on the loop
+   const pm=p2(M);
+   let inside=false;
+   for(let i=0,j=loop.length-1;i<loop.length;j=i++){
+    const a=p2(core.V[loop[i]].p),b=p2(core.V[loop[j]].p);
+    if(((a[1]>pm[1])!==(b[1]>pm[1]))&&(pm[0]<(b[0]-a[0])*(pm[1]-a[1])/((b[1]-a[1])||1e-12)+a[0]))inside=!inside;
+   }
+   if(!inside)return;
+   let ar=0;F.t.forEach(ti=>{const t=core.T[ti];if(!t)return;
+    const A2=core.V[t.v[0]].p,B2=core.V[t.v[1]].p,C2=core.V[t.v[2]].p;
+    ar+=new THREE.Vector3().subVectors(B2,A2).cross(new THREE.Vector3().subVectors(C2,A2)).length()*.5});
+   if(ar<bestA){bestA=ar;fi=idx;bb={n,u,w,c,p2}}
+  });
+  if(fi<0||!bb)continue;
+  const loop=core.loopOf(fi);
+  const eiIndex=new Map();
+  core.E.forEach((e,i)=>eiIndex.set(e.a<e.b?e.a+'_'+e.b:e.b+'_'+e.a,i));
+  // Both ends of a segment land on this face's boundary, so resolve each one to the nearest
+  // boundary edge - a tap is never exactly on the line, and after the previous segment the shared
+  // edge has already been split, so an endpoint can be a millimetre off the vertex it made.
+  const nodeFor=pt=>{
+   let v=-1;
+   loop.forEach(vi=>{if(core.V[vi]&&core.V[vi].p.distanceToSquared(pt)<1e-6)v=vi});
+   if(v>=0)return {v};
+   let best=null,bd=1e9;
+   for(let i=0;i<loop.length;i++){
+    const u=loop[i],w2=loop[(i+1)%loop.length];
+    const A2=core.V[u].p,B2=core.V[w2].p;
+    const ab=B2.clone().sub(A2);
+    const t=pt.clone().sub(A2).dot(ab)/Math.max(ab.lengthSq(),1e-12);
+    const tc=Math.max(.02,Math.min(.98,t));
+    const q=A2.clone().addScaledVector(ab,tc);
+    const d=q.distanceToSquared(pt);
+    if(d<bd){bd=d;const ei=eiIndex.get(u<w2?u+'_'+w2:w2+'_'+u);if(ei!==undefined)best={e:ei,t:tc}}
+   }
+   if(best&&bd<1e-4)return best;
+   return null;
+  };
+  const nA=nodeFor(P),nB=nodeFor(Q);
+  if(!nA||!nB)continue;
+  if(nA.v!==undefined&&nA.v===nB.v)continue;
+  if(nA.e!==undefined&&nA.e===nB.e)continue;
+  if(knifeSplit(fi,nA,nB))did=true;
+ }
  return did;
 }
-
-
-// ---- spin: extrude the selected region round an axis, once per step --------------------------
-// bmo_spin_exec (bmo_dupe.cc:547): for each step it extrudes the region and rotates the new ring by
-// the ABSOLUTE step angle, not by a chained delta, so the last ring lands exactly on the total
-// angle. The original faces stay as the first ring. Built from the face layer; the walls are one
-// quad per boundary edge, the same side quad an extrude makes (bmo_extrude.cc:76).
 function spinSel(angleDeg,steps,axis,cent,dvec){
  if(!core||!selF.size)return false;
  const NS=Math.max(1,Math.min(64,(steps|0)||4));
@@ -3661,8 +3746,7 @@ function spinSel(angleDeg,steps,axis,cent,dvec){
  perMesh.forEach((rec,m)=>{if(!rec.polys||!rec.polys.length)return;const tops=[];writeBack(rec,m,tops)});
  return did;
 }
-
-window.edApi={enter,exit,isOn:()=>on,knife:knifeCut,spin:spinSel,cur:()=>obj,mode:()=>mode,setMode,tapAt,extrude:extrudeSel,extrudeslide:extrudeSlide,extrudenorm:extrudeNormalSel,extrudeindiv:extrudeIndivSel,inset:insetSel,subdivide:subdivideSel,bridge:bridgeSel,symmetrize:symmetrizeSel,inseteach:insetEach,insetregion:insetRegion,merge:mergeByDistance,shade:shadeSel,weld:weldTJunctions,crease:creaseSel,del:deleteSel,dissolve:dissolveFaces,insetslide:insetSlide,bevel:bevelSel,loopcut:loopCutSel,loopslide:loopSlide,lock:(a)=>{lockAxis=a||null;paintBar();return lockAxis},lockAxis:()=>lockAxis,screen:()=>core?core.V.map(v=>{const s=scr(v.p);return [Math.round(s.x),Math.round(s.y)]}):[],pts:()=>selVerts().map(i=>({i,p:core.V[i].p.toArray().map(v=>+v.toFixed(3))})),moves:()=>window.__edMoves||0,tj:()=>{if(!core)return 0;let n=0;const ab=new THREE.Vector3(),ap=new THREE.Vector3();core.E.forEach(e=>{const A=core.V[e.a].p,B=core.V[e.b].p;ab.subVectors(B,A);const L2=ab.lengthSq();if(L2<1e-12)return;core.V.forEach((v,i)=>{if(i===e.a||i===e.b)return;const t=ap.subVectors(v.p,A).dot(ab)/L2;if(t<=.02||t>=.98)return;const q=A.clone().addScaledVector(ab,t);if(q.distanceTo(v.p)<1.5e-3)n++})});return n},dragpx:()=>({loop:(lcSnap&&lcSnap.px)||0,inset:(inSnap&&inSnap.px)||0}),faces:()=>core?core.F.map((f,i)=>({i,n:f.n.toArray().map(v=>+v.toFixed(2))})):[],fcent:()=>core?core.F.map(F=>{const c=new THREE.Vector3();let k=0;F.t.forEach(ti=>core.T[ti].v.forEach(vi=>{c.add(core.V[vi].p);k++}));return k?[+(c.x/k).toFixed(3),+(c.y/k).toFixed(3),+(c.z/k).toFixed(3)]:null}):[],selVset:(arr)=>{selV.clear();(arr||[]).forEach(i=>{if(core&&core.V[i])selV.add(i)});paintSel();hud();return selV.size},selFset:(arr)=>{selF.clear();(arr||[]).forEach(i=>{if(core&&core.F[i])selF.add(i)});paintSel();hud();return selF.size},selEset:(arr)=>{selE.clear();(arr||[]).forEach(i=>{if(core&&core.E[i])selE.add(i)});paintSel();hud();return selE.size},faceLoop:(fi)=>{if(!core)return null;const l=core.loopOf(fi);return l?l.slice():null},faceLoops:()=>core?core.F.map((f,i)=>core.loopOf(i)||[]):[],edges:()=>core?core.E.map(e=>({a:e.a,b:e.b,t:(e.t||[]).length,pa:core.V[e.a].p.toArray().map(v=>+v.toFixed(4)),pb:core.V[e.b].p.toArray().map(v=>+v.toFixed(4))})):[],state:()=>({on,mode,obj:obj&&obj.userData&&obj.userData.name,v:selV.size,e:selE.size,f:selF.size,V:core?core.V.length:0,E:core?core.E.length:0,F:core?core.F.length:0,T:core?core.T.length:0}),clearSel,snap:(on_,fix)=>{if(on_!==undefined)snapOn=!!on_;if(fix!==undefined)snapFix=+fix||0;paintSnap();return {on:snapOn,step:snapStep()}},snapState:()=>({on:snapOn,fix:snapFix,step:snapStep(),last:window.__snapLast||null}),cursor:()=>({on:window.cur3.on,p:window.cur3.p.toArray().map(v=>+v.toFixed(3)),armed:curArm}),arm:(v)=>{curArm=!!v;paintCur();return curArm},place:(x,y)=>{const r=placeCursor(x,y);if(r)curArm=false;paintCur();return {ok:r,p:window.cur3.p.toArray().map(v=>+v.toFixed(3))}},dragTest:(sx,sy,tx,ty)=>{if(!hitSel(sx,sy)||!startMove(sx,sy))return null;applyMove(tx,ty);const p=selVerts().map(i=>core.V[i].p.toArray().map(v=>+v.toFixed(3)));const l=window.__snapLast||null;dragMv=null;return {p,last:l}}};
+window.edApi={enter,exit,isOn:()=>on,knife:knifeCut,knifepath:knifePath,spin:spinSel,cur:()=>obj,mode:()=>mode,setMode,tapAt,extrude:extrudeSel,extrudeslide:extrudeSlide,extrudenorm:extrudeNormalSel,extrudeindiv:extrudeIndivSel,inset:insetSel,subdivide:subdivideSel,bridge:bridgeSel,symmetrize:symmetrizeSel,inseteach:insetEach,insetregion:insetRegion,merge:mergeByDistance,shade:shadeSel,weld:weldTJunctions,crease:creaseSel,del:deleteSel,dissolve:dissolveFaces,insetslide:insetSlide,bevel:bevelSel,loopcut:loopCutSel,loopslide:loopSlide,lock:(a)=>{lockAxis=a||null;paintBar();return lockAxis},lockAxis:()=>lockAxis,screen:()=>core?core.V.map(v=>{const s=scr(v.p);return [Math.round(s.x),Math.round(s.y)]}):[],pts:()=>selVerts().map(i=>({i,p:core.V[i].p.toArray().map(v=>+v.toFixed(3))})),moves:()=>window.__edMoves||0,tj:()=>{if(!core)return 0;let n=0;const ab=new THREE.Vector3(),ap=new THREE.Vector3();core.E.forEach(e=>{const A=core.V[e.a].p,B=core.V[e.b].p;ab.subVectors(B,A);const L2=ab.lengthSq();if(L2<1e-12)return;core.V.forEach((v,i)=>{if(i===e.a||i===e.b)return;const t=ap.subVectors(v.p,A).dot(ab)/L2;if(t<=.02||t>=.98)return;const q=A.clone().addScaledVector(ab,t);if(q.distanceTo(v.p)<1.5e-3)n++})});return n},dragpx:()=>({loop:(lcSnap&&lcSnap.px)||0,inset:(inSnap&&inSnap.px)||0}),faces:()=>core?core.F.map((f,i)=>({i,n:f.n.toArray().map(v=>+v.toFixed(2))})):[],fcent:()=>core?core.F.map(F=>{const c=new THREE.Vector3();let k=0;F.t.forEach(ti=>core.T[ti].v.forEach(vi=>{c.add(core.V[vi].p);k++}));return k?[+(c.x/k).toFixed(3),+(c.y/k).toFixed(3),+(c.z/k).toFixed(3)]:null}):[],selVset:(arr)=>{selV.clear();(arr||[]).forEach(i=>{if(core&&core.V[i])selV.add(i)});paintSel();hud();return selV.size},selFset:(arr)=>{selF.clear();(arr||[]).forEach(i=>{if(core&&core.F[i])selF.add(i)});paintSel();hud();return selF.size},selEset:(arr)=>{selE.clear();(arr||[]).forEach(i=>{if(core&&core.E[i])selE.add(i)});paintSel();hud();return selE.size},faceLoop:(fi)=>{if(!core)return null;const l=core.loopOf(fi);return l?l.slice():null},faceLoops:()=>core?core.F.map((f,i)=>core.loopOf(i)||[]):[],edges:()=>core?core.E.map(e=>({a:e.a,b:e.b,t:(e.t||[]).length,pa:core.V[e.a].p.toArray().map(v=>+v.toFixed(4)),pb:core.V[e.b].p.toArray().map(v=>+v.toFixed(4))})):[],state:()=>({on,mode,obj:obj&&obj.userData&&obj.userData.name,v:selV.size,e:selE.size,f:selF.size,V:core?core.V.length:0,E:core?core.E.length:0,F:core?core.F.length:0,T:core?core.T.length:0}),clearSel,snap:(on_,fix)=>{if(on_!==undefined)snapOn=!!on_;if(fix!==undefined)snapFix=+fix||0;paintSnap();return {on:snapOn,step:snapStep()}},snapState:()=>({on:snapOn,fix:snapFix,step:snapStep(),last:window.__snapLast||null}),cursor:()=>({on:window.cur3.on,p:window.cur3.p.toArray().map(v=>+v.toFixed(3)),armed:curArm}),arm:(v)=>{curArm=!!v;paintCur();return curArm},place:(x,y)=>{const r=placeCursor(x,y);if(r)curArm=false;paintCur();return {ok:r,p:window.cur3.p.toArray().map(v=>+v.toFixed(3))}},dragTest:(sx,sy,tx,ty)=>{if(!hitSel(sx,sy)||!startMove(sx,sy))return null;applyMove(tx,ty);const p=selVerts().map(i=>core.V[i].p.toArray().map(v=>+v.toFixed(3)));const l=window.__snapLast||null;dragMv=null;return {p,last:l}}};
 // keep the object's shading through edits: every op rebuilds the geometry (see reapplyShade)
 ['extrude','extrudeslide','inset','inseteach','insetregion','merge','weld','del','dissolve','insetslide','bevel','loopcut','loopslide','subdivide'].forEach(k=>{
  const f=window.edApi[k];
