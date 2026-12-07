@@ -1470,6 +1470,7 @@ function updBB(){for(let i=BBS.length-1;i>=0;i--){const G=BBS[i];if(!G.parent){G
 let vpN=0;
 
 const KF=[];let kfOn=false,kfPlay=false,kfT=0,kfLoop=false,kfLast=0;
+let kfFov=55,kfXD=0,kfRes=480,kfFps=30,kfNote='',kfXNote='';
 const EASE={lin:t=>t,io:t=>t*t*(3-2*t),in:t=>t*t,out:t=>1-(1-t)*(1-t)};
 const ENAME={lin:'خطي',io:'سلس',in:'يبدأ ببطء',out:'ينتهي ببطء'};
 function kfDur(){return KF.length?KF[KF.length-1].t:0}
@@ -1479,11 +1480,19 @@ function kfRender(){const L=$('klist');L.innerHTML='';
   const [,tin,sl,go,del]=r.children;
   tin.onchange=()=>{k.t=Math.max(0,+tin.value||0);KF.sort((a,b)=>a.t-b.t);kfRender()};
   sl.onchange=()=>{k.e=sl.value};
-  go.onclick=()=>{kfT=k.t;kfOn=true;kfPlay=false;$('kplay').textContent='▶ شغّل';kfSync()};
+  go.onclick=()=>{kfSeek(k.t)};
   del.onclick=()=>{KF.splice(i,1);kfRender()};L.appendChild(r)});
- $('ks').max=Math.max(.1,kfDur());$('kinfo').textContent=KF.length?KF.length+' لقطة · '+kfDur().toFixed(1)+' ثانية':'مفيش لقطات';}
-function kfSync(){$('ks').value=kfT;$('kt').textContent=kfT.toFixed(1)}
-$('kadd').onclick=()=>{const t=KF.length?kfDur()+2:0;KF.push({p:cam.position.toArray(),q:cam.quaternion.toArray(),f:cam.fov,t,e:'io'});kfRender()};
+ kfPaint();}
+function kfSync(){const s=$('ks');if(s)s.value=kfT;const t=$('kt');if(t)t.textContent=kfT.toFixed(1)}
+function kfPaint(){const s=$('ks');if(s)s.max=Math.max(.1,kfDur());kfSync();
+ const p=$('kplay');if(p)p.textContent=kfPlay?'⏸ إيقاف':'▶ شغّل';
+ const l=$('kloop');if(l)l.classList.toggle('on',kfLoop);
+ const f=$('kfov');if(f)f.value=kfFov;const fv=$('kfv');if(fv)fv.textContent=String(Math.round(kfFov));
+ const i=$('kinfo');if(i)i.textContent=kfNote||(KF.length?KF.length+' لقطة · '+kfDur().toFixed(1)+' ثانية':'مفيش لقطات');
+ const d=$('xdv');if(d)d.textContent=kfXD?(kfXD>=60?fmtDur(kfXD)+' دقيقة':kfXD+' ثانية'):'زي المسار ('+kfDur().toFixed(1)+' ث)';
+ const x=$('xst');if(x)x.textContent=kfXNote;const r=$('xres');if(r)r.value=String(kfRes);const fr=$('xfps');if(fr)fr.value=String(kfFps)}
+function kfAdd(){const t=KF.length?kfDur()+2:0;KF.push({p:cam.position.toArray(),q:cam.quaternion.toArray(),f:cam.fov,t,e:'io'});kfRender()}
+$('kadd').onclick=kfAdd;
 function kfEval(t){const n=KF.length;if(!n)return null;if(n==1||t<=KF[0].t)return KF[0];
  let i=0;while(i<n-2&&t>KF[i+1].t)i++;const a=KF[i],b=KF[i+1];if(t>=b.t)return b;
  const u=(EASE[b.e]||EASE.io)((t-a.t)/Math.max(1e-6,b.t-a.t));
@@ -1492,29 +1501,37 @@ function kfEval(t){const n=KF.length;if(!n)return null;if(n==1||t<=KF[0].t)retur
 function kfApply(){const k=kfEval(kfT);if(!k)return;cam.position.fromArray(k.p);cam.quaternion.fromArray(k.q);cam.fov=k.f;cam.updateProjectionMatrix();
  const w=+$('W').value,l=+$('L').value,h=+$('H').value,p=cam.position;
  faceMesh.forEach((m,i)=>{m.visible=outside||![p.z<-l/2,p.x>w/2,p.z>l/2,p.x<-w/2,p.y<0,p.y>h][i]});}
-function kfStop(){if(kfOn){kfOn=false;kfPlay=false;cam.fov=+$('kfov').value;cam.updateProjectionMatrix();$('kplay').textContent='▶ شغّل'}}
+function kfStop(){if(kfOn){kfOn=false;kfPlay=false;cam.fov=kfFov;cam.updateProjectionMatrix();kfPaint()}}
 function kfTick(){const now=performance.now(),dt=Math.min(.2,(now-kfLast)/1000);kfLast=now;
- if(kfPlay){kfT+=dt;const D=kfDur();if(kfT>=D){if(kfLoop)kfT=0;else{kfT=D;kfPlay=false;$('kplay').textContent='▶ شغّل'}}kfSync()}
+ if(kfPlay){kfT+=dt;const D=kfDur();if(kfT>=D){if(kfLoop)kfT=0;else{kfT=D;kfPlay=false;kfPaint()}}kfSync()}
  if(kfOn)kfApply()}
-$('kplay').onclick=()=>{if(KF.length<2){$('kinfo').textContent='لازم لقطتين على الأقل';return}if(kfPlay){kfPlay=false;$('kplay').textContent='▶ شغّل';return}
- if(kfT>=kfDur())kfT=0;kfOn=true;kfPlay=true;kfLast=performance.now();$('kplay').textContent='⏸ إيقاف'};
-$('kloop').onclick=()=>{kfLoop=!kfLoop;$('kloop').classList.toggle('on',kfLoop)};
-$('kclr').onclick=()=>{KF.length=0;kfStop();kfT=0;kfRender();kfSync()};
-$('ks').oninput=e=>{kfT=+e.target.value;kfOn=KF.length>0;kfPlay=false;$('kplay').textContent='▶ شغّل';$('kt').textContent=kfT.toFixed(1)};
-$('kfov').oninput=e=>{$('kfv').textContent=e.target.value;if(!kfOn){cam.fov=+e.target.value;cam.updateProjectionMatrix()}};
+function kfPlayToggle(){if(KF.length<2){kfNote='لازم لقطتين على الأقل';kfPaint();kfNote='';return}if(kfPlay){kfPlay=false;kfPaint();return}
+ if(kfT>=kfDur())kfT=0;kfOn=true;kfPlay=true;kfLast=performance.now();kfPaint()}
+function kfLoopToggle(){kfLoop=!kfLoop;kfPaint()}
+function kfClear(){KF.length=0;kfStop();kfT=0;kfRender();kfPaint()}
+function kfSeek(t){kfT=t;kfOn=KF.length>0;kfPlay=false;kfPaint()}
+function kfFovSet(v){kfFov=v;if(!kfOn){cam.fov=v;cam.updateProjectionMatrix()}kfPaint()}
+function kfDurSet(v){kfXD=v;kfPaint()}
+function kfResSet(v){kfRes=v}function kfFpsSet(v){kfFps=v}
+ACT['#kadd']=kfAdd;ACT['#kplay']=kfPlayToggle;ACT['#kloop']=kfLoopToggle;ACT['#kclr']=kfClear;
+$('kplay').onclick=kfPlayToggle;$('kloop').onclick=kfLoopToggle;$('kclr').onclick=kfClear;
+$('ks').oninput=e=>kfSeek(+e.target.value);
+$('kfov').oninput=e=>kfFovSet(+e.target.value);
+$('xres').onchange=e=>kfResSet(+e.target.value);$('xfps').onchange=e=>kfFpsSet(+e.target.value);
 $('c').addEventListener('pointerdown',()=>{if(kfOn&&!kfPlay)kfStop()},true);
 $('bcam').addEventListener('click',()=>kfRender());
 window.KF=KF;window.kfSetT=t=>{kfT=t;kfOn=true;kfPlay=false;kfSync()};window.kfPlayNow=()=>$('kplay').click();
+window.kfApi={add:kfAdd,play:kfPlayToggle,loop:kfLoopToggle,clear:kfClear,seek:kfSeek,fov:kfFovSet,dur:kfDurSet,state:()=>({t:kfT,on:kfOn,play:kfPlay,loop:kfLoop,fov:kfFov,xd:kfXD,res:kfRes,fps:kfFps,n:KF.length,dur:+kfDur().toFixed(3),camFov:+cam.fov.toFixed(2),note:kfNote,ui:{ks:+($('ks').value),kt:$('kt').textContent,play:$('kplay').textContent,loop:$('kloop').classList.contains('on'),kfov:+($('kfov').value),kfv:$('kfv').textContent,info:$('kinfo').textContent,xdv:$('xdv').textContent}})};
 
 function pickMime(){const c=['video/mp4;codecs=avc1.42E01E','video/mp4','video/webm;codecs=vp9','video/webm;codecs=vp8','video/webm'];return c.find(m=>window.MediaRecorder&&MediaRecorder.isTypeSupported(m))||''}
 let xBusy=false;
 const fmtDur=t=>{t=Math.round(t);return Math.floor(t/60)+':'+String(t%60).padStart(2,'0')};
-$('xdur').oninput=e=>{const v=+$('xdur').value;$('xdv').textContent=v?(v>=60?fmtDur(v)+' دقيقة':v+' ثانية'):'زي المسار ('+kfDur().toFixed(1)+' ث)'};
+$('xdur').oninput=e=>kfDurSet(+e.target.value);
 $('xgo').onclick=async()=>{
- if(xBusy)return;if(KF.length<2){$('xst').textContent='لازم لقطتين على الأقل';return}
- if(!window.MediaRecorder||!$('c').captureStream){$('xst').textContent='المتصفح ده مش بيدعم التسجيل';return}
- const mime=pickMime(),fps=+$('xfps').value,th=+$('xres').value;xBusy=true;
- const D=kfDur(),target=Math.max(1,(+$('xdur').value)||D);
+ if(xBusy)return;if(KF.length<2){kfNote='لازم لقطتين على الأقل';kfPaint();kfNote='';return}
+ if(!window.MediaRecorder||!$('c').captureStream){kfXNote='المتصفح ده مش بيدعم التسجيل';kfPaint();kfNote='';return}
+ const mime=pickMime(),fps=kfFps,th=kfRes;xBusy=true;
+ const D=kfDur(),target=Math.max(1,kfXD||D);
  const bps=Math.max(4e5,Math.min(th>=720?5e6:2.5e6,150*1048576*8/target));
  const ow=innerWidth,oh=innerHeight,opr=R.getPixelRatio(),pr=Math.min(2,th/Math.min(ow,oh));
  R.setPixelRatio(pr);size();if(comp){comp.setPixelRatio(pr);comp.setSize(ow,oh)}
@@ -1524,17 +1541,17 @@ $('xgo').onclick=async()=>{
  const done=new Promise(r=>rec.onstop=r);
  kfT=0;kfOn=true;kfPlay=false;kfLast=performance.now();kfApply();await new Promise(r=>setTimeout(r,300));
  rec.start(500);const t0=performance.now();
- const wasLoop=kfLoop;if(target>D){kfLoop=true;$('kloop').classList.add('on')}
- kfPlay=true;$('kplay').textContent='⏸ إيقاف';
- $('xst').textContent='بيسجّل… الحجم التقريبي ≈ '+Math.round(bps*target/8/1048576)+' MB';
- const iv=setInterval(()=>{$('xst').textContent='بيسجّل… '+fmtDur((performance.now()-t0)/1000)+' / '+fmtDur(target)},250);
+ const wasLoop=kfLoop;if(target>D){kfLoop=true;kfPaint()}
+ kfPlay=true;kfPaint();
+ kfXNote='بيسجّل… الحجم التقريبي ≈ '+Math.round(bps*target/8/1048576)+' MB';kfPaint();
+ const iv=setInterval(()=>{kfXNote='بيسجّل… '+fmtDur((performance.now()-t0)/1000)+' / '+fmtDur(target);kfPaint()},250);
  await new Promise(r=>{const w=()=>{if(performance.now()-t0>=target*1000)r();else setTimeout(w,50)};w()});
- kfLoop=wasLoop;$('kloop').classList.toggle('on',wasLoop);
+ kfLoop=wasLoop;kfPaint();
  await new Promise(r=>setTimeout(r,300));rec.stop();await done;clearInterval(iv);
- kfPlay=false;$('kplay').textContent='▶ شغّل';R.setPixelRatio(opr);size();if(comp){comp.setPixelRatio(opr);comp.setSize(ow,oh)}
+ kfPlay=false;kfPaint();R.setPixelRatio(opr);size();if(comp){comp.setPixelRatio(opr);comp.setSize(ow,oh)}
  const blob=new Blob(chunks,{type:(mime||'video/webm').split(';')[0]});window.__exp=blob;
  const ext=blob.type.includes('mp4')?'mp4':'webm';const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='room-camera.'+ext;a.click();
- $('xst').textContent='خلص: '+(blob.size/1048576).toFixed(1)+' MB · '+ext+' · '+Math.round((performance.now()-t0)/1000)+'ث';xBusy=false};
+ kfXNote='خلص: '+(blob.size/1048576).toFixed(1)+' MB · '+ext+' · '+Math.round((performance.now()-t0)/1000)+'ث';kfPaint();xBusy=false};
 window.xRec=()=>$('xgo').click();
 function kfSave(){return KF.map(k=>({...k}))}function kfLoad(a){KF.length=0;a.forEach(k=>KF.push(k));kfRender()}
 
