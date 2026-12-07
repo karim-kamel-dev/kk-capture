@@ -2982,8 +2982,10 @@ function subdivideSel(){
   core.F.forEach((f,fi)=>{
    const loop=core.loopOf(fi);if(!loop||loop.length!==4)return;
    const ci=[];for(let i=0;i<4;i++){if(cutKeys.has(ekU(loop[i],loop[(i+1)%4])))ci.push(i)}
-   if(ci.length!==1)return;
-   oneEdgeFaces.set(fi,{loop,i0:ci[0]});
+   if(ci.length===1)oneEdgeFaces.set(fi,{loop,i0:ci[0],kind:1});
+   // two cut edges that meet at a corner is Blender's quad_2edge_path (bmo_subdivide.cc:531). Two
+   // opposite edges have no pattern in the source, so those keep the fan.
+   else if(ci.length===2&&(ci[0]+1)%4===ci[1])oneEdgeFaces.set(fi,{loop,i0:ci[0],kind:2});
   });
  }
  // ===== grid fill (Blender: bmo_subdivide_edges, use_grid_fill) =====
@@ -3125,21 +3127,38 @@ function subdivideSel(){
    const ids=[addW(m,core.V[a2].p,uA)];
    for(let i=1;i<=CUTS;i++)ids.push(addW(m,cutArr[i-1],lerp2(uA,uB,i/(CUTS+1))));
    ids.push(addW(m,core.V[b2].p,uB));
-   ids.push(addW(m,core.V[c2].p,uvOf(m,c2)));
-   ids.push(addW(m,core.V[d2].p,uvOf(m,d2)));
+   if(L.kind===2){
+    // the second cut edge carries its own points, so the boundary runs on through them
+    const cut2=ptsAlong(b2,c2);if(!cut2)return;
+    const uC=uvOf(m,c2);
+    for(let i=1;i<=CUTS;i++)ids.push(addW(m,cut2[i-1],lerp2(uB,uC,i/(CUTS+1))));
+    ids.push(addW(m,core.V[c2].p,uC));
+    ids.push(addW(m,core.V[d2].p,uvOf(m,d2)));
+   }else{
+    ids.push(addW(m,core.V[c2].p,uvOf(m,c2)));
+    ids.push(addW(m,core.V[d2].p,uvOf(m,d2)));
+   }
    if(ids.some(i=>i<0))return;
    // Blender's verts[] starts at the cut point after the edge's first corner, and the corner before it
    // closes the array, so verts[n+2] is d and verts[n+1] is c; here ids[0] is that first corner, so the
    // same entries are ids[n+3] and ids[n+2].
-   const n=CUTS,chords=[];let add=2;
-   for(let i=0;i<n;i++){
-    const from=ids[i+1];
-    if(n%2===0){
-     if(i===n/2)add=1;
-     chords.push([from,ids[n+add+1]]);
-    }else{
-     chords.push([from,ids[n+add+1]]);
-     if(i===Math.floor(n/2)){add=1;chords.push([from,ids[n+add+1]])}
+   const n=CUTS,chords=[];
+   if(L.kind===2){
+    // quad_2edge_split_path: each point on the first cut edge joins the point the same distance from
+    // the shared corner on the second one, and the two far corners join as well
+    for(let i=0;i<n;i++)chords.push([ids[1+i],ids[2*n+1-i]]);
+    chords.push([ids[0],ids[2*n+2]]);
+   }else if(L.kind===1){
+    let add=2;
+    for(let i=0;i<n;i++){
+     const from=ids[i+1];
+     if(n%2===0){
+      if(i===n/2)add=1;
+      chords.push([from,ids[n+add+1]]);
+     }else{
+      chords.push([from,ids[n+add+1]]);
+      if(i===Math.floor(n/2)){add=1;chords.push([from,ids[n+add+1]])}
+     }
     }
    }
    // each chord cuts the polygon that holds both of its ends; the chords never cross, so a plain
