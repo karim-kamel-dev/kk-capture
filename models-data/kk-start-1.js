@@ -3045,7 +3045,7 @@ function apply(d,rev){busy=1;try{
  add.forEach(o=>{if(!furn.children.includes(o))furn.add(o);if(!items.includes(o))items.push(o)});
  d.ch.forEach(c=>{if(items.includes(c.o))setSt(c.o,rev?c.b:c.a)});
  }finally{busy=0}resync();ui()}
-window.opsApi={commit:()=>flush(),undo,redo,depth:()=>U.length,resync:()=>resync()};
+window.opsApi={commit:()=>flush(),undo,redo,depth:()=>U.length,resync:()=>resync(),array:arrApply,arrayClear:()=>arrClear(),arrayState:()=>arrS&&{n:arrS.n,d:arrS.d,axis:arrS.axis,fit:arrS.fit,copies:arrS.copies.length}};
 function undo(){tick();const d=U.pop();if(!d){msg('مفيش حاجة للتراجع');return}apply(d,true);R.push(d);msg('تراجع ↶')}
 function redo(){const d=R.pop();if(!d){msg('مفيش إعادة');return}apply(d,false);U.push(d);msg('إعادة ↷')}
 // ---------- اختيار متعدد ----------
@@ -3080,8 +3080,72 @@ function pasteNow(dx,dz,n){if(!clip){msg('مفيش حاجة منسوخة');retur
  busy=0;return made}
 function pasteSel(dx,dz,n){const m=pasteNow(dx,dz,n);if(m.length){setTimeout(()=>{if(multi){MS.clear();m.forEach(o=>MS.add(o));sel=m[0];paint()}else select(m[0]);ui()},50)}return m}
 function dupNow(){if(copyNow())pasteSel(.6,.6,1)}
-function arrayNow(){const s=prompt('عدد النسخ (1-20) والمسافة بالمتر على X، مثال: 5 1.2','4 1.2');if(!s)return;const p=s.split(/[\s,،]+/).map(Number);const c=Math.max(1,Math.min(20,p[0]|0)),st=isFinite(p[1])?p[1]:1;
- if(!copyNow())return;for(let i=1;i<=c;i++)pasteSel(st,0,i)}
+// Array as a live operator instead of a one-shot prompt: the count, the spacing, the axis and a fit
+// length stay adjustable, and changing any of them rebuilds the row from the original object, so a
+// wrong count is a number you retype, not an undo. Blender's Array modifier works the same way.
+let arrS=null;
+function arrClear(){
+ if(!arrS)return;
+ arrS.copies.forEach(o=>{try{furn.remove(o)}catch(e){}const i=items.indexOf(o);if(i>=0)items.splice(i,1)});
+ arrS.copies=[];arrS.n=0;
+ try{paint()}catch(e){}
+}
+function arrApply(n,d,axis,fit){
+ let src=arrS&&arrS.src;
+ if(!src||!items.includes(src)){src=sel&&items.includes(sel)?sel:group()[0]}
+ if(!src){msg('اختار مجسم الأول');return false}
+ arrClear();
+ const cnt=Math.max(1,Math.min(40,Math.round(n||1)));
+ const ax=axis==='z'?'z':'x';
+ let step=(d===undefined||d===null||!isFinite(d))?1:+d;
+ const fl=(fit===undefined||fit===null||!isFinite(fit))?0:+fit;
+ if(fl>0&&cnt>1)step=fl/(cnt-1);
+ arrS={src,copies:[],n:cnt,d:step,axis:ax,fit:fl};
+ if(cnt>1){
+  // copy through the app's own clone path so the copy keeps its shape, material and pieces
+  const keepSel=sel,keepMulti=multi;
+  sel=src;if(multi)multi=0;
+  const ok=copyNow();
+  sel=keepSel;multi=keepMulti;
+  if(!ok){msg('النسخ فشل');return false}
+  for(let i=1;i<cnt;i++){
+   const m=pasteNow(ax==='x'?step:0,ax==='z'?step:0,i);
+   m.forEach(o=>{if(!arrS.copies.includes(o))arrS.copies.push(o)});
+  }
+  try{paint()}catch(e){}
+ }
+ try{if(window.opsApi)window.opsApi.commit()}catch(e){}
+ msg('صف: '+cnt+' × '+step.toFixed(3)+'م على '+ax.toUpperCase());
+ return true;
+}
+
+// the array's own panel: the scene-tools panel it used to live in is hidden in the current sheet UI,
+// so the operator gets a home of its own, opened from the modeling menu
+let arrP=null;
+function arrPanel(){
+ if(arrP)return arrP;
+ const d=document.createElement('div');d.id='arrp';
+ d.style.cssText='display:none;position:fixed;bottom:190px;right:8px;z-index:7;background:#161b24ee;border:1px solid #2a3550;border-radius:10px;padding:8px;flex-direction:column;gap:5px;color:#dde;font-size:12px;width:210px';
+ const h=document.createElement('div');h.style.cssText='display:flex;justify-content:space-between;align-items:center';
+ h.innerHTML='<b>▦ صف نسخ</b>';
+ const x=document.createElement('button');x.textContent='×';x.className='px';x.onclick=()=>d.style.display='none';h.appendChild(x);d.appendChild(h);
+ const mk=(lbl,val,step,id)=>{const w=document.createElement('label');w.style.cssText='display:flex;gap:4px;align-items:center;justify-content:space-between';
+  const sp=document.createElement('span');sp.textContent=lbl;const i2=document.createElement('input');i2.type='number';i2.id=id;i2.inputMode='decimal';i2.step=String(step);i2.value=String(val);
+  i2.style.cssText='width:70px;padding:2px 4px;border-radius:6px;border:1px solid #2a3550;background:#0e131b;color:#dde';
+  w.appendChild(sp);w.appendChild(i2);d.appendChild(w);return i2};
+ const iN=mk('عدد',4,1,'arrn'),iD=mk('مسافة',1.2,0.1,'arrd'),iF=mk('مدى (0 = مسافة)',0,0.1,'arrfit');
+ let ax='x';
+ const rw=document.createElement('div');rw.style.cssText='display:flex;gap:4px;flex-wrap:wrap';
+ const bx2=B('محور X',()=>{ax=ax==='x'?'z':'x';bx2.textContent='محور '+ax.toUpperCase()});
+ const go=B('اعمل الصف',()=>arrApply(+iN.value,+iD.value,ax,+iF.value));
+ rw.appendChild(bx2);rw.appendChild(go);d.appendChild(rw);
+ d.appendChild(B('امسح الصف',()=>{arrClear();msg('اتمسح')}));
+ document.body.appendChild(d);arrP=d;return d;
+}
+window.kkAct=window.kkAct||{};
+window.kkAct['#array']=()=>{const d=arrPanel();d.style.display=d.style.display==='flex'?'none':'flex'};
+window.opsApiArray=arrApply;
+
 // ---------- حذف الكل / محاذاة ----------
 function delGroup(){const g=group();g.forEach(o=>{furn.remove(o);const i=items.indexOf(o);if(i>=0)items.splice(i,1)});MS.clear();paint();const s=multi;multi=0;select(null);multi=s;ui()}
 $('del').addEventListener('click',e=>{if(multi&&group().length>1){e.stopImmediatePropagation();delGroup()}},true);
@@ -3113,7 +3177,7 @@ function build(){pd.innerHTML='';
  mB=B('☑ اختيار متعدد',()=>setMulti(!multi));pd.appendChild(mB);
  pd.appendChild(row(B('الكل',selAll),B('تفريغ',()=>{const m=multi;setMulti(0);if(m)setMulti(1)})));
  pd.appendChild(row(B('📋 نسخ',copyNow),B('📥 لصق',()=>pasteSel()),B('⧉ تكرار',dupNow)));
- pd.appendChild(B('▦ صف نسخ (array)',arrayNow));
+ 
  pd.appendChild(B('🗑 احذف المحدد كله',delGroup));
  const a=document.createElement('div');a.textContent='محاذاة (للمحدد)';a.style.cssText='font-size:11px;color:#9ab';pd.appendChild(a);
  pd.appendChild(row(B('X يسار',()=>align('x','min')),B('X وسط',()=>align('x','c')),B('X يمين',()=>align('x','max'))));
