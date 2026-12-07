@@ -2174,24 +2174,53 @@ function bevelSel(){
    const rec=perMesh.get(mm);if(!rec){DBG.miss.push([vi,'norec']);return}
    DBG.rings.push([vi,ring.length]);
    const gi=localIdx(mm,vi);
-   const C=new THREE.Vector3();ring.forEach(q=>C.add(q));C.multiplyScalar(1/ring.length);
-   // with segments the corner is a rounded cap, not a flat fan: its centre sits on the surface the
-   // profile describes, at the distance from the corner that the profile asks for, so the corner's
-   // volume follows the profile instead of climbing with the segment count
-   if(SEG>1){
-    // the cap centre goes on the same surface the strips use: radius Rm about C0, so the fan bulges
-    // out like a round corner instead of folding into a crease in the middle
-    const PROF2=window.BEVEL_PROF===undefined?0.5:+window.BEVEL_PROF;
-    const Rm2=D*(1+(PROF2-0.5)*0.8);
-    const C0=c0At(vi);
-    const v3=C.clone().sub(C0);const L3=v3.length();
-    if(L3>1e-9)C.copy(C0).addScaledVector(v3,Rm2/L3);
-   }
-   const ci=addV(mm,C,gi);if(ci<0)return;
+   // Blender covers a beveled corner with ONE face over the profile boundary loop
+   // (bevel_build_poly), not with a fan through a centre point: the loop is walked in the boundary's
+   // CCW order round the vertex normal, and the face's normal then follows the right-hand rule and
+   // points out. Our ring is that same boundary loop, so the cap is that face: orient the loop CCW as
+   // seen from outside, then triangulate it from its first vertex. A centre point is not used, so the
+   // cap cannot fold through itself and no triangle can end up facing the other way.
    const ids=ring.map(q=>addV(mm,q,gi));
    if(ids.some(i=>i<0))return;
+   let fx=0,fy=0,fz=0;
+   for(let i=0;i<ring.length;i++){
+    const A2=ring[i].clone().sub(vp),B2=ring[(i+1)%ring.length].clone().sub(vp);
+    fx+=A2.y*B2.z-A2.z*B2.y;fy+=A2.z*B2.x-A2.x*B2.z;fz+=A2.x*B2.y-A2.y*B2.x;
+   }
+   if(fx*n.x+fy*n.y+fz*n.z<0){ring.reverse();ids.reverse()}
    const mat=matOf(mm,core.T[mt].g);
-   for(let i=0;i<ids.length;i++){const a2=ids[i],b2=ids[(i+1)%ids.length];if(a2===b2)continue;tri(rec,ci,a2,b2,mat,n,1,'cap');patchN++}
+   // the n-gon is not planar (its verts sit on the rounded profile), so a fan from one corner can
+   // fold through itself and turn triangles over. Ear-clip it in the plane of the corner normal
+   // instead, which cannot overlap, and fall back to the fan only if no ear can be found.
+   const uu=new THREE.Vector3(Math.abs(n.x)>.9?0:1,Math.abs(n.x)>.9?1:0,0);
+   uu.crossVectors(n,uu).normalize();
+   const ww=new THREE.Vector3().crossVectors(n,uu);
+   const p2=ring.map(q=>{const d=q.clone().sub(vp);return [d.dot(uu),d.dot(ww)]});
+   const cr2=(o,a2,b2)=>(p2[a2][0]-p2[o][0])*(p2[b2][1]-p2[o][1])-(p2[a2][1]-p2[o][1])*(p2[b2][0]-p2[o][0]);
+   const inTri=(p,a2,b2,c)=>{
+    const d1=(p2[b2][0]-p2[a2][0])*(p[1]-p2[a2][1])-(p2[b2][1]-p2[a2][1])*(p[0]-p2[a2][0]);
+    const d2=(p2[c][0]-p2[b2][0])*(p[1]-p2[b2][1])-(p2[c][1]-p2[b2][1])*(p[0]-p2[b2][0]);
+    const d3=(p2[a2][0]-p2[c][0])*(p[1]-p2[c][1])-(p2[a2][1]-p2[c][1])*(p[0]-p2[c][0]);
+    return (d1>=0&&d2>=0&&d3>=0)||(d1<=0&&d2<=0&&d3<=0)};
+   let idx=ring.map((_,i)=>i),area=0;
+   for(let i=0;i<p2.length;i++){const a2=p2[i],b2=p2[(i+1)%p2.length];area+=a2[0]*b2[1]-b2[0]*a2[1]}
+   if(area<0)idx.reverse();
+   let guard=0;
+   while(idx.length>3&&guard++<500){
+    let clipped=false;
+    for(let i=0;i<idx.length;i++){
+     const a2=idx[(i+idx.length-1)%idx.length],b2=idx[i],c=idx[(i+1)%idx.length];
+     if(cr2(a2,b2,c)<=0)continue;
+     let ok=true;
+     for(const j of idx){if(j===a2||j===b2||j===c)continue;if(inTri(p2[j],a2,b2,c)){ok=false;break}}
+     if(!ok)continue;
+     tri(rec,ids[a2],ids[b2],ids[c],mat,n,1,'cap');patchN++;
+     idx.splice(i,1);clipped=true;break;
+    }
+    if(!clipped)break;
+   }
+   if(idx.length===3){tri(rec,ids[idx[0]],ids[idx[1]],ids[idx[2]],mat,n,1,'cap');patchN++}
+   else if(idx.length>3){for(let i=1;i+1<idx.length;i++){tri(rec,ids[idx[0]],ids[idx[i]],ids[idx[i+1]],mat,n,1,'cap');patchN++}}
   });
   window.__vm={cells:vmCell.size,faces:rebuilt.size,patches:patchN,seg:SEG};
   const tops=[];
