@@ -1,6 +1,10 @@
 // ===== وضع النمذجة v2: أشكال أساسية + تحجيم لكل محور + إكسترودد حقيقي بقطع ملزوقة =====
 (function(){
-const SHAPES={'مستوى':()=>new THREE.PlaneGeometry(1,1),'دايرة':()=>new THREE.CircleGeometry(.5,32),'مكعب':()=>new THREE.BoxGeometry(1,1,1),'كورة':()=>new THREE.SphereGeometry(.5,24,16),'كورة أيقو':()=>new THREE.IcosahedronGeometry(.5,1),'أسطوانة':()=>new THREE.CylinderGeometry(.5,.5,1,24),'مخروط':()=>new THREE.ConeGeometry(.5,1,24),'منشور':()=>new THREE.CylinderGeometry(.5,.5,1,3),'طارة':()=>new THREE.TorusGeometry(.35,.15,12,32),'شبكة مسطحة':()=>new THREE.PlaneGeometry(1,1,4,4)};
+// Every segmented primitive takes a side count. Blank (window.MD_SEG null) keeps that shape's own
+// default, so nothing changes for anyone who never touches the field.
+const SEGSH=new Set(['دايرة','كورة','أسطوانة','مخروط','منشور','طارة']);
+const segOf=()=>{const v=window.MD_SEG;if(v===null||v===undefined||!isFinite(+v))return null;return Math.max(3,Math.min(128,Math.round(+v)))};
+const SHAPES={'مستوى':()=>new THREE.PlaneGeometry(1,1),'دايرة':s=>new THREE.CircleGeometry(.5,s||32),'مكعب':()=>new THREE.BoxGeometry(1,1,1),'كورة':s=>new THREE.SphereGeometry(.5,s||24,s?Math.max(3,Math.round(s*2/3)):16),'كورة أيقو':()=>new THREE.IcosahedronGeometry(.5,1),'أسطوانة':s=>new THREE.CylinderGeometry(.5,.5,1,s||24),'مخروط':s=>new THREE.ConeGeometry(.5,1,s||24),'منشور':s=>new THREE.CylinderGeometry(.5,.5,1,s||3),'طارة':s=>new THREE.TorusGeometry(.35,.15,s?Math.max(3,Math.round(s/3)):12,s||32),'شبكة مسطحة':()=>new THREE.PlaneGeometry(1,1,4,4)};
 const FLAT=new Set(['مستوى','دايرة','شبكة مسطحة']);
 function smesh(G){let m=null;G.traverse(o=>{if(!m&&o.isMesh&&!o.userData.shadow)m=o});return m}
 function meshList(G){const ms=[];G.traverse(c=>{if(c.isMesh&&!c.userData.shadow)ms.push(c)});return ms}
@@ -36,7 +40,7 @@ function frameIt(G){
 }
 window.addShape=function(name,x,z,ry=0,sc=1,col=null){
  if(x===undefined||x===null||(x===0&&z===0)){const q=placeSpot();x=q.x;z=q.z}
- const geo=SHAPES[name]();if(!geo)return null;geo.computeBoundingBox();
+ const geo=SHAPES[name](segOf());if(!geo)return null;geo.computeBoundingBox();
  const m=new THREE.Mesh(geo,new THREE.MeshStandardMaterial({color:0x4a6fa5,roughness:.8}));
  if(FLAT.has(name))m.material.side=THREE.DoubleSide;
  m.userData.tint=1;m.position.y=-geo.boundingBox.min.y+0.02;
@@ -52,6 +56,28 @@ window.addShape=function(name,x,z,ry=0,sc=1,col=null){
   G.userData.edSeams=segs}
  G.position.set(x,0,z);G.rotation.y=ry;G.scale.setScalar(sc);
  if(col!=null)tint(G,col);shade(G);addShadow(G);furn.add(G);items.push(G);select(G);frameIt(G);return G};
+// change the side count of a primitive that is already in the scene: same shape, same place,
+// same rotation and scale, new geometry
+window.mdSegApply=function(n){
+ const G=(typeof sel!=='undefined'&&sel)||null;
+ if(!G||!G.userData||!G.userData.shape)return false;
+ const name=G.userData.shape;
+ if(!SEGSH.has(name))return false;
+ const s=Math.max(3,Math.min(128,Math.round(+n)));
+ window.MD_SEG=s;
+ const geo=SHAPES[name](s);
+ const m=smesh(G);if(!m)return false;
+ geo.computeBoundingBox();
+ try{if(m.geometry)m.geometry.dispose()}catch(e){}
+ m.geometry=geo;
+ m.position.y=-geo.boundingBox.min.y+0.02;
+ G.userData.geo0=[...geo.attributes.position.array];
+ G.userData.geo0i=geo.index?[...geo.index.array]:null;
+ try{snapY(G);refreshShadow(G);mdUIv()}catch(e){}
+ G.userData.__seg=s;
+ try{mdUIv()}catch(e){}
+ return {sides:s,tris:(geo.index?geo.index.count:geo.attributes.position.count)/3,verts:geo.attributes.position.count};
+};
 window.geoDump=function(o){const m=smesh(o);const p=m.geometry.attributes.position.array;return{p:[...p].map(v=>+v.toFixed(3)),i:m.geometry.index?[...m.geometry.index.array]:null}};
 window.pcDump=function(o){const ms=meshList(o);return (o.userData.pieces||[]).map(p=>({h:ms.indexOf(p.host),a:p.a,s:p.s,d:+p.depth.toFixed(3)}))};
 try{if(!items.length&&window.getRoom&&!window.getRoom())addShape('مكعب')}catch(e){}
@@ -110,13 +136,26 @@ pd.innerHTML='<div style="display:flex;align-items:center;justify-content:space-
  +'<div style="display:flex;gap:3px;align-items:center">عمق Z <button id="mzm">−</button><span id="mzv" style="min-width:34px;text-align:center">1</span><button id="mzp">+</button></div>'
  +'<div style="display:flex;gap:3px;align-items:center">دوران X <button id="mrxm">−</button><button id="mrxp">+</button> Z <button id="mrzm">−</button><button id="mrzp">+</button></div>'
  +'<div style="display:flex;gap:3px;align-items:center"><button id="mxpck">👆 وجه</button><span id="mxfn" style="min-width:26px;text-align:center">—</span><button id="mxem">−</button><button id="mxep">+</button></div>'
+ +'<div id="mdsegrow" style="display:none;gap:3px;align-items:center">أضلاع <input id="mdseg" type="number" inputmode="numeric" step="1" min="3" max="128" placeholder="تلقائي" style="width:58px;padding:2px 4px;border-radius:6px;border:1px solid #2a3550;background:#0e131b;color:#dde">'
+ +'<button id="mdsegm">−</button><button id="mdsegp">+</button></div>'
  +'<button id="mxrs">استعادة الشكل الأصلي</button>';
 document.body.appendChild(pd);
 function mdUI(){const on=!!(sel&&sel.userData.shape);pd.style.display=on?'flex':'none';if(on){$('mdname').textContent=sel.userData.shape;mdUIv()}}
-function mdUIv(){if(!sel||!sel.userData.shape)return;const a=sel.userData.ax;$('mxv').textContent=a[0];$('myv').textContent=a[1];$('mzv').textContent=a[2]}
+function mdUIv(){if(!sel||!sel.userData.shape)return;const a=sel.userData.ax;$('mxv').textContent=a[0];$('myv').textContent=a[1];$('mzv').textContent=a[2];
+ const rw=document.getElementById('mdsegrow');if(rw){const seg=SEGSH.has(sel.userData.shape);rw.style.display=seg?'flex':'none';
+  if(seg){const inp=document.getElementById('mdseg');
+   if(document.activeElement!==inp)inp.value=(sel.userData.__seg||'');
+  }}}
 const _selM=select;select=function(o){_selM(o);mdUI()};
 {const sg=document.createElement('optgroup');sg.label='أشكال نمذجة';Object.keys(SHAPES).forEach(k=>{const o=document.createElement('option');o.value='s:'+k;o.textContent=k;sg.appendChild(o)});$('cat').appendChild(sg);
  const _add=$('add').onclick;$('add').onclick=()=>{const v=(window.botApi?window.botApi.get():$('cat').value);if(v.slice(0,2)=='s:'){const cp=(window.cur3&&window.cur3.on)?window.cur3.p:null;addShape(v.slice(2),cp?cp.x:undefined,cp?cp.z:undefined)}else _add()}}
+{const DSEG={'دايرة':32,'كورة':24,'أسطوانة':24,'مخروط':24,'منشور':3,'طارة':32};
+ const si=document.getElementById('mdseg'),sm=document.getElementById('mdsegm'),sp=document.getElementById('mdsegp');
+ const curSeg=()=>{if(!sel||!sel.userData)return null;return sel.userData.__seg||DSEG[sel.userData.shape]||24};
+ if(si)si.onchange=()=>{if(si.value==='')return;const r=window.mdSegApply(+si.value);try{if(r&&window.toast)toast('أضلاع '+r.sides+' · '+r.tris+' مثلث')}catch(e){}};
+ if(sm)sm.onclick=()=>{const c=curSeg();if(c)window.mdSegApply(Math.max(3,c-1))};
+ if(sp)sp.onclick=()=>{const c=curSeg();if(c)window.mdSegApply(Math.min(128,c+1))};
+}
 $('mxp').onclick=()=>axStep(0,1.15);$('mxm').onclick=()=>axStep(0,1/1.15);
 $('myp').onclick=()=>axStep(1,1.15);$('mym').onclick=()=>axStep(1,1/1.15);
 $('mzp').onclick=()=>axStep(2,1.15);$('mzm').onclick=()=>axStep(2,1/1.15);
