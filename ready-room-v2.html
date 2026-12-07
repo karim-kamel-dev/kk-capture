@@ -1729,7 +1729,7 @@ function faceBuild(G,buf){const c=G.userData.ch,o=c.o;return new Promise((ok,no)
  if(!geo.attributes.normal)geo.computeVertexNormals();
  saved.forEach(([b,p,q,s])=>{b.position.copy(p);b.quaternion.copy(q);b.scale.copy(s)});o.updateMatrixWorld(true);
  const st={holder,base,mesh:fm,mat,geo,sAuto,head,hs:hs.clone(),demo:false,morph:{}};c.face=st;FCUR.cur=G;
- faceEdges();facePlace();faceMorphUI();const _tc=faceTone(st);if(_tc){$('fbc').value='#'+_tc.getHexString();if($('fbody').classList.contains('on'))bodyToneRefresh(G,_tc)}
+ faceEdges();facePlace();faceMorphUI();const _tc=faceTone(st);if(_tc){BT.color='#'+_tc.getHexString();btPaint();if(BT.on)bodyToneRefresh(G,_tc)}
  $('ftools').style.display='flex';$('finfo').textContent='رأس الشخصية '+(hs.x*100).toFixed(1)+'سم عرض · حجم الوش تلقائي x'+sAuto.toFixed(4)+' · '+(fm.morphTargetInfluences?fm.morphTargetInfluences.length:0)+' تعبير';ok(st)}catch(ex){no(ex)}},e=>no(e)))}
 function faceEdges(){const G=FCUR.cur;if(!G||!G.userData.ch.face)return;const st=G.userData.ch.face,al=faceEdgeAlpha(st.geo,FT.edges),n=al.length,col=new Float32Array(n*4);for(let i=0;i<n;i++){col[i*4]=col[i*4+1]=col[i*4+2]=1;col[i*4+3]=al[i]}st.geo.setAttribute('color',new THREE.BufferAttribute(col,4));st.mat.needsUpdate=true}
 function facePlace(){ftPaint();const G=FCUR.cur;if(!G||!G.userData.ch.face)return;const st=G.userData.ch.face,d=Math.PI/180;
@@ -1798,8 +1798,13 @@ function bodyTone(G,color,on){ // recolor skin-like texels of the character body
   cx.putImageData(d,0,0);const nt=new THREE.CanvasTexture(cv);nt.colorSpace=mat.map.colorSpace;nt.flipY=mat.map.flipY;nt.wrapS=mat.map.wrapS;nt.wrapT=mat.map.wrapT;
   mat.userData.origMap=mat.map;mat.map=nt;mat.needsUpdate=true})})}
 function bodyToneRefresh(G,color){bodyTone(G,null,false);bodyTone(G,color,true)}
-$('fbody').onclick=()=>{const G=FCUR.cur||chSel();if(!G)return;const on=!$('fbody').classList.contains('on');$('fbody').classList.toggle('on',on);bodyTone(G,new THREE.Color($('fbc').value),on)};
-$('fbc').oninput=()=>{if(!$('fbody').classList.contains('on'))return;const G=FCUR.cur||chSel();if(G)bodyToneRefresh(G,new THREE.Color($('fbc').value))};
+const BT={on:false,color:$('fbc').value};
+function btPaint(){const b=$('fbody');if(b)b.classList.toggle('on',BT.on);const c=$('fbc');if(c&&c.value!==BT.color)c.value=BT.color}
+function btToggle(){const G=FCUR.cur||chSel();if(!G)return;BT.on=!BT.on;btPaint();bodyTone(G,new THREE.Color(BT.color),BT.on)}
+function btColor(v){BT.color=v;btPaint();if(!BT.on)return;const G=FCUR.cur||chSel();if(G)bodyToneRefresh(G,new THREE.Color(v))}
+$('fbody').onclick=btToggle;ACT['#fbody']=btToggle;
+$('fbc').oninput=()=>btColor($('fbc').value);
+window.btApi={toggle:btToggle,color:btColor,state:()=>({bt:{...BT},ui:{on:$('fbody').classList.contains('on'),color:$('fbc').value},toned:(()=>{const G=FCUR.cur||chSel();if(!G)return null;let n=0,hex=[];G.userData.ch.o.traverse(m=>{if(!m.isSkinnedMesh||m.userData.isFit)return;[].concat(m.material).forEach(mt=>{if(mt.userData&&(mt.userData.origCol||mt.userData.origMap)){n++;if(mt.userData.origCol)hex.push(mt.color.getHex())}})});return {n,hex:hex.slice(0,4)}})()})};
 const PCHARS=[['m-adventurer','مغامر',0,2],['m-beach','لبس بحر',1,1],['m-casual','كاجوال',2,1],['m-farmer','فلاح',3,1],['m-hoodie','هودي',4,1],['m-king','ملك',5,2],['m-punk','بنك',6,1],['m-spacesuit','رائد فضاء',7,2],['m-suit','بدلة',8,2],['m-swat','سوات',9,2],['m-worker','عامل',10,1],['w-adventurer','مغامرة',11,1],['w-casual','كاجوال',12,1],['w-formal','رسمي',13,1],['w-medieval','قرون وسطى',14,1],['w-punk','بنك',15,1],['w-scifi','خيال علمي',16,2],['w-soldier','جندية',17,2],['w-suit','بدلة',18,1],['w-witch','ساحرة',19,1],['w-worker','عاملة',20,1]];
 {const gm=document.createElement('optgroup');gm.label='رجالة';const gw=document.createElement('optgroup');gw.label='ستات';
  PCHARS.forEach(([id,n],i)=>{const o=document.createElement('option');o.value=i;o.textContent=n;(id[0]=='m'?gm:gw).appendChild(o)});
