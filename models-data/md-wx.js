@@ -11,7 +11,7 @@ const root=new THREE.Group();root.name='weather';S.add(root);
 let T=0,gust=1,wvx=0,wvz=0,offX=0,offZ=0;
 function windDirVec(){const a=WX.wind.dir*Math.PI/180;return[Math.sin(a),-Math.cos(a)]}
 function envOpen(){const E=window.envState_||window.envState;return !!(E&&E.open)}
-function room(){const W=+($('W')||{}).value||4,L=+($('L')||{}).value||5,H=+($('H')||{}).value||2.8;return{W,L,H}}
+function room(){if(window.roomApi){const r=window.roomApi.get();return{W:r.w,L:r.l,H:r.h}}const W=+($('W')||{}).value||4,L=+($('L')||{}).value||5,H=+($('H')||{}).value||2.8;return{W,L,H}}
 function maskOn(){return WX.mask==='on'}
 function bright(){const L=window.LS||{};const h=L.hemi!=null?L.hemi:.6,s=L.sun!=null?L.sun:.8;return Math.max(.28,Math.min(1.15,.2+.7*h+.25*s))}
 // ---------- جسيمات GPU ----------

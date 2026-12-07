@@ -16,7 +16,7 @@ let dg=null;
 addEventListener('pointerdown',e=>{if(!PA.draw||e.target!==cv||(e.button&&e.button!==0))return;e.stopPropagation();e.preventDefault();
  ray.setFromCamera(ndc(e),cam);const h=ray.intersectObjects(mks,false)[0];dg=h?{i:h.object.userData.i,mv:0,x:e.clientX,y:e.clientY}:{i:-1,mv:0,x:e.clientX,y:e.clientY}},true);
 addEventListener('pointermove',e=>{if(!dg)return;e.stopPropagation();if(Math.hypot(e.clientX-dg.x,e.clientY-dg.y)>6)dg.mv=1;if(dg.i>=0&&dg.mv){const p=planePt(e,PA.pts[dg.i].y);if(p){PA.pts[dg.i].copy(p);rebuild()}}},true);
-addEventListener('pointerup',e=>{if(!dg)return;e.stopPropagation();const d=dg;dg=null;if(d.i<0&&!d.mv){const p=planePt(e,PA.h);if(p){if(!(window.openEnv&&window.openEnv())){const W=+$('W').value/2+.5,L=+$('L').value/2+.5;p.x=Math.max(-W,Math.min(W,p.x));p.z=Math.max(-L,Math.min(L,p.z))}if(!PA.pts.length&&!PA.whoSet&&PA.who==='cam'&&(typeof sel!=='undefined'&&sel&&items.includes(sel))){PA.who='obj';PA.obj=sel;PA.autoObj=1;if(sel.userData.car){PA.h=.05;p.y=.05}if(pd.style.display==='flex')build()}PA.pts.push(p);rebuild()}}},true);
+addEventListener('pointerup',e=>{if(!dg)return;e.stopPropagation();const d=dg;dg=null;if(d.i<0&&!d.mv){const p=planePt(e,PA.h);if(p){if(!(window.openEnv&&window.openEnv())){const W=(window.RW?RW():0)/2+.5,L=(window.RL?RL():0)/2+.5;p.x=Math.max(-W,Math.min(W,p.x));p.z=Math.max(-L,Math.min(L,p.z))}if(!PA.pts.length&&!PA.whoSet&&PA.who==='cam'&&(typeof sel!=='undefined'&&sel&&items.includes(sel))){PA.who='obj';PA.obj=sel;PA.autoObj=1;if(sel.userData.car){PA.h=.05;p.y=.05}if(pd.style.display==='flex')build()}PA.pts.push(p);rebuild()}}},true);
 // ---- تطبيق ----
 function at(t){if(!curve)return null;const f0=len?Math.max(0,Math.min(1,(t-PA.t0)*PA.speed/len)):0;const u=window.spP?spP(f0):f0;return {p:curve.getPointAt(u),tg:curve.getTangentAt(Math.min(.999,u)),u}}
 function target(){return PA.who==='cam'?'cam':PA.obj}
@@ -41,7 +41,7 @@ function build(){pd.innerHTML='';
  h.onpointermove=e=>{if(!dr)return;pd.style.left=Math.max(0,e.clientX-dr.dx)+'px';pd.style.top=Math.max(0,e.clientY-dr.dy)+'px'};h.onpointerup=()=>{dr=null};pd.appendChild(h);
  const t=document.createElement('div');t.innerHTML='<b>🛤 مسار حركة</b>';t.style.cssText='display:flex;justify-content:space-between';t.appendChild(B('×',()=>{PA.draw=0;pd.style.display='none'}));t.lastChild.style.flex='none';t.lastChild.style.minHeight='0';pd.appendChild(t);
  pd.appendChild(R(B(PA.draw?'✏️ رسم: شغال (دوس على الأرض)':'✏️ رسم: مقفول',()=>{PA.draw=PA.draw?0:1;build()},PA.draw?'#2b6a3a':'')));
- sl('ارتفاع النقط',()=>PA.h,v=>PA.h=v,0,Math.max(3,+$('H').value),.05);
+ sl('ارتفاع النقط',()=>PA.h,v=>PA.h=v,0,Math.max(3,(window.RH?RH():0)),.05);
  pd.appendChild(R(B('↶ آخر نقطة',()=>{PA.pts.pop();rebuild()}),B('🗑 امسح المسار',()=>{PA.pts.length=0;rebuild()})));
  const w=B(nm(),()=>{if(PA.who==='cam'){if(!sel){alert('اختار مجسم أو مصباح أو شخصية الأول');return}PA.who='obj';PA.obj=sel}else PA.who='cam';PA.whoSet=1;build()});pd.appendChild(R(document.createTextNode('اللي بيمشي:'),w));
  if(PA.who==='obj'&&sel&&sel!==PA.obj)pd.appendChild(R(B('🎯 خد المحدد حالياً',()=>{PA.obj=sel;build()})));

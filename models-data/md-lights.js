@@ -14,7 +14,7 @@ function toSpot(G,t){const old=G.userData.pl;const sp=new THREE.SpotLight(old.co
  const tg=new THREE.Object3D();tg.position.set(0,-1,.55);G.add(tg);sp.target=tg;G.userData.pl=sp;G.userData.sptg=tg;
  const cone=new THREE.Mesh(new THREE.ConeGeometry(.12,.28,14),new THREE.MeshBasicMaterial({color:old.color.getHex()}));cone.userData.marker=1;cone.position.set(0,-.12,.05);cone.rotation.x=-Math.atan2(.55,1)+Math.PI;cone.lookAt;G.add(cone);G.userData.cone=cone;
  const mk=G.children.find(m=>m.userData.marker&&m.geometry&&m.geometry.type==='SphereGeometry');if(mk)mk.visible=false}
-function mk(k){const t=T[k];const G=addLight(0,0,Math.min(t.y,(+$('H').value)-.2),t.i,t.c);G.userData.lk={k,f:t.f,a:t.a||0,p:t.p||0};
+function mk(k){const t=T[k];const G=addLight(0,0,Math.min(t.y,((window.RH?RH():0))-.2),t.i,t.c);G.userData.lk={k,f:t.f,a:t.a||0,p:t.p||0};
  if(k==='spot')toSpot(G,t);else G.userData.pl.distance=k==='candle'?4:8;
  const m=G.children.find(x=>x.userData.marker&&x.geometry&&x.geometry.type==='SphereGeometry');if(m&&k==='candle')m.scale.setScalar(.45);
  G.userData.base=t.i;G.userData.last=t.i;if(typeof lightUI==='function')lightUI();render();return G}
@@ -49,7 +49,7 @@ function render(){pd.innerHTML='';
   if(si){const iv=setInterval(()=>{if(pd.style.display!=='flex'||!si.isConnected){clearInterval(iv);return}
    if(document.activeElement!==si){const v=cur();if(+si.value!==v)si.value=v}},400)}}
  slider('رعشة',()=>lk.f,v=>lk.f=v,0,1,.05);
- {const HH=()=>+$('H').value,WW=()=>+$('W').value/2,LL=()=>+$('L').value/2;let ys;const sy=(y)=>{o.position.y=o.userData.y=y;if(ys&&ys.value!=y)ys.value=y};
+ {const HH=()=>(window.RH?RH():0),WW=()=>(window.RW?RW():0)/2,LL=()=>(window.RL?RL():0)/2;let ys;const sy=(y)=>{o.position.y=o.userData.y=y;if(ys&&ys.value!=y)ys.value=y};
   slider('↔ يمين/شمال',()=>o.position.x,v=>{o.position.x=v},-WW(),WW(),.05);
   slider('↕ ارتفاع',()=>o.position.y,v=>sy(v),0,HH(),.05);ys=pd.lastChild.querySelector('input');
   slider('↗ قدّام/ورا',()=>o.position.z,v=>{o.position.z=v},-LL(),LL(),.05);
