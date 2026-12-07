@@ -1626,17 +1626,25 @@ const jmat=new THREE.MeshBasicMaterial({color:0x3d9bff,depthTest:false,transpare
 function poseStart(G){if(!G||!G.userData.ch)return;if(poseG&&poseG!==G)poseEnd();poseG=G;const c=G.userData.ch;c.pose=true;c.joints=c.joints||[];
  if(!c.joints.length){c.o.traverse(b=>{if(b.isBone&&JNT.test(b.name)){const m=new THREE.Mesh(new THREE.SphereGeometry(1,12,8),jmat);m.userData.joint=b;m.renderOrder=999;b.add(m);c.joints.push(m)}})}
  c.rest=c.rest||{};c.o.traverse(b=>{if(b.isBone)c.rest[b.name]=b.quaternion.clone()});c.start={};c.o.traverse(b=>{if(b.isBone)c.start[b.name]=b.quaternion.clone()});
- c.joints.forEach(m=>m.visible=true);jscale();$('ptools').style.display='flex';$('pmode').classList.add('on');poseSelect(null)}
-function poseEnd(freeze){const G=poseG;if(!G)return;const c=G.userData.ch;c.pose=false;c.frozen=freeze===true;c.joints.forEach(m=>m.visible=false);poseG=null;poseSel=null;$('ptools').style.display='none';$('pmode').classList.remove('on');if(freeze!==true&&c.action)c.action.reset().play()}
+ c.joints.forEach(m=>m.visible=true);jscale();posePaint();poseSelect(null)}
+function poseEnd(freeze){const G=poseG;if(!G)return;const c=G.userData.ch;c.pose=false;c.frozen=freeze===true;c.joints.forEach(m=>m.visible=false);poseG=null;poseSel=null;posePaint();if(freeze!==true&&c.action)c.action.reset().play()}
+const POSE={x:0,y:0,z:0};
+function posePaint(){const on=!!(poseG&&poseG.userData.ch&&poseG.userData.ch.pose);
+ const t=$('ptools');if(t)t.style.display=on?'flex':'none';const m=$('pmode');if(m)m.classList.toggle('on',on);
+ const j=$('pjn');if(j)j.textContent=poseSel?('مفصل: '+poseSel.name):'مفيش مفصل متحدد';
+ const sv=(id,v)=>{const e=$(id);if(e)e.value=v};if(poseSel){sv('px',Math.round(POSE.x));sv('py',Math.round(POSE.y));sv('pz',Math.round(POSE.z))}}
 function jscale(){if(!poseG)return;poseG.userData.ch.joints.forEach(m=>{const b=m.userData.joint,ws=new THREE.Vector3();b.getWorldScale(ws);const r=(/head/i.test(b.name)?.05:.028)/Math.max(1e-4,ws.x);m.scale.setScalar(r)})}
 function poseSelect(b){poseSel=b;if(poseG)poseG.userData.ch.joints.forEach(m=>m.material=(m.userData.joint===b)?jmatS:jmat);
- $('pjn').textContent=b?('مفصل: '+b.name):'مفيش مفصل متحدد';if(b){const e=new THREE.Euler().setFromQuaternion(b.quaternion,'XYZ');$('px').value=Math.round(e.x*57.2958);$('py').value=Math.round(e.y*57.2958);$('pz').value=Math.round(e.z*57.2958)}}
-$('pmode').onclick=()=>{const G=chSel();if(!G)return;poseG&&poseG.userData.ch.pose?poseEnd():poseStart(G)};
-$('pend').onclick=()=>poseEnd(false);$('pkeep').onclick=()=>poseEnd(true);
-$('prst').onclick=()=>{if(!poseG)return;const c=poseG.userData.ch;c.o.traverse(b=>{if(b.isBone&&c.start[b.name])b.quaternion.copy(c.start[b.name])});poseSelect(poseSel)};
-['px','py','pz'].forEach(id=>$(id).oninput=()=>{if(!poseSel)return;poseSel.rotation.set($('px').value/57.2958,$('py').value/57.2958,$('pz').value/57.2958,'XYZ')});
-$('pmir').onclick=()=>{if(!poseSel||!poseG)return;const n=poseSel.name,m=n.match(/^(.*)_([lr])$/i);if(!m){return}const o=poseG.userData.ch.o,other=o.getObjectByName(m[1]+'_'+(m[2].toLowerCase()=='l'?(m[2]=='L'?'R':'r'):(m[2]=='R'?'L':'l')));if(!other)return;
- const e=new THREE.Euler().setFromQuaternion(poseSel.quaternion,'XYZ');other.rotation.set(e.x,-e.y,-e.z,'XYZ');poseSelect(other)};
+ if(b){const e=new THREE.Euler().setFromQuaternion(b.quaternion,'XYZ');POSE.x=e.x*57.2958;POSE.y=e.y*57.2958;POSE.z=e.z*57.2958}posePaint()}
+function poseToggle(){const G=chSel();if(!G)return;poseG&&poseG.userData.ch.pose?poseEnd():poseStart(G)}
+function poseReset(){if(!poseG)return;const c=poseG.userData.ch;c.o.traverse(b=>{if(b.isBone&&c.start[b.name])b.quaternion.copy(c.start[b.name])});poseSelect(poseSel)}
+function poseSetRot(x,y,z){POSE.x=x;POSE.y=y;POSE.z=z;if(!poseSel)return;poseSel.rotation.set(x/57.2958,y/57.2958,z/57.2958,'XYZ')}
+function poseMirror(){if(!poseSel||!poseG)return;const n=poseSel.name,m=n.match(/^(.*)_([lr])$/i);if(!m)return;const o=poseG.userData.ch.o,other=o.getObjectByName(m[1]+'_'+(m[2].toLowerCase()=='l'?(m[2]=='L'?'R':'r'):(m[2]=='R'?'L':'l')));if(!other)return;
+ const e=new THREE.Euler().setFromQuaternion(poseSel.quaternion,'XYZ');other.rotation.set(e.x,-e.y,-e.z,'XYZ');poseSelect(other)}
+ACT['#pmode']=poseToggle;ACT['#pend']=()=>poseEnd(false);ACT['#pkeep']=()=>poseEnd(true);ACT['#prst']=poseReset;ACT['#pmir']=poseMirror;
+$('pmode').onclick=poseToggle;$('pend').onclick=()=>poseEnd(false);$('pkeep').onclick=()=>poseEnd(true);$('prst').onclick=poseReset;$('pmir').onclick=poseMirror;
+['px','py','pz'].forEach(id=>$(id).oninput=()=>poseSetRot(+$('px').value,+$('py').value,+$('pz').value));
+window.poseApi={toggle:poseToggle,reset:poseReset,mirror:poseMirror,rot:poseSetRot,end:poseEnd,state:()=>({pose:!!(poseG&&poseG.userData.ch.pose),sel:poseSel?poseSel.name:null,pose3:[POSE.x,POSE.y,POSE.z],cls:[$('pmode').classList.contains('on')?1:0,getComputedStyle($('ptools')).display],pjn:$('pjn').textContent,px:+($('px').value),py:+($('py').value),pz:+($('pz').value),q:poseSel?poseSel.quaternion.toArray().map(v=>+v.toFixed(4)):null})};
 function jHit(e){if(!poseG)return null;const r=$('c').getBoundingClientRect();ray.setFromCamera(new THREE.Vector2((e.clientX-r.left)/r.width*2-1,-((e.clientY-r.top)/r.height)*2+1),cam);
  let best=null,bd=1e9;poseG.userData.ch.joints.forEach(m=>{const p=m.getWorldPosition(new THREE.Vector3()).project(cam);if(p.z>1)return;const sx=(p.x+1)/2*innerWidth,sy=(1-p.y)/2*innerHeight,d=Math.hypot(sx-e.clientX,sy-e.clientY);if(d<bd){bd=d;best=m}});return bd<=36?best.userData.joint:null}
 $('c').addEventListener('pointerdown',e=>{if(!poseG)return;const b=jHit(e);if(b){poseSelect(b);pdrag={id:e.pointerId,x:e.clientX,y:e.clientY,b};$('c').setPointerCapture(e.pointerId);e.stopImmediatePropagation();e.preventDefault()}},true);
