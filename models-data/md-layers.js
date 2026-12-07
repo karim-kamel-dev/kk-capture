@@ -268,7 +268,8 @@ window.lyApi={add:(parent,name)=>mkLayer(name,parent==null?0:parent),setAct:id=>
 try{const _st=document.createElement('style');_st.textContent='#olfromly{display:none!important}';document.head.appendChild(_st)}catch(e){}
 const dl=$('del'),b=document.createElement('button');b.id='lyopen';b.textContent='🗂 الطبقات';
 (dl?dl.parentNode:document.body).insertBefore(b,dl);
-b.onclick=()=>{if(pd.style.display==='flex'){pd.style.display='none'}else{assignNew();pd.style.display='flex';render()}};
+const actP=()=>{if(pd.style.display==='flex'){pd.style.display='none'}else{assignNew();pd.style.display='flex';render()}};
+if(window.kkAct)window.kkAct['#lyopen']=actP;b.onclick=actP;
 setInterval(()=>{
  assignNew();
  const old=[...document.querySelectorAll('button')].find(x=>/المكونات|Components/.test(x.textContent||'')&&x.id!=='lyopen');

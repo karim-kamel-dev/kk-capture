@@ -122,7 +122,8 @@ function render(){pd.innerHTML='';
  const r=document.createElement('div');r.style.cssText='display:flex;align-items:center;gap:6px;justify-content:space-between';const l=document.createElement('span');l.textContent='لون';const ci=document.createElement('input');ci.type='color';ci.value=c.c;ci.oninput=()=>{c.c=ci.value;apply(sel)};r.append(l,ci);pd.appendChild(r);
  const rb=document.createElement('button');rb.textContent='↩ رجوع للخامة الأصلية';rb.onclick=()=>{reset(sel);render()};pd.appendChild(rb)}
 const b=document.createElement('button');b.id='mtopen';b.textContent='🎨 خامات';const dl=$('del');dl.parentNode.insertBefore(b,dl);
-b.onclick=()=>{if(pd.style.display==='flex')pd.style.display='none';else{render();pd.style.display='flex'}};
+const actP=()=>{if(pd.style.display==='flex')pd.style.display='none';else{render();pd.style.display='flex'}};
+if(window.kkAct)window.kkAct['#mtopen']=actP;b.onclick=actP;
 const _s=select;select=function(o){_s(o);if(pd.style.display==='flex')render()};
 // save / load
 const _js=JSON.stringify;JSON.stringify=function(v,...a){if(v&&typeof v==='object'&&Array.isArray(v.items)&&v.kf!==undefined&&v.W!==undefined&&!v.MT){try{v.MT=items.filter(o=>!o.userData.glb).map(o=>o.userData.mt||0)}catch(e){}}return _js.call(this,v,...a)};

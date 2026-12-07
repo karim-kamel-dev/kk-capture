@@ -60,7 +60,8 @@ function render(){pd.innerHTML='';
  pd.appendChild(btn(E.cloud?'☁️ غيم: شغال':'☁️ غيم',()=>{E.cloud=E.cloud?0:1;sunApply();render()},!!E.cloud));
  const f=document.createElement('div');f.style.cssText='font-size:10px;color:#788';f.textContent='ضوء المصابيح والتوهج بيشتغلوا عادي. الظل بيتحسب حوالين الغرفة بس.';pd.appendChild(f)}
 const b=document.createElement('button');b.id='enopen';b.textContent='🌤 بيئة';const dl=$('del');dl.parentNode.insertBefore(b,dl);
-b.onclick=()=>{if(pd.style.display==='flex')pd.style.display='none';else{render();pd.style.display='flex'}};
+const actP=()=>{if(pd.style.display==='flex')pd.style.display='none';else{render();pd.style.display='flex'}};
+if(window.kkAct)window.kkAct['#enopen']=actP;b.onclick=actP;
 const _js=JSON.stringify;JSON.stringify=function(v,...a){if(v&&typeof v==='object'&&Array.isArray(v.items)&&v.kf!==undefined&&v.W!==undefined&&!v.EN){try{if(E.open)v.EN={g:E.ground,h:E.h,c:E.cloud}}catch(e){}}return _js.call(this,v,...a)};
 const _lr=window.loadRoom;window.loadRoom=function(d){_lr(d);if(d&&d.EN){Object.assign(E,{open:1,ground:d.EN.g,h:d.EN.h,cloud:d.EN.c});openApply()}else if(E.open){E.open=0;openApply()}};
 window.envSet=p=>{Object.assign(E,p);openApply()};window.envState=E;

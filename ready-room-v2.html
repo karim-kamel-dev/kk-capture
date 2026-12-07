@@ -990,6 +990,8 @@ input[type=number]{width:62px}button.on{background:#3d7bff}
 </script>
 <script>
 const $=id=>document.getElementById(id);
+// command registry: the shell calls these functions directly instead of clicking buttons
+const ACT=(window.kkAct=window.kkAct||{});
 const R=new THREE.WebGLRenderer({canvas:$('c'),antialias:true,preserveDrawingBuffer:true});
 R.setPixelRatio(Math.min(devicePixelRatio,2));R.shadowMap.enabled=true;R.shadowMap.type=THREE.PCFShadowMap;R.toneMapping=THREE.ACESFilmicToneMapping;R.toneMappingExposure=1;
 const S=new THREE.Scene();S.background=new THREE.Color(0x15171c);
@@ -1060,7 +1062,7 @@ window.delRoom=function(){if(!roomOn)return;roomOn=false;setOutside(false);insid
 window.getRoom=()=>roomOn;
 (function(){const st=document.createElement('style');st.textContent='#xo-chip{position:fixed;left:72px;top:calc(142px + env(safe-area-inset-top));height:27px;padding:0 10px;display:none;align-items:center;gap:6px;border-radius:9px;background:rgba(11,12,14,.86);border:1px solid rgba(76,201,240,.45);color:#9fd8ff;font:600 11px system-ui,sans-serif;z-index:78}#xo-chip:before{content:"";width:7px;height:7px;border-radius:50%;background:#4cc9f0;box-shadow:0 0 8px #4cc9f0}';document.head.appendChild(st);
  const c=document.createElement('button');c.id='xo-chip';c.textContent='وش خارجي';c.onclick=()=>setOutside(false);document.body.appendChild(c);
- const b=document.createElement('button');b.id='xout';b.style.display='none';b.onclick=()=>setOutside(!outside);document.body.appendChild(b);
+ const b=document.createElement('button');b.id='xout';b.style.display='none';const actXOUT=()=>setOutside(!outside);ACT['#xout']=actXOUT;b.onclick=actXOUT;document.body.appendChild(b);
  const ra=document.createElement('button');ra.id='roomadd';ra.style.display='none';ra.onclick=()=>window.addRoom();document.body.appendChild(ra);
  const rd=document.createElement('button');rd.id='roomdel';rd.style.display='none';rd.onclick=()=>window.delRoom();document.body.appendChild(rd)})();
 const furn=new THREE.Group();S.add(furn);
@@ -1109,7 +1111,8 @@ function selFaceHi(){faceMesh.forEach(m=>{const arr=Array.isArray(m.material)?m.
  arr.forEach((mm,k)=>{if(!mm||!mm.emissive)return;const on=reditOn&&m.userData.face===faceSel&&faceSide===k;mm.emissive.setHex(on?(k?0x2f6bd8:0x1a3a7a):0x000000)})})}
 function selFace(i,side){faceSel=i;if(side!==undefined)faceSide=side;selFaceHi();const fe=$('fedit');const ok=reditOn&&i>=0&&$('rshp').value==='box';fe.style.display=ok?'flex':'none';if(ok)$('fename').textContent=FACES[i][0]+(faceSide?' · خارجي':' · داخلي');
  const sw=document.getElementById('fxo');if(sw){sw.classList.toggle('on',faceSide===1);document.getElementById('fxi').classList.toggle('on',faceSide===0)}}
-$('redit').onclick=()=>{reditOn=!reditOn;$('redit').classList.toggle('on',reditOn);if(!reditOn)selFace(-1);else selFace(faceSel)};
+const actREDIT=()=>{reditOn=!reditOn;$('redit').classList.toggle('on',reditOn);if(!reditOn)selFace(-1);else selFace(faceSel)};
+ACT['#redit']=actREDIT;$('redit').onclick=actREDIT;
 $('rshp').onchange=()=>{buildRoom();applyLight();faceUrl.forEach((u,k)=>u&&setFace(k,u));faceUrlX.forEach((u,k)=>u&&setFaceX(k,u));selFace(faceSel)};
 function feStep(d){if(faceSel<0)return;exd[faceSel]=Math.round((exd[faceSel]+d)*100)/100;
  const w=+$('W').value,l=+$('L').value,h=+$('H').value;
@@ -1325,8 +1328,6 @@ $('glbf').onchange=e=>{const f=e.target.files[0];if(!f)return;f.arrayBuffer().th
  const o=gl.scene,bb=new THREE.Box3().setFromObject(o),sz=bb.getSize(new THREE.Vector3());const k=1.0/Math.max(sz.x,sz.y,sz.z||1);
  const G=new THREE.Group();o.scale.setScalar(k);o.updateMatrixWorld(true);const b2=new THREE.Box3().setFromObject(o);o.position.y-=b2.min.y;o.position.x-=(b2.min.x+b2.max.x)/2;o.position.z-=(b2.min.z+b2.max.z)/2;
  G.add(o);G.userData={name:f.name||'GLB',sc:1,col:null,glb:true};G.position.set(((items.length%5)-2)*.5,0,((items.length%3)-1)*.5);addShadow(G);furn.add(G);items.push(G);select(G)},err=>alert('GLB مش شغال: '+(err.message||err))))};
-// command registry: the shell calls these directly instead of clicking these buttons
-const ACT=(window.kkAct=window.kkAct||{});
 const actRL=()=>sel&&(sel.rotation.y+=Math.PI/12);ACT['#rl']=actRL;$('rl').onclick=actRL;
 const actRR=()=>sel&&(sel.rotation.y-=Math.PI/12);ACT['#rr']=actRR;$('rr').onclick=actRR;
 const actSP=()=>sel&&sel.userData.light?(sel.userData.pl.intensity*=1.2,lightUI()):sel&&(sel.userData.sc*=1.1,sel.scale.setScalar(sel.userData.sc),select(sel));
@@ -1348,7 +1349,8 @@ function updCam(){
  faceMesh.forEach((m,i)=>{if(inside){m.visible=true;return}
   const n=new THREE.Vector3(0,0,1).applyEuler(m.rotation);const toCam=cam.position.clone().sub(m.position);m.visible=!(n.dot(toCam)<0&&i!=4)||false;
   if(i<4||i==5){m.visible=n.dot(toCam)>0}else m.visible=true})}
-$('bv').onclick=()=>{if(!roomOn)return;inside=!inside;$('bv').classList.toggle('on',inside);pit=inside?-.1:.45;yaw=inside?0:.6;applyLight()};
+const actBV=()=>{if(!roomOn)return;inside=!inside;$('bv').classList.toggle('on',inside);pit=inside?-.1:.45;yaw=inside?0:.6;applyLight()};
+ACT['#bv']=actBV;$('bv').onclick=actBV;
 function size(){const w=innerWidth,h=innerHeight;R.setSize(w,h,false);if(window.comp!==undefined&&typeof comp!=='undefined'&&comp){comp.setSize(w,h)}cam.aspect=w/h;cam.updateProjectionMatrix()}
 addEventListener('resize',size);size();
 const ray=new THREE.Raycaster(),fl=new THREE.Plane(new THREE.Vector3(0,1,0),0);
@@ -1800,7 +1802,9 @@ function layoutPanels(){const tb=$('top').getBoundingClientRect(),bb=$('bot').ge
  PAN.forEach(([p])=>{const e=$(p);e.style.top=(tb.bottom+6)+'px';e.style.maxHeight=Math.max(120,bb.top-tb.bottom-12)+'px'})}
 function openPanel(id){PAN.forEach(([p,b])=>{const on=p==id;$(p).classList.toggle('show',on);$(b).classList.toggle('on',on)});layoutPanels()}
 PAN.forEach(([p,b])=>{const x=document.createElement('button');x.className='px';x.textContent='✕ إغلاق';x.onclick=()=>openPanel(null);$(p).prepend(x);
- $(b).onclick=()=>openPanel($(p).classList.contains('show')?null:p)});
+ const f=()=>openPanel($(p).classList.contains('show')?null:p);$(b).onclick=f;ACT['#'+b]=f});
+// a click on the camera button runs kfRender first, then the toggle; the action does the same
+{const t=ACT['#bcam'];if(t)ACT['#bcam']=()=>{kfRender();t()}}
 addEventListener('resize',layoutPanels);
 
 const Q={env:false,ao:false,bloom:false,aa:false,soft:false,hq:false};

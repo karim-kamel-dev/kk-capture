@@ -58,7 +58,8 @@ function render(){pd.innerHTML='';
   const n=document.createElement('div');n.style.cssText='font-size:11px;color:#9ab';n.textContent='لف الكشاف بزرار الدوران ⟳ عشان يتحرك اتجاهه.';pd.appendChild(n)}
  const c=document.createElement('div');c.style.cssText='display:flex;flex-wrap:wrap;gap:3px';COL.forEach(([n,hx])=>{const b=document.createElement('button');b.textContent=n;b.style.cssText='font-size:11px;padding:3px 6px;border-bottom:3px solid #'+hx.toString(16).padStart(6,'0');b.onclick=()=>recolor(o,hx);c.appendChild(b)});pd.appendChild(c)}
 const b=document.createElement('button');b.id='lkopen';b.textContent='💡 مصابيح';const dl=$('del');dl.parentNode.insertBefore(b,dl);
-b.onclick=()=>{if(pd.style.display==='flex')pd.style.display='none';else{render();pd.style.display='flex'}};
+const actP=()=>{if(pd.style.display==='flex')pd.style.display='none';else{render();pd.style.display='flex'}};
+if(window.kkAct)window.kkAct['#lkopen']=actP;b.onclick=actP;
 const _s=select;select=function(o){_s(o);if(pd.style.display==='flex')render()};
 const _js=JSON.stringify;JSON.stringify=function(v,...a){if(v&&typeof v==='object'&&Array.isArray(v.items)&&v.kf!==undefined&&v.W!==undefined&&!v.LK){try{v.LK=items.filter(o=>!o.userData.glb).map(o=>{const lk=o.userData.lk;return lk?{k:lk.k,f:lk.f,a:lk.a,p:lk.p,b:o.userData.base,c:o.userData.col}:0})}catch(e){}}return _js.call(this,v,...a)};
 const _lr=window.loadRoom;window.loadRoom=function(d){_lr(d);if(d&&d.LK){let k=0;d.items.forEach((it,i)=>{if(it.pk||it.ck)return;const o=items[k++],m=d.LK[i];if(o&&m&&o.userData.light){o.userData.lk={k:m.k,f:m.f,a:m.a,p:m.p};if(m.k==='spot')toSpot(o,{a:m.a,p:m.p});if(m.c!=null)recolor(o,m.c);o.userData.base=m.b!=null?m.b:o.userData.pl.intensity;o.userData.last=o.userData.pl.intensity}})}};
