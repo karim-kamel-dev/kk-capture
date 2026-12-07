@@ -985,16 +985,44 @@ function doExtrude(frac,mode){
   const nv={p:[p.x,p.y,p.z],uv:uv?[uv.getX(gi),uv.getY(gi)]:[0,0],n:nor?[nor.getX(gi),nor.getY(gi),nor.getZ(gi)]:[0,1,0]};
   ni=rec.verts.length;rec.verts.push(nv);rec.vmap.set(key,ni);return ni;
  };
- // the moved face: the original one is dropped, this replaces it
- selTri.forEach(ti=>{
-  const t=core.T[ti];const rec=perMesh.get(t.m);if(!rec)return;
-  indivFace=mode==='indiv'?core.fOf[ti]:-1;
-  const tri=t.v.map(cv=>mkVert(t.m,cv,offFor(cv),mode==='indiv'?core.fOf[ti]:undefined));
-  if(tri.some(i=>i<0))return;
-  const UVs=triUVof(t.m,t.g);
-  rec.tris.push({a:-1-tri[0],b:-1-tri[1],c:-1-tri[2],mat:matOf(t.m,t.g),top:1,uv:UVs||null});
-  rec.skip.add(t.g);
- });
+ // the moved face: the original one is dropped, this replaces it. With the face layer on, the moved
+ // face is ONE polygon read from the layer's loop and cut at write-back, instead of one copy per
+ // triangle: the copy is the same face, so it should stay a face.
+ const capPoly=(rec,ids,mat,nRef)=>{
+  const uniq=[];ids.forEach(v=>{if(uniq.length&&uniq[uniq.length-1]===v)return;uniq.push(v)});
+  if(uniq.length>2&&uniq[0]===uniq[uniq.length-1])uniq.pop();
+  if(uniq.length<3)return;
+  const P=uniq.map(v=>new THREE.Vector3().fromArray(rec.verts[v].p));
+  let nx=0,ny=0,nz=0;
+  for(let k=0;k<P.length;k++){const a2=P[k],b2=P[(k+1)%P.length];
+   nx+=(a2.y-b2.y)*(a2.z+b2.z);ny+=(a2.z-b2.z)*(a2.x+b2.x);nz+=(a2.x-b2.x)*(a2.y+b2.y)}
+  const nrm=new THREE.Vector3(nx,ny,nz);
+  const out=(nRef&&nrm.dot(nRef)<0)?uniq.slice().reverse():uniq;
+  (rec.polys=rec.polys||[]).push({v:out.map(v=>-1-v),mat,top:1});
+ };
+ if(window.ED_FACE){
+  const capFaces=[...new Set([...selTri].map(ti=>core.fOf[ti]))];
+  capFaces.forEach(fi=>{
+   const F2=core.F[fi],loop=F2?core.loopOf(fi):null;
+   if(!F2||!loop||loop.length<3)return;
+   const t0=core.T[F2.t[0]],m=t0.m,rec=perMesh.get(m);if(!rec)return;
+   indivFace=mode==='indiv'?fi:-1;
+   const ids=loop.map(cv=>mkVert(m,cv,offFor(cv),mode==='indiv'?fi:undefined));
+   if(ids.some(v=>v<0))return;
+   capPoly(rec,ids,matOf(m,t0.g),F2.n);
+   F2.t.forEach(ti=>rec.skip.add(core.T[ti].g));
+  });
+ }else{
+  selTri.forEach(ti=>{
+   const t=core.T[ti];const rec=perMesh.get(t.m);if(!rec)return;
+   indivFace=mode==='indiv'?core.fOf[ti]:-1;
+   const tri=t.v.map(cv=>mkVert(t.m,cv,offFor(cv),mode==='indiv'?core.fOf[ti]:undefined));
+   if(tri.some(v=>v<0))return;
+   const UVs=triUVof(t.m,t.g);
+   rec.tris.push({a:-1-tri[0],b:-1-tri[1],c:-1-tri[2],mat:matOf(t.m,t.g),top:1,uv:UVs||null});
+   rec.skip.add(t.g);
+  });
+ }
  // edges of the selection that still have a face outside it: bridge old edge to moved edge
  const em=new Map();
  core.T.forEach((t,ti)=>{for(let k=0;k<3;k++){const a=t.v[k],b=t.v[(k+1)%3],kk=a<b?a+'_'+b:b+'_'+a;
@@ -1032,7 +1060,7 @@ function doExtrude(frac,mode){
    rec.tris.push({a:-1-a0,b:-1-bi,c:-1-ai,mat,uv:wuv?[wuv.ua,wuv.b2,wuv.a2]:null});
   }});
  const tops=[];
- perMesh.forEach((rec,m)=>{if(!rec.tris.length)return;commitMesh(m,rec.verts,rec.tris,rec.skip.size?rec.skip:null).forEach(t=>tops.push(t))});
+ perMesh.forEach((rec,m)=>{if(!rec.tris.length&&!(rec.polys&&rec.polys.length))return;writeBack(rec,m,tops)});
  if(!tops.length)return false;
  core=buildCore(core.meshes);
  paintBase();
