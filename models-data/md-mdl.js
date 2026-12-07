@@ -116,7 +116,7 @@ function mdUI(){const on=!!(sel&&sel.userData.shape);pd.style.display=on?'flex':
 function mdUIv(){if(!sel||!sel.userData.shape)return;const a=sel.userData.ax;$('mxv').textContent=a[0];$('myv').textContent=a[1];$('mzv').textContent=a[2]}
 const _selM=select;select=function(o){_selM(o);mdUI()};
 {const sg=document.createElement('optgroup');sg.label='أشكال نمذجة';Object.keys(SHAPES).forEach(k=>{const o=document.createElement('option');o.value='s:'+k;o.textContent=k;sg.appendChild(o)});$('cat').appendChild(sg);
- const _add=$('add').onclick;$('add').onclick=()=>{const v=$('cat').value;if(v.slice(0,2)=='s:'){const cp=(window.cur3&&window.cur3.on)?window.cur3.p:null;addShape(v.slice(2),cp?cp.x:undefined,cp?cp.z:undefined)}else _add()}}
+ const _add=$('add').onclick;$('add').onclick=()=>{const v=(window.botApi?window.botApi.get():$('cat').value);if(v.slice(0,2)=='s:'){const cp=(window.cur3&&window.cur3.on)?window.cur3.p:null;addShape(v.slice(2),cp?cp.x:undefined,cp?cp.z:undefined)}else _add()}}
 $('mxp').onclick=()=>axStep(0,1.15);$('mxm').onclick=()=>axStep(0,1/1.15);
 $('myp').onclick=()=>axStep(1,1.15);$('mym').onclick=()=>axStep(1,1/1.15);
 $('mzp').onclick=()=>axStep(2,1.15);$('mzm').onclick=()=>axStep(2,1/1.15);

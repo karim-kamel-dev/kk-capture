@@ -1287,6 +1287,12 @@ const KEN=[['bedDouble','سرير مزدوج',2.0],['bedSingle','سرير فرد
 const PH=[['Sofa_01','Poly Haven كنبة'],['ArmChair_01','Poly Haven كرسي'],['WoodenTable_01','Poly Haven ترابيزة'],['ClassicNightstand_01','Poly Haven كومودينو'],['Shelf_01','Poly Haven رف']];
 {const a=document.createElement('optgroup');a.label='Kenney (واقعي بسيط)';KEN.forEach(k=>{const o=document.createElement('option');o.value='k:'+k[0];o.textContent=k[1];a.appendChild(o)});$('cat').appendChild(a);
  const b=document.createElement('optgroup');b.label='Poly Haven (مجسمات حقيقية)';PH.forEach(k=>{const o=document.createElement('option');o.value='p:'+k[0];o.textContent=k[1];b.appendChild(o)});$('cat').appendChild(b)}
+const BOTS={cat:$('cat').value,sel:''};
+function botPaint(){const c=$('cat');if(c){c.value=BOTS.cat;BOTS.cat=c.value}const e=$('sel');if(e)e.textContent=BOTS.sel}
+function botSetCat(v){BOTS.cat=v;botPaint()}
+function botSel(o){BOTS.sel=o?o.userData.name+(o.userData.light?'':' ×'+(o.userData.sc==null?1:+o.userData.sc).toFixed(2)):'';botPaint()}
+$('cat').onchange=()=>{BOTS.cat=$('cat').value};
+window.botApi={set:botSetCat,get:()=>BOTS.cat,state:()=>({...BOTS,dom:{cat:$('cat').value,sel:$('sel').textContent}})};
 const loader=new GLTFLoader();const MAPC={"ArmChair_01": [0, 1], "ClassicNightstand_01": [2], "Shelf_01": [3], "Sofa_01": [4], "WoodenTable_01": [5], "bedDouble": [5], "bedSingle": [5], "bookcaseClosedWide": [5], "bookcaseOpen": [6], "books": [6], "cabinetBedDrawerTable": [6], "cabinetTelevision": [6], "chair": [6], "chairDesk": [6], "chairModernCushion": [6], "coatRackStanding": [6], "computerScreen": [6], "desk": [6], "deskCorner": [6], "doorway": [6], "kitchenFridge": [7], "lampRoundFloor": [7], "lampSquareFloor": [7], "lampSquareTable": [7], "laptop": [7], "loungeChair": [7], "loungeChairRelax": [7], "loungeDesignSofa": [7], "loungeSofa": [7], "loungeSofaCorner": [7], "pillow": [7], "plantSmall1": [7], "pottedPlant": [7], "rugRectangle": [7], "rugRound": [7], "sideTable": [7], "stoolBar": [7], "table": [7], "tableCoffee": [7], "tableGlass": [8], "tableRound": [8], "televisionModern": [8], "trashcan": [8], "wallWindow": [8]};
 function loadScript(u){return new Promise((ok,no)=>{const e=document.createElement('script');e.src=u;e.onload=ok;e.onerror=no;document.head.appendChild(e)})}
 const loadedC={};let loadChain=Promise.resolve();
@@ -1341,8 +1347,8 @@ function addShadow(G){G.updateMatrixWorld(true);const b=new THREE.Box3().setFrom
 function tint(o,c){o.userData.col=c;o.traverse(m=>{if(m.userData.tint)m.material.color.setHex(c)})}
 function select(o){if(sel)sel.traverse(m=>{const a=Array.isArray(m.material)?m.material:[m.material];a.forEach(mm=>{if(mm&&mm.emissive)mm.emissive.setHex(0)})});sel=o;
  if(o&&o.userData&&o.userData.room)o.traverse(m=>{const a=Array.isArray(m.material)?m.material:[m.material];a.forEach(mm=>{if(mm&&mm.emissive)mm.emissive.setHex(0x16233a)})});
- else if(o)o.traverse(m=>m.material&&m.material.emissive&&m.material.emissive.setHex(0x223355));$('sel').textContent=o?o.userData.name+(o.userData.light?'':' ×'+(o.userData.sc==null?1:+o.userData.sc).toFixed(2)):'';lightUI()}
-const actADD=()=>{const v=$('cat').value;const cp=(window.cur3&&window.cur3.on)?window.cur3.p:null;
+ else if(o)o.traverse(m=>m.material&&m.material.emissive&&m.material.emissive.setHex(0x223355));botSel(o);lightUI()}
+const actADD=()=>{const v=BOTS.cat;const cp=(window.cur3&&window.cur3.on)?window.cur3.p:null;
  const cx=cp?cp.x:0,cz=cp?cp.z:0;
  if(v[1]==':'&&(v[0]=='k'||v[0]=='p'))addModel(v,cx,cz);else addItem(v,cx,cz)};
 ACT['#add']=actADD;$('add').onclick=actADD;

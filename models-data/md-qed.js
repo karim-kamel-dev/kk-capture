@@ -375,7 +375,7 @@ addEventListener('pointerdown',e=>{
 // add to shapes list
 const sg=document.createElement('option');sg.value='q:box';sg.textContent='مكعب شبكة (محرر)';
 document.querySelectorAll('#cat optgroup').forEach(g=>{if(g.label==='أشكال نمذجة')g.appendChild(sg)});
-const _add2=$('add').onclick;const _addW=()=>{if($('cat').value==='q:box')addQBox();else _add2()};$('add').onclick=_addW;
+const _add2=$('add').onclick;const _addW=()=>{if((window.botApi?window.botApi.get():$('cat').value)==='q:box')addQBox();else _add2()};$('add').onclick=_addW;
 // this is the last wrapper around #add (inline3 -> md-mdl -> here), so the action registers here
 if(window.kkAct)window.kkAct['#add']=_addW;
 window.qedReady=1;window.qedUIv=qUIv
