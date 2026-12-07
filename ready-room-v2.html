@@ -1109,7 +1109,9 @@ function smat(i){const m=mat(i);m.side=THREE.BackSide;return m}
 let reditOn=false,faceSel=-1,exd=[0,0,0,0,0,0];
 function selFaceHi(){faceMesh.forEach(m=>{const arr=Array.isArray(m.material)?m.material:[m.material];
  arr.forEach((mm,k)=>{if(!mm||!mm.emissive)return;const on=reditOn&&m.userData.face===faceSel&&faceSide===k;mm.emissive.setHex(on?(k?0x2f6bd8:0x1a3a7a):0x000000)})})}
-function selFace(i,side){faceSel=i;if(side!==undefined)faceSide=side;selFaceHi();const fe=$('fedit');const ok=reditOn&&i>=0&&$('rshp').value==='box';fe.style.display=ok?'flex':'none';if(ok)$('fename').textContent=FACES[i][0]+(faceSide?' · خارجي':' · داخلي');
+const FE={open:false,label:''};
+function fePaint(){const fe=$('fedit');if(fe)fe.style.display=FE.open?'flex':'none';const n=$('fename');if(n)n.textContent=FE.label}
+function selFace(i,side){faceSel=i;if(side!==undefined)faceSide=side;selFaceHi();FE.open=!!(reditOn&&i>=0&&$('rshp').value==='box');FE.label=FE.open?FACES[i][0]+(faceSide?' · خارجي':' · داخلي'):'';fePaint();
  const sw=document.getElementById('fxo');if(sw){sw.classList.toggle('on',faceSide===1);document.getElementById('fxi').classList.toggle('on',faceSide===0)}}
 const actREDIT=()=>{reditOn=!reditOn;$('redit').classList.toggle('on',reditOn);if(!reditOn)selFace(-1);else selFace(faceSel)};
 ACT['#redit']=actREDIT;$('redit').onclick=actREDIT;
@@ -1118,8 +1120,11 @@ function feStep(d){if(faceSel<0)return;exd[faceSel]=Math.round((exd[faceSel]+d)*
  const w=+$('W').value,l=+$('L').value,h=+$('H').value;
  if(w+exd[1]+exd[3]<0.5)exd[faceSel]-=d; if(l+exd[0]+exd[2]<0.5)exd[faceSel]-=d; if(h+exd[5]+exd[4]<0.5)exd[faceSel]-=d;
  buildRoom();applyLight();faceUrl.forEach((u,k)=>u&&setFace(k,u));selFace(faceSel)}
-$('feplus').onclick=()=>feStep(0.25);$('feminus').onclick=()=>feStep(-0.25);
-$('fezero').onclick=()=>{if(faceSel>=0){exd[faceSel]=0;buildRoom();applyLight();faceUrl.forEach((u,k)=>u&&setFace(k,u))}};
+function feZero(){if(faceSel<0)return;exd[faceSel]=0;buildRoom();applyLight();faceUrl.forEach((u,k)=>u&&setFace(k,u))}
+const actFEP=()=>feStep(0.25),actFEM=()=>feStep(-0.25),actFEZ=()=>feZero();
+ACT['#feplus']=actFEP;ACT['#feminus']=actFEM;ACT['#fezero']=actFEZ;
+$('feplus').onclick=actFEP;$('feminus').onclick=actFEM;$('fezero').onclick=actFEZ;
+window.feApi={sel:selFace,step:feStep,zero:feZero,state:()=>({faceSel,faceSide,exd:exd.slice(),open:FE.open,label:FE.label})};
 
 function PB(w,h,d,c,x=0,y=0,z=0){const m=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),new THREE.MeshStandardMaterial({color:c,roughness:.85}));m.position.set(x,y,z);return m}
 function PC(r,h,c,x=0,y=0,z=0,seg=20){const m=new THREE.Mesh(new THREE.CylinderGeometry(r,r,h,seg),new THREE.MeshStandardMaterial({color:c,roughness:.7}));m.position.set(x,y,z);return m}
@@ -1825,13 +1830,18 @@ function applyQ(){
  if(Q.env){if(!envTex){const pm=new THREE.PMREMGenerator(R);envTex=pm.fromScene(new PP.RoomEnvironment(),.04).texture}S.environment=envTex;}else S.environment=null;
  S.traverse(o=>{if(o.material){[].concat(o.material).forEach(m=>m.needsUpdate=true)}});
  const k=[Q.ao,Q.bloom,Q.aa].join();if(Q.ao||Q.bloom||Q.aa){if(k!==compKey||!comp){if(comp)comp.dispose();buildComp();compKey=k}}else{comp=null;compKey=''}
- [['qenv','env'],['qao','ao'],['qbl','bloom'],['qaa','aa'],['qss','soft']].forEach(([b,k])=>$(b).classList.toggle('on',Q[k]));
- $('qlo').classList.toggle('on',!Q.hq);$('qhi').classList.toggle('on',Q.hq)}
+ qpPaint()}
+function qpPaint(){[['qenv','env'],['qao','ao'],['qbl','bloom'],['qaa','aa'],['qss','soft']].forEach(([b,k])=>{const e=$(b);if(e)e.classList.toggle('on',Q[k])});
+ const lo=$('qlo'),hi=$('qhi');if(lo)lo.classList.toggle('on',!Q.hq);if(hi)hi.classList.toggle('on',Q.hq)}
 
-$('qlo').onclick=()=>{Object.assign(Q,{env:false,ao:false,bloom:false,aa:false,soft:false,hq:false});applyQ()};
-$('qhi').onclick=()=>{Object.assign(Q,{env:true,ao:true,bloom:true,aa:true,soft:true,hq:true});applyQ()};
-[['qenv','env'],['qao','ao'],['qbl','bloom'],['qaa','aa'],['qss','soft']].forEach(([b,k])=>$(b).onclick=()=>{Q[k]=!Q[k];Q.hq=false;applyQ()});
-$('qex').oninput=e=>{R.toneMappingExposure=+e.target.value};
+function qpPreset(hi){Object.assign(Q,{env:hi,ao:hi,bloom:hi,aa:hi,soft:hi,hq:hi});applyQ()}
+function qpToggle(k){Q[k]=!Q[k];Q.hq=false;applyQ()}
+function qpExpo(v){R.toneMappingExposure=v}
+const actQLO=()=>qpPreset(false),actQHI=()=>qpPreset(true);
+ACT['#qlo']=actQLO;ACT['#qhi']=actQHI;$('qlo').onclick=actQLO;$('qhi').onclick=actQHI;
+[['qenv','env'],['qao','ao'],['qbl','bloom'],['qaa','aa'],['qss','soft']].forEach(([b,k])=>{const f=()=>qpToggle(k);ACT['#'+b]=f;const e=$(b);if(e)e.onclick=f});
+$('qex').oninput=e=>qpExpo(+e.target.value);
+window.qpApi={state:()=>({...Q,expo:R.toneMappingExposure,comp:!!comp,ms:sun.shadow.mapSize.x}),preset:qpPreset,toggle:qpToggle,expo:qpExpo};
 function envK(){return .22*Math.min(1,(LS.hemi+LS.sun*.4)/1.1)}
 let envN=0;function draw(){updBB();updChars();if(S.environment&&(envN++%20==0)){const k=envK();S.traverse(o=>{if(o.material)[].concat(o.material).forEach(m=>{if(m.envMapIntensity!==undefined&&m.envMapIntensity!==k)m.envMapIntensity=k})})}if(comp)comp.render();else R.render(S,cam)}
 const actSHOT=()=>{const ow=innerWidth,oh=innerHeight,pr=R.getPixelRatio();const k=Math.min(2,4096/Math.max(ow,oh));
