@@ -388,6 +388,9 @@ function bar_(){
  {const sd=document.createElement('button');sd.id='ed-sd';sd.textContent='تقسيم';
   sd.title='Subdivide: قسّم الحواف المختارة (القطع = عدد النقط في كل حرف)';
   sd.onclick=()=>{const n=subdivideSel();if(!n&&window.alert)alert('اختار ضلع أو وش الأول')};r2.appendChild(sd)}
+ {const bg=document.createElement('button');bg.id='ed-bg';bg.textContent='جسر';
+  bg.title='Bridge: وصّل حلقتين مقفولتين مختارتين بصف وشوش';
+  bg.onclick=()=>{const n=bridgeSel();if(!n&&window.alert)alert('اختار حلقتين مقفولتين من الأضلاع')};r2.appendChild(bg)}
  const mg=document.createElement('button');mg.id='ed-mg';mg.textContent='دمج';mg.onclick=()=>{const n=mergeByDistance();if(!n&&window.alert)alert('مفيش نقط قريبة تندمج')};r2.appendChild(mg);
  const dl=document.createElement('button');dl.id='ed-dl';dl.textContent='مسح';dl.onclick=()=>deleteSel(mode==='v'?'v':mode==='e'?'e':'f');r2.appendChild(dl);
  const ds=document.createElement('button');ds.id='ed-ds';ds.textContent='حل';ds.onclick=()=>dissolveFaces();r2.appendChild(ds);
@@ -2924,7 +2927,108 @@ function subdivideSel(){
  return true;
 }
 
-window.edApi={enter,exit,isOn:()=>on,cur:()=>obj,mode:()=>mode,setMode,tapAt,extrude:extrudeSel,extrudeslide:extrudeSlide,extrudenorm:extrudeNormalSel,extrudeindiv:extrudeIndivSel,inset:insetSel,subdivide:subdivideSel,inseteach:insetEach,insetregion:insetRegion,merge:mergeByDistance,shade:shadeSel,weld:weldTJunctions,crease:creaseSel,del:deleteSel,dissolve:dissolveFaces,insetslide:insetSlide,bevel:bevelSel,loopcut:loopCutSel,loopslide:loopSlide,lock:(a)=>{lockAxis=a||null;paintBar();return lockAxis},lockAxis:()=>lockAxis,screen:()=>core?core.V.map(v=>{const s=scr(v.p);return [Math.round(s.x),Math.round(s.y)]}):[],pts:()=>selVerts().map(i=>({i,p:core.V[i].p.toArray().map(v=>+v.toFixed(3))})),moves:()=>window.__edMoves||0,tj:()=>{if(!core)return 0;let n=0;const ab=new THREE.Vector3(),ap=new THREE.Vector3();core.E.forEach(e=>{const A=core.V[e.a].p,B=core.V[e.b].p;ab.subVectors(B,A);const L2=ab.lengthSq();if(L2<1e-12)return;core.V.forEach((v,i)=>{if(i===e.a||i===e.b)return;const t=ap.subVectors(v.p,A).dot(ab)/L2;if(t<=.02||t>=.98)return;const q=A.clone().addScaledVector(ab,t);if(q.distanceTo(v.p)<1.5e-3)n++})});return n},dragpx:()=>({loop:(lcSnap&&lcSnap.px)||0,inset:(inSnap&&inSnap.px)||0}),faces:()=>core?core.F.map((f,i)=>({i,n:f.n.toArray().map(v=>+v.toFixed(2))})):[],fcent:()=>core?core.F.map(F=>{const c=new THREE.Vector3();let k=0;F.t.forEach(ti=>core.T[ti].v.forEach(vi=>{c.add(core.V[vi].p);k++}));return k?[+(c.x/k).toFixed(3),+(c.y/k).toFixed(3),+(c.z/k).toFixed(3)]:null}):[],selVset:(arr)=>{selV.clear();(arr||[]).forEach(i=>{if(core&&core.V[i])selV.add(i)});paintSel();hud();return selV.size},selFset:(arr)=>{selF.clear();(arr||[]).forEach(i=>{if(core&&core.F[i])selF.add(i)});paintSel();hud();return selF.size},selEset:(arr)=>{selE.clear();(arr||[]).forEach(i=>{if(core&&core.E[i])selE.add(i)});paintSel();hud();return selE.size},edges:()=>core?core.E.map(e=>({a:e.a,b:e.b})):[],state:()=>({on,mode,obj:obj&&obj.userData&&obj.userData.name,v:selV.size,e:selE.size,f:selF.size,V:core?core.V.length:0,E:core?core.E.length:0,F:core?core.F.length:0,T:core?core.T.length:0}),clearSel,snap:(on_,fix)=>{if(on_!==undefined)snapOn=!!on_;if(fix!==undefined)snapFix=+fix||0;paintSnap();return {on:snapOn,step:snapStep()}},snapState:()=>({on:snapOn,fix:snapFix,step:snapStep(),last:window.__snapLast||null}),cursor:()=>({on:window.cur3.on,p:window.cur3.p.toArray().map(v=>+v.toFixed(3)),armed:curArm}),arm:(v)=>{curArm=!!v;paintCur();return curArm},place:(x,y)=>{const r=placeCursor(x,y);if(r)curArm=false;paintCur();return {ok:r,p:window.cur3.p.toArray().map(v=>+v.toFixed(3))}},dragTest:(sx,sy,tx,ty)=>{if(!hitSel(sx,sy)||!startMove(sx,sy))return null;applyMove(tx,ty);const p=selVerts().map(i=>core.V[i].p.toArray().map(v=>+v.toFixed(3)));const l=window.__snapLast||null;dragMv=null;return {p,last:l}}};
+
+// ---- جسر (bridge edge loops): connect two selected edge chains with a row of quads ----
+// Blender: `bmesh_opdefines.cc:842` bmo_bridge_loops_def, `bmo_bridge.cc` bridge_loop_pair. It walks the
+// two chains, flips the second when the two disagree in direction, lets the faces already around the
+// chains vote on the winding, rotates a closed loop to the shortest pairing, then makes one quad per
+// pair. Not shipped here: use_merge, twist_offset, and growing the shorter loop to the longer one, so
+// the two chains must hold the same number of edges.
+function bridgeSel(){
+ if(!core)return false;
+ const sel=[...selE].filter(i=>core.E[i]);
+ if(!sel.length){if(window.alert)alert('اختار حلقتين من الأضلاع الأول');return false}
+ const at=new Map();
+ sel.forEach(ei=>{const e=core.E[ei];[e.a,e.b].forEach(v=>{const a=at.get(v)||[];a.push(ei);at.set(v,a)})});
+ const ekey=(a,b)=>a<b?a+'_'+b:b+'_'+a;
+ const emap=new Map();core.E.forEach((e,i)=>emap.set(ekey(e.a,e.b),i));
+ const used=new Set();
+ const walk=(v0,e0)=>{
+  const ch=[v0];let v=v0,ei=e0,closed=false;
+  for(let g=0;g<=sel.length;g++){
+   used.add(ei);const e=core.E[ei];const nv=e.a===v?e.b:e.a;
+   if(nv===v0){closed=true;break}
+   ch.push(nv);v=nv;
+   const nx=(at.get(v)||[]).filter(x=>!used.has(x));
+   if(nx.length!==1)break;
+   ei=nx[0];
+  }
+  return {ch,closed};
+ };
+ const chains=[];
+ let cur=null;
+ for(const [v,es] of at){if(es.length===1){cur={v,e:es[0]};break}}
+ while(used.size<sel.length){
+  if(!cur){let f=null;for(const [v,es] of at){const nx=es.filter(x=>!used.has(x));if(nx.length){f={v,e:nx[0]};break}}if(!f)break;cur=f}
+  chains.push(walk(cur.v,cur.e));cur=null;
+ }
+ if(chains.length!==2){if(window.alert)alert('محتاج سلسلتين بس، لقيت '+chains.length);return false}
+ const A=chains[0].ch,B=chains[1].ch,closed=chains[0].closed&&chains[1].closed;
+ // two open chains are not shipped: the pairing has to alternate which rim edge it reuses, and the
+ // quad it made across a square hole came out with one edge carrying three faces
+ if(!closed){if(window.alert)alert('الجسر دلوقتي للحلقتين المقفولتين بس');return false}
+ if(A.length!==B.length){if(window.alert)alert('السلسلتين لازم يكونوا نفس الطول: '+A.length+' و '+B.length);return false}
+ const n=A.length;
+ if(n<2){if(window.alert)alert('محتاج ضلعين على الأقل في كل سلسلة');return false}
+ const P=i=>core.V[i].p;
+ const dist=(a,b)=>P(a).distanceTo(P(b));
+ // pairing: a closed loop rotates to the shortest total, an open chain may run either way
+ const pairsWithEdge=ord=>{let c=0;for(let i=0;i<n;i++)if(emap.has(ekey(A[i],ord[i])))c++;return c};
+ const pairUp=bArr=>{
+  const cands=[];
+  if(closed){for(let k=0;k<n;k++){const ord=[];let sum=0;
+   for(let i=0;i<n;i++){ord.push(bArr[(i+k)%n]);sum+=dist(A[i],ord[i])}
+   cands.push({ord,sum,c:pairsWithEdge(ord)})}}
+  else{for(const base of [bArr.slice(),bArr.slice().reverse()]){let sum=0;
+   for(let i=0;i<n;i++)sum+=dist(A[i],base[i]);
+   cands.push({ord:base,sum,c:pairsWithEdge(base)})}}
+  // a pairing that reuses an edge would put a second face on it: take one that does not, then the shortest
+  cands.sort((x,y)=>(x.c-y.c)||(x.sum-y.sum));
+  return cands[0].ord};
+ let order=pairUp(B);
+ // Blender's twist_offset: rotate a closed loop past the shortest pairing on purpose
+ if(closed&&window.BRIDGE_TWIST){const k=((window.BRIDGE_TWIST|0)%n+n)%n;if(k)order=order.slice(k).concat(order.slice(0,k))}
+ // the faces already around the chains decide the winding: the new quad must run every rim edge the
+ // other way round from the face that already uses it
+ const trav=(t,a,b)=>{for(let k=0;k<3;k++){if(t.v[k]===a&&t.v[(k+1)%3]===b)return 1;if(t.v[k]===b&&t.v[(k+1)%3]===a)return -1}return 0};
+ const dirEx=(a,b)=>{const ei=emap.get(ekey(a,b));if(ei===undefined)return 0;const e=core.E[ei];
+  if(!e.t||!e.t.length)return 0;return trav(core.T[e.t[0]],a,b)};
+ const segs=closed?n:n-1;
+ const vA=[];
+ for(let i=0;i<segs;i++){const j=(i+1)%n;vA.push(dirEx(A[i],A[j]))}
+ const voteB=ord=>{const v=[];for(let i=0;i<segs;i++){const j=(i+1)%n;v.push(dirEx(ord[j],ord[i]))}return v};
+ const sgn=v=>v.reduce((a,b)=>a+b,0);
+ let vB=voteB(order);
+ // two rims of one closed shape run opposite ways round, so one chain has to be reversed before the
+ // vote means anything - Blender's `BM_edgeloop_flip` on the second loop. Reverse the chain and pair
+ // again, instead of flipping the paired list: flipping the list would rotate the pairing a step and
+ // leave every quad twisted (the box came back closed but its side quads were non-planar).
+ if(sgn(vA)&&sgn(vB)&&(sgn(vA)>0)!==(sgn(vB)>0)){order=pairUp(B.slice().reverse());vB=voteB(order)}
+ // a pair that already shares an edge would duplicate a face instead of closing a gap
+ for(let i=0;i<n;i++){if(emap.has(ekey(A[i],order[i]))){if(window.alert)alert('الحلقتين متوصلين أصلاً - مفيش جسر يتعمل');return false}}
+ const sum=sgn(vA)+sgn(vB);
+ const flip=sum>0;
+ const t0=core.E[emap.get(ekey(A[0],A[1]))].t[0];
+ const mesh=core.T[t0].m,mat=matOf(core.T[t0].m,core.T[t0].g);
+ if(core.T[core.E[emap.get(ekey(order[0],order[1]))].t[0]].m!==mesh){
+  if(window.alert)alert('الحلقتين على ميشين مختلفين');return false}
+ const rec=[];
+ const tri=(x,y,z)=>{rec.push({a:x,b:y,c:z,mat,top:0})};
+ const quad=(a,b,c,d)=>{if(!flip){tri(a,b,c);tri(a,c,d)}else{tri(a,c,b);tri(a,d,c)}};
+ for(let i=0;i<segs;i++){const j=(i+1)%n;quad(A[i],A[j],order[j],order[i])}
+ const tops=[];
+ commitMesh(mesh,[],rec,null).forEach(t=>tops.push(t));
+ core=buildCore(core.meshes);paintBase();
+ const want=new Set();
+ tops.forEach(t=>{const ti=core.T.findIndex(x=>x.m===t.m&&x.g===t.fi);if(ti>=0)want.add(core.fOf[ti])});
+ selV.clear();selE.clear();selF.clear();want.forEach(f=>selF.add(f));
+ setMode('f');paintSel();hud();
+ if(obj)obj.userData.edited=true;
+ window.__br={chains:chains.length,len:n,closed,segs,flip,quads:segs,sum,vA,vB,A:A.slice(),order:order.slice()};
+ return true;
+}
+
+window.edApi={enter,exit,isOn:()=>on,cur:()=>obj,mode:()=>mode,setMode,tapAt,extrude:extrudeSel,extrudeslide:extrudeSlide,extrudenorm:extrudeNormalSel,extrudeindiv:extrudeIndivSel,inset:insetSel,subdivide:subdivideSel,bridge:bridgeSel,inseteach:insetEach,insetregion:insetRegion,merge:mergeByDistance,shade:shadeSel,weld:weldTJunctions,crease:creaseSel,del:deleteSel,dissolve:dissolveFaces,insetslide:insetSlide,bevel:bevelSel,loopcut:loopCutSel,loopslide:loopSlide,lock:(a)=>{lockAxis=a||null;paintBar();return lockAxis},lockAxis:()=>lockAxis,screen:()=>core?core.V.map(v=>{const s=scr(v.p);return [Math.round(s.x),Math.round(s.y)]}):[],pts:()=>selVerts().map(i=>({i,p:core.V[i].p.toArray().map(v=>+v.toFixed(3))})),moves:()=>window.__edMoves||0,tj:()=>{if(!core)return 0;let n=0;const ab=new THREE.Vector3(),ap=new THREE.Vector3();core.E.forEach(e=>{const A=core.V[e.a].p,B=core.V[e.b].p;ab.subVectors(B,A);const L2=ab.lengthSq();if(L2<1e-12)return;core.V.forEach((v,i)=>{if(i===e.a||i===e.b)return;const t=ap.subVectors(v.p,A).dot(ab)/L2;if(t<=.02||t>=.98)return;const q=A.clone().addScaledVector(ab,t);if(q.distanceTo(v.p)<1.5e-3)n++})});return n},dragpx:()=>({loop:(lcSnap&&lcSnap.px)||0,inset:(inSnap&&inSnap.px)||0}),faces:()=>core?core.F.map((f,i)=>({i,n:f.n.toArray().map(v=>+v.toFixed(2))})):[],fcent:()=>core?core.F.map(F=>{const c=new THREE.Vector3();let k=0;F.t.forEach(ti=>core.T[ti].v.forEach(vi=>{c.add(core.V[vi].p);k++}));return k?[+(c.x/k).toFixed(3),+(c.y/k).toFixed(3),+(c.z/k).toFixed(3)]:null}):[],selVset:(arr)=>{selV.clear();(arr||[]).forEach(i=>{if(core&&core.V[i])selV.add(i)});paintSel();hud();return selV.size},selFset:(arr)=>{selF.clear();(arr||[]).forEach(i=>{if(core&&core.F[i])selF.add(i)});paintSel();hud();return selF.size},selEset:(arr)=>{selE.clear();(arr||[]).forEach(i=>{if(core&&core.E[i])selE.add(i)});paintSel();hud();return selE.size},edges:()=>core?core.E.map(e=>({a:e.a,b:e.b,t:(e.t||[]).length,pa:core.V[e.a].p.toArray().map(v=>+v.toFixed(4)),pb:core.V[e.b].p.toArray().map(v=>+v.toFixed(4))})):[],state:()=>({on,mode,obj:obj&&obj.userData&&obj.userData.name,v:selV.size,e:selE.size,f:selF.size,V:core?core.V.length:0,E:core?core.E.length:0,F:core?core.F.length:0,T:core?core.T.length:0}),clearSel,snap:(on_,fix)=>{if(on_!==undefined)snapOn=!!on_;if(fix!==undefined)snapFix=+fix||0;paintSnap();return {on:snapOn,step:snapStep()}},snapState:()=>({on:snapOn,fix:snapFix,step:snapStep(),last:window.__snapLast||null}),cursor:()=>({on:window.cur3.on,p:window.cur3.p.toArray().map(v=>+v.toFixed(3)),armed:curArm}),arm:(v)=>{curArm=!!v;paintCur();return curArm},place:(x,y)=>{const r=placeCursor(x,y);if(r)curArm=false;paintCur();return {ok:r,p:window.cur3.p.toArray().map(v=>+v.toFixed(3))}},dragTest:(sx,sy,tx,ty)=>{if(!hitSel(sx,sy)||!startMove(sx,sy))return null;applyMove(tx,ty);const p=selVerts().map(i=>core.V[i].p.toArray().map(v=>+v.toFixed(3)));const l=window.__snapLast||null;dragMv=null;return {p,last:l}}};
 // keep the object's shading through edits: every op rebuilds the geometry (see reapplyShade)
 ['extrude','extrudeslide','inset','inseteach','insetregion','merge','weld','del','dissolve','insetslide','bevel','loopcut','loopslide','subdivide'].forEach(k=>{
  const f=window.edApi[k];
