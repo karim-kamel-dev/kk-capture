@@ -2076,8 +2076,13 @@ function bevelSel(){
  // the spec matrix needs a chosen offset; the same hook becomes the UI's distance field
  const asked=window.BEVEL_D?+window.BEVEL_D:0;
  if(window.BEVEL_D) D=Math.max(1e-4,+window.BEVEL_D);
- // clamp_overlap: never let the offset pass the halfway mark of the shortest edge it cuts along
- if(CLAMP) D=Math.min(D,Math.max(1e-4,minAll*0.5));
+ // clamp_overlap: ONE offset for the whole bevel, taken down to the widest cut the shortest edge
+ // it runs along can hold. Blender does the same in bevel_limit_offset (bmesh_bevel.cc:8186): it
+ // finds one limited_offset and stores it back in bp->offset, so every point of every strip and
+ // corner is measured from the same width. Clamping per point instead let a corner keep one point
+ // at the asked width and another at the clamped one, 0.005 apart, and the patch folded over that
+ // sliver - the rim tear at widths past 42% of the rim edge.
+ if(CLAMP) D=Math.min(D,Math.max(1e-4,minAll*0.42));
  // and no corner may cut more than 42% of the edge it runs along (capFor below), so that is the
  // width that really lands. Say so when the typed number did not survive, instead of quietly
  // applying a different one.
