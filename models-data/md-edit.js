@@ -163,7 +163,7 @@ const PKEY='kk-ed-params';
 let PV={};try{PV=JSON.parse(localStorage.getItem(PKEY)||'{}')||{}}catch(e){PV={}}
 const pGet=k=>(PV[k]===undefined||PV[k]===null||PV[k]==='')?null:+PV[k];
 const pSet=(k,v)=>{if(v===null||v===undefined||v===''||!isFinite(+v))delete PV[k];else PV[k]=+v;try{localStorage.setItem(PKEY,JSON.stringify(PV))}catch(e){}};
-const PDEF={extrude:{t:'سحب',st:.01,min:-5,max:5},inset:{t:'إنسِت',st:.01,min:.001,max:5},loopcut:{t:'حلقة',st:.05,min:.05,max:.95},merge:{t:'دمج',st:.001,min:.0001,max:.5}};
+const PDEF={extrude:{t:'سحب',st:.01,min:-5,max:5},inset:{t:'إنسِت',st:.01,min:.001,max:5},insdepth:{t:'عمق',st:.01,min:-5,max:5},loopcut:{t:'حلقة',st:.05,min:.05,max:.95},merge:{t:'دمج',st:.001,min:.0001,max:.5}};
 const pSync=()=>{if(!bar)return;bar.querySelectorAll('#ed-params input').forEach(i=>{const v=pGet(i.dataset.pk);i.value=v===null?'':String(v)})};
 function hud(){
  const h=document.getElementById('ed-cnt');if(!h)return;
@@ -1165,7 +1165,10 @@ function insetRegion(fct){
   // even offset: the move runs along the bisector, so the border it makes is sin(half angle) of
   // the move - scale it back up so the number typed is the border width
   const kEven=MT!==null?2/Math.max(0.7,m0):1;
-  inner.set(v,p.add(dir.multiplyScalar(MT!==null?Math.max(1e-4,MT*kEven):F*avg)));
+  const pIn=p.add(dir.multiplyScalar(MT!==null?Math.max(1e-4,MT*kEven):F*avg));
+  const DEPR=pGet('insdepth');
+  if(DEPR!==null&&n0)pIn.addScaledVector(n0,DEPR);   // depth: raise or lower the inset face
+  inner.set(v,pIn);
  });
  // 3. rebuild every selected face on the inner ring and bridge the border
  const tops=[];
@@ -1577,6 +1580,8 @@ function doInset(fct){
     const k=1/Math.max(0.35,bis.dot(n1));
     w=p.clone().addScaledVector(bis,Math.min(MT*k,c.distanceTo(p)*0.95));
    } else w=p.clone().add(c.clone().sub(p).multiplyScalar(F));
+   const DEP=pGet('insdepth');
+   if(DEP!==null)w.addScaledVector(NF,DEP);   // depth: the inset face rides along its own normal
    wp.push(w);
    idxNew.push(mkNew(m,vi,w));
   }
