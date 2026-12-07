@@ -163,7 +163,7 @@ const PKEY='kk-ed-params';
 let PV={};try{PV=JSON.parse(localStorage.getItem(PKEY)||'{}')||{}}catch(e){PV={}}
 const pGet=k=>(PV[k]===undefined||PV[k]===null||PV[k]==='')?null:+PV[k];
 const pSet=(k,v)=>{if(v===null||v===undefined||v===''||!isFinite(+v))delete PV[k];else PV[k]=+v;try{localStorage.setItem(PKEY,JSON.stringify(PV))}catch(e){}};
-const PDEF={extrude:{t:'سحب',st:.01,min:-5,max:5},inset:{t:'إنسِت',st:.01,min:.001,max:5}};
+const PDEF={extrude:{t:'سحب',st:.01,min:-5,max:5},inset:{t:'إنسِت',st:.01,min:.001,max:5},loopcut:{t:'حلقة',st:.05,min:.05,max:.95}};
 const pSync=()=>{if(!bar)return;bar.querySelectorAll('#ed-params input').forEach(i=>{const v=pGet(i.dataset.pk);i.value=v===null?'':String(v)})};
 function hud(){
  const h=document.getElementById('ed-cnt');if(!h)return;
@@ -332,11 +332,13 @@ function bar_(){
  bar.appendChild(r4);
  const lp=document.createElement('button');lp.id='ed-lc';lp.textContent='حلقة';
  let lpx=null,lpd=false;
- lp.addEventListener('pointerdown',ev=>{if(!lcSnap||lcObj!==obj){loopCutSel(.5)}lpx=ev.clientX;lpd=false;try{lp.setPointerCapture(ev.pointerId)}catch(e){}});
+ lp.addEventListener('pointerdown',ev=>{if(!lcSnap||lcObj!==obj){loopCutSel(pGet('loopcut')===null?.5:pGet('loopcut'))}lpx=ev.clientX;lpd=false;try{lp.setPointerCapture(ev.pointerId)}catch(e){}});
  lp.addEventListener('pointermove',ev=>{if(lpx===null)return;const dx=ev.clientX-lpx;
   if(Math.abs(dx)>4)lpd=true;
-  if(lpd){const t=Math.max(.05,Math.min(.95,.5+dx/Math.max(30,(lcSnap&&lcSnap.px)||140)));loopSlide(t)}});
- lp.addEventListener('pointerup',()=>{if(lpx===null)return;const mv=lpd;lpx=null;lpd=false;if(!mv)loopCutSel(.5)});
+  if(lpd){const t0=pGet('loopcut')===null?.5:pGet('loopcut');
+   const t=Math.max(.05,Math.min(.95,t0+dx/Math.max(30,(lcSnap&&lcSnap.px)||140)));
+   pSet('loopcut',+t.toFixed(3));pSync();loopSlide(t)}});
+ lp.addEventListener('pointerup',()=>{if(lpx===null)return;const mv=lpd;lpx=null;lpd=false;if(!mv)loopCutSel(pGet('loopcut')===null?.5:pGet('loopcut'))});
  lp.addEventListener('pointercancel',()=>{lpx=null;lpd=false});
  r2.appendChild(lp);
  const mg=document.createElement('button');mg.id='ed-mg';mg.textContent='دمج';mg.onclick=()=>{const n=mergeByDistance();if(!n&&window.alert)alert('مفيش نقط قريبة تندمج')};r2.appendChild(mg);
@@ -977,7 +979,7 @@ function loopSlide(t){
 }
 function doLoopCut(t){
  if(!selE.size){if(window.alert)alert('اختار ضلع الأول (وضع الضلع) وبعدها حلقة');return false}
- if(t===undefined||t===null)t=.5;
+ if(t===undefined||t===null)t=(pGet('loopcut')===null?.5:pGet('loopcut'));
  t=Math.max(.05,Math.min(.95,t));
  const ei=[...selE][0];
  const rr=loopRing(ei);
@@ -2314,7 +2316,7 @@ const edHook=(id,label,fn)=>{
  }catch(e){edFail(label+' · زر',e)}
 };
 const edNeed=(what,msg)=>{const st=edApi.state();if(!st[what]){if(window.alert)alert(msg);return false}return true};
-edHook('loopcut','حلقة',()=>{if(!edNeed('e','اختار ضلع الأول (وضع الضلع) وبعدها حلقة'))return;edApi.loopcut(.5)});
+edHook('loopcut','حلقة',()=>{if(!edNeed('e','اختار ضلع الأول (وضع الضلع) وبعدها حلقة'))return;edApi.loopcut()});
 edHook('inset','إنسِت',()=>{if(!edNeed('f','اختار وش (وضع الوش) وبعدين إنسِت'))return;edApi.inset()});
 edHook('insetregion','إنسِت منطقة',()=>{if(!edNeed('f','اختار وش أو أكتر (وضع الوش) وبعدين إنسِت'))return;edApi.insetregion()});
 edHook('inseteach','إنسِت فردي',()=>{if(!edNeed('f','اختار وش (وضع الوش) وبعدين إنسِت فردي'))return;edApi.inseteach()});
