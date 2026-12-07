@@ -1,11 +1,10 @@
-// the deployed page can switch the new bevel on from the address bar, so it can be felt on the
-// real thing before the default changes: ready-room-v2.html?vm=1 (also ?seg=3 segments,
-// ?prof=0.5 profile, ?d=0.2 distance).
-// Off unless asked for.
+// the new bevel is the default: it is the only path that honours segments and profile, and its
+// corner patch closes at every segment count now (test/rim-open-edges.md). ready-room-v2.html?vm=0
+// puts the old single-chamfer path back (also ?seg=3 segments, ?prof=0.5 profile, ?d=0.2 distance).
 try{
  const q=new URLSearchParams(location.search);
  const v=q.get('vm');
- if(v==='1'||v==='on'||v==='true'){
+ if(v!=='0'&&v!=='off'&&v!=='false'){
   window.BEVEL_VM=1;
   const sg=+(q.get('seg')||1);
   if(sg>1)window.BEVEL_SEG=Math.min(8,sg|0);

@@ -1,7 +1,10 @@
-# Open edges above seg 1 (parked 2026-12-07)
+# Open edges above seg 1 (fixed 2026-12-07, commit 5c01993)
 
-State: every app case is clean at seg 1 (seven cases, 0 open, euler 2). The cylinder rim case
-(7 top edges) is clean at seg 1 and open at seg 2/4/8:
+State: fixed. The corner patch now walks a straight chain when a vertex has exactly one beveled
+edge (the rim case) instead of sorting the ring by angle; the profile point that sits off both
+face planes stays on the ring and gets two faces. Every case is clean at seg 1/2/4/8.
+
+Before the fix - the cylinder rim case (7 top edges) was clean at seg 1 and open at seg 2/4/8:
 
 | seg | tris | open | euler |
 |-----|------|------|-------|
@@ -10,7 +13,23 @@ State: every app case is clean at seg 1 (seven cases, 0 open, euler 2). The cyli
 | 4   | 230  | 24   | -10   |
 | 8   | 342  | 24   | -10   |
 
-Cube cases are clean at every segment count. Only the rim above seg 1 is open.
+Cube cases were clean at every segment count. Only the rim above seg 1 was open.
+
+After the fix (BEVEL_VM, 7 top rim edges):
+
+| seg | tris | open | euler | volume |
+|-----|------|------|-------|--------|
+| 1   | 146  | 0    | 2     | 0.7763 |
+| 2   | 174  | 0    | 2     | 0.7763 |
+| 4   | 230  | 0    | 2     | 0.7763 |
+| 8   | 342  | 0    | 2     | 0.7763 |
+
+Cube all-12 / 1 edge / 3 corner and cylinder 7 vertical edges: open 0, euler 2, non-manifold 0 at
+seg 1/2/4. BEVEL_VM is the default now; `?vm=0` returns the old single-chamfer path.
+
+Known limit, not a rim defect: with clamp overlap OFF and a width the geometry cannot hold
+(cylinder rim, width 0.3 on radius 0.5) the mesh goes non-manifold (37) and leaves 4 open edges.
+Clamp on is clean. The cube stays clean either way.
 
 ## What has been ruled out by measurement
 
