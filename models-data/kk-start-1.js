@@ -985,17 +985,58 @@ function meshFaces(m){
  byS.forEach(a=>out.push(a));
  return {surfs:out};
 }
+// Edge creases. Stored on the object as world-space segments plus a 0..1 weight
+// (obj.userData.edCreases), like Blender's crease layer. The test is geometric: an edge is
+// creased when both its ends sit on a crease segment, so the crease keeps working after every
+// level even though the edge indices are rebuilt.
+function creaseFn(obj,m){
+ const segs=[];
+ try{
+  const arr=(obj&&obj.userData&&obj.userData.edCreases)||[];
+  if(!arr.length)return null;
+  m.updateWorldMatrix(true,false);
+  arr.forEach(s=>{
+   const A=new THREE.Vector3(s[0],s[1],s[2]).applyMatrix4(m.matrixWorld);
+   const B=new THREE.Vector3(s[3],s[4],s[5]).applyMatrix4(m.matrixWorld);
+   if(A.distanceToSquared(B)<1e-12)return;
+   segs.push({A,B,w:Math.max(0,Math.min(1,s[6]===undefined?1:+s[6]))});
+  });
+ }catch(e){return null}
+ if(!segs.length)return null;
+ const d=new THREE.Vector3(),t=new THREE.Vector3();
+ return (p,q)=>{
+  let best=0;
+  for(let i=0;i<segs.length;i++){
+   const s=segs[i];
+   d.subVectors(s.B,s.A);
+   const L2=d.lengthSq();
+   const t1=t.subVectors(p,s.A).dot(d)/L2, t2=t.subVectors(q,s.A).dot(d)/L2;
+   if(t1<-0.02||t1>1.02||t2<-0.02||t2>1.02)continue;
+   const perp1=t.subVectors(p,s.A).addScaledVector(d,-t1).length();
+   const perp2=t.subVectors(q,s.A).addScaledVector(d,-t2).length();
+   if(perp1<2e-3&&perp2<2e-3&&s.w>best)best=s.w;
+  }
+  return best;
+ };
+}
 // one Catmull-Clark step: returns quads as explicit points, welded back by the caller
-function ccStep(V,F){
+function ccStep(V,F,cr){
  const fp=F.map(f=>{const c=new THREE.Vector3();f.v.forEach(i=>c.add(V[i]));return c.multiplyScalar(1/f.v.length)});
  const em=new Map();
  F.forEach((f,fi)=>{const n=f.v.length;for(let k=0;k<n;k++){const a=f.v[k],b=f.v[(k+1)%n],kk=a<b?a+'_'+b:b+'_'+a;
   let e=em.get(kk);if(!e){e={a,b,fs:[]};em.set(kk,e)}e.fs.push(fi)}});
  const ep=new Map();
+ const cw=new Map();
  em.forEach((e,kk)=>{
   const A=V[e.a],B=V[e.b];
-  if(e.fs.length===2)ep.set(kk,A.clone().add(B).add(fp[e.fs[0]]).add(fp[e.fs[1]]).multiplyScalar(.25));
-  else ep.set(kk,A.clone().add(B).multiplyScalar(.5));
+  const mid=A.clone().add(B).multiplyScalar(.5);
+  const w=cr?cr(A,B):0;
+  cw.set(kk,w);
+  if(w>=1){ep.set(kk,mid);return}
+  let p;
+  if(e.fs.length===2)p=A.clone().add(B).add(fp[e.fs[0]]).add(fp[e.fs[1]]).multiplyScalar(.25);
+  else p=mid.clone();
+  ep.set(kk,w>0?p.lerp(mid,w):p);
  });
  const nv=[];
  for(let i=0;i<V.length;i++){
@@ -1007,21 +1048,40 @@ function ccStep(V,F){
    else bnd.push(kk);
   });
   const P=V[i];
+  // crease vertex rule: two creased edges pull the vertex toward their midpoint line, three or
+  // more pin it as a corner - this is what keeps a box a box under subdivision
+  const cre=[];
+  em.forEach((e,kk)=>{
+   if(e.a!==i&&e.b!==i)return;
+   const w=cw.get(kk)||0;
+   if(w>0)cre.push({w,mid:V[e.a].clone().add(V[e.b]).multiplyScalar(.5)});
+  });
+  let vp=null;
+  if(cre.length>=2){
+   let cwv=0;cre.forEach(c=>{if(c.w>cwv)cwv=c.w});
+   let cp;
+   if(cre.length===2)cp=P.clone().multiplyScalar(6).add(cre[0].mid).add(cre[1].mid).multiplyScalar(1/8);
+   else cp=P.clone();
+   vp={pt:cp,w:cwv};
+  }
   if(bnd.length>=2){
    const m1=em.get(bnd[0]),m2=em.get(bnd[bnd.length-1]);
    const a1=V[m1.a].clone().add(V[m1.b]).multiplyScalar(.5);
    const a2=V[m2.a].clone().add(V[m2.b]).multiplyScalar(.5);
    const d1=new THREE.Vector3().subVectors(V[m1.a],V[m1.b]).normalize();
    const d2=new THREE.Vector3().subVectors(V[m2.a],V[m2.b]).normalize();
-   if(Math.abs(d1.dot(d2))<0.9)nv.push(P.clone());
-   else nv.push(a1.add(a2).add(P.clone().multiplyScalar(6)).multiplyScalar(1/8));
+   let bv;
+   if(Math.abs(d1.dot(d2))<0.9)bv=P.clone();
+   else bv=a1.add(a2).add(P.clone().multiplyScalar(6)).multiplyScalar(1/8);
+   nv.push(vp?bv.lerp(vp.pt,vp.w):bv);
   }else if(!eMid.length){
    nv.push(P.clone());
   }else{
    const n=eMid.length;
    const Fv=new THREE.Vector3();fAdj.forEach(fi=>Fv.add(fp[fi]));Fv.multiplyScalar(1/Math.max(fAdj.length,1));
    const Rv=new THREE.Vector3();eMid.forEach(q=>Rv.add(q));Rv.multiplyScalar(1/eMid.length);
-   nv.push(Fv.add(Rv.multiplyScalar(2)).add(P.clone().multiplyScalar(n-3)).multiplyScalar(1/n));
+   const sv=Fv.add(Rv.multiplyScalar(2)).add(P.clone().multiplyScalar(n-3)).multiplyScalar(1/n);
+   nv.push(vp?sv.lerp(vp.pt,vp.w):sv);
   }
  }
  const out=[];
@@ -1038,10 +1098,10 @@ function ccStep(V,F){
  });
  return out;
 }
-function levelsOf(V,F,n){
+function levelsOf(V,F,n,cr){
  let cur={V,F};
  for(let l=0;l<n;l++){
-  const quads=ccStep(cur.V,cur.F);
+  const quads=ccStep(cur.V,cur.F,cr);
   const NV=[],vm=new Map(),NF=[];
   quads.forEach(q=>{
    const ids=q.pts.map(p=>{const k=RK(p);let id=vm.get(k);if(id===undefined){id=NV.length;NV.push(p.clone());vm.set(k,id)}return id});
@@ -1053,10 +1113,11 @@ function levelsOf(V,F,n){
  }
  return cur;
 }
-function buildFor(m,level){
+function buildFor(m,level,obj){
  const core=meshFaces(m);
  if(!core.surfs.length)return null;
- const parts=core.surfs.map(su=>({mat:su.F.length?su.F[0].mat:0,res:levelsOf(su.V,su.F,level)}));
+ const cr=creaseFn(obj,m);
+ const parts=core.surfs.map(su=>({mat:su.F.length?su.F[0].mat:0,res:levelsOf(su.V,su.F,level,cr)}));
  const res={V:[],F:[]};
  parts.forEach(p=>{const base=res.V.length;p.res.V.forEach(v=>res.V.push(v));
   p.res.F.forEach(f=>res.F.push({v:f.v.map(i=>i+base),mat:p.mat}))});
@@ -1118,7 +1179,7 @@ function apply(obj,level){
  let verts=0,tris=0;
  if(level>0){
   saved.forEach(r=>{
-   const b=buildFor(r.m,level);
+   const b=buildFor(r.m,level,obj);
    if(!b)return;
    r.m.geometry=b.geo;r.m.material=b.mats;
    verts+=b.verts;tris+=b.tris;
@@ -1138,7 +1199,7 @@ function revert(obj){
 }
 function cost(obj,level){
  const ms=meshesOf(obj);let v=0,t=0;
- ms.forEach(m=>{const core=meshFaces(m);const r=levelsOf(core.V,core.F,level);
+ ms.forEach(m=>{const core=meshFaces(m);const r=levelsOf(core.V,core.F,level,null);
   let faces=r.F.length;v+=r.V.length;t+=faces*2});
  return {verts:v,quads:t/2};
 }
