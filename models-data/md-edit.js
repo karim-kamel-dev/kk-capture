@@ -78,7 +78,34 @@ function buildCore(ms){
  const vf=V.map(()=>[]),ve=V.map(()=>[]);
  T.forEach((t,ti)=>t.v.forEach(vi=>vf[vi].push(ti)));
  E2.forEach((e,ei)=>{ve[e.a].push(ei);ve[e.b].push(ei)});
- return {meshes:ms,V,E:E2,T,F,fOf,vf,ve,emap:emap2};
+ // ===== the face layer (behind ED_FACE) =====
+ // A merged face is a bag of coplanar triangles, so every tool that needs its outline walks the
+ // boundary again for itself (bevel, subdivide, inset). The face layer builds that outline once, when
+ // the object is entered, keeps it on the face, and lets the tools read it instead of deriving it.
+ // Off by default: with the flag off nothing is stored and loopOf still answers, so no caller and no
+ // saved byte changes. The mesh on disk stays triangles either way - the layer is memory only.
+ const loopOf=fi=>{
+  const f=F[fi];if(!f)return null;
+  if(f.loop!==undefined)return f.loop;
+  const cn=new Map(),dir=new Map();
+  f.t.forEach(ti=>{const t=T[ti];for(let k=0;k<3;k++){const a=t.v[k],b=t.v[(k+1)%3],kk=a<b?a+'_'+b:b+'_'+a;
+   cn.set(kk,(cn.get(kk)||0)+1);if(!dir.has(kk))dir.set(kk,[a,b])}});
+  const nx=new Map();let st=null;
+  cn.forEach((n,kk)=>{if(n!==1)return;const d=dir.get(kk);nx.set(d[0],d[1]);if(st===null)st=d[0]});
+  let out=null;
+  if(st!==null){
+   const loop=[];let cur=st,g=0,ok=true;
+   while(g++<20000){loop.push(cur);const n2=nx.get(cur);
+    if(n2===undefined){ok=false;break}
+    if(n2===st)break;
+    cur=n2}
+   out=(ok&&loop.length>=3)?loop:null;
+  }
+  if(window.ED_FACE)f.loop=out;
+  return out;
+ };
+ if(window.ED_FACE)F.forEach((f,fi)=>{loopOf(fi)});
+ return {meshes:ms,V,E:E2,T,F,fOf,vf,ve,emap:emap2,loopOf};
 }
 
 function discTex(){
@@ -2113,18 +2140,9 @@ function bevelSel(){
   const flip=nRef&&n.dot(nRef)<0;
   if(flip)rec.tris.push({a:-1-x,b:-1-z,c:-1-y,mat,top});else rec.tris.push({a:-1-x,b:-1-y,c:-1-z,mat,top});
  };
- // boundary loop of a merged face
- const faceLoop=fi=>{
-  const F=core.F[fi],cn=new Map(),dir=new Map();
-  F.t.forEach(ti=>{const t=core.T[ti];for(let k=0;k<3;k++){const a=t.v[k],b=t.v[(k+1)%3],kk=a<b?a+'_'+b:b+'_'+a;
-   cn.set(kk,(cn.get(kk)||0)+1);if(!dir.has(kk))dir.set(kk,[a,b])}});
-  const nx=new Map();let st=null;
-  cn.forEach((n,kk)=>{if(n!==1)return;const d=dir.get(kk);nx.set(d[0],d[1]);if(st===null)st=d[0]});
-  if(st===null)return null;
-  const loop=[];let cur=st,g=0;
-  while(g++<20000){loop.push(cur);const n2=nx.get(cur);if(n2===undefined)return null;if(n2===st)break;cur=n2}
-  return loop.length>=3?loop:null;
- };
+ // boundary loop of a merged face - read from the face layer, which is what keeps it, so a loop is
+ // walked once per enter instead of once per tool
+ const faceLoop=fi=>core.loopOf(fi);
  // ===== VMesh port (Blender bmesh bevel, flat profile) =====
  // Every point the bevel creates is stored once, keyed by the edge, the face and the vertex it
  // belongs to. The shrunk faces, the chamfer strips and the corner patch all read the same cell,
@@ -3112,7 +3130,7 @@ function bridgeSel(){
  return true;
 }
 
-window.edApi={enter,exit,isOn:()=>on,cur:()=>obj,mode:()=>mode,setMode,tapAt,extrude:extrudeSel,extrudeslide:extrudeSlide,extrudenorm:extrudeNormalSel,extrudeindiv:extrudeIndivSel,inset:insetSel,subdivide:subdivideSel,bridge:bridgeSel,symmetrize:symmetrizeSel,inseteach:insetEach,insetregion:insetRegion,merge:mergeByDistance,shade:shadeSel,weld:weldTJunctions,crease:creaseSel,del:deleteSel,dissolve:dissolveFaces,insetslide:insetSlide,bevel:bevelSel,loopcut:loopCutSel,loopslide:loopSlide,lock:(a)=>{lockAxis=a||null;paintBar();return lockAxis},lockAxis:()=>lockAxis,screen:()=>core?core.V.map(v=>{const s=scr(v.p);return [Math.round(s.x),Math.round(s.y)]}):[],pts:()=>selVerts().map(i=>({i,p:core.V[i].p.toArray().map(v=>+v.toFixed(3))})),moves:()=>window.__edMoves||0,tj:()=>{if(!core)return 0;let n=0;const ab=new THREE.Vector3(),ap=new THREE.Vector3();core.E.forEach(e=>{const A=core.V[e.a].p,B=core.V[e.b].p;ab.subVectors(B,A);const L2=ab.lengthSq();if(L2<1e-12)return;core.V.forEach((v,i)=>{if(i===e.a||i===e.b)return;const t=ap.subVectors(v.p,A).dot(ab)/L2;if(t<=.02||t>=.98)return;const q=A.clone().addScaledVector(ab,t);if(q.distanceTo(v.p)<1.5e-3)n++})});return n},dragpx:()=>({loop:(lcSnap&&lcSnap.px)||0,inset:(inSnap&&inSnap.px)||0}),faces:()=>core?core.F.map((f,i)=>({i,n:f.n.toArray().map(v=>+v.toFixed(2))})):[],fcent:()=>core?core.F.map(F=>{const c=new THREE.Vector3();let k=0;F.t.forEach(ti=>core.T[ti].v.forEach(vi=>{c.add(core.V[vi].p);k++}));return k?[+(c.x/k).toFixed(3),+(c.y/k).toFixed(3),+(c.z/k).toFixed(3)]:null}):[],selVset:(arr)=>{selV.clear();(arr||[]).forEach(i=>{if(core&&core.V[i])selV.add(i)});paintSel();hud();return selV.size},selFset:(arr)=>{selF.clear();(arr||[]).forEach(i=>{if(core&&core.F[i])selF.add(i)});paintSel();hud();return selF.size},selEset:(arr)=>{selE.clear();(arr||[]).forEach(i=>{if(core&&core.E[i])selE.add(i)});paintSel();hud();return selE.size},edges:()=>core?core.E.map(e=>({a:e.a,b:e.b,t:(e.t||[]).length,pa:core.V[e.a].p.toArray().map(v=>+v.toFixed(4)),pb:core.V[e.b].p.toArray().map(v=>+v.toFixed(4))})):[],state:()=>({on,mode,obj:obj&&obj.userData&&obj.userData.name,v:selV.size,e:selE.size,f:selF.size,V:core?core.V.length:0,E:core?core.E.length:0,F:core?core.F.length:0,T:core?core.T.length:0}),clearSel,snap:(on_,fix)=>{if(on_!==undefined)snapOn=!!on_;if(fix!==undefined)snapFix=+fix||0;paintSnap();return {on:snapOn,step:snapStep()}},snapState:()=>({on:snapOn,fix:snapFix,step:snapStep(),last:window.__snapLast||null}),cursor:()=>({on:window.cur3.on,p:window.cur3.p.toArray().map(v=>+v.toFixed(3)),armed:curArm}),arm:(v)=>{curArm=!!v;paintCur();return curArm},place:(x,y)=>{const r=placeCursor(x,y);if(r)curArm=false;paintCur();return {ok:r,p:window.cur3.p.toArray().map(v=>+v.toFixed(3))}},dragTest:(sx,sy,tx,ty)=>{if(!hitSel(sx,sy)||!startMove(sx,sy))return null;applyMove(tx,ty);const p=selVerts().map(i=>core.V[i].p.toArray().map(v=>+v.toFixed(3)));const l=window.__snapLast||null;dragMv=null;return {p,last:l}}};
+window.edApi={enter,exit,isOn:()=>on,cur:()=>obj,mode:()=>mode,setMode,tapAt,extrude:extrudeSel,extrudeslide:extrudeSlide,extrudenorm:extrudeNormalSel,extrudeindiv:extrudeIndivSel,inset:insetSel,subdivide:subdivideSel,bridge:bridgeSel,symmetrize:symmetrizeSel,inseteach:insetEach,insetregion:insetRegion,merge:mergeByDistance,shade:shadeSel,weld:weldTJunctions,crease:creaseSel,del:deleteSel,dissolve:dissolveFaces,insetslide:insetSlide,bevel:bevelSel,loopcut:loopCutSel,loopslide:loopSlide,lock:(a)=>{lockAxis=a||null;paintBar();return lockAxis},lockAxis:()=>lockAxis,screen:()=>core?core.V.map(v=>{const s=scr(v.p);return [Math.round(s.x),Math.round(s.y)]}):[],pts:()=>selVerts().map(i=>({i,p:core.V[i].p.toArray().map(v=>+v.toFixed(3))})),moves:()=>window.__edMoves||0,tj:()=>{if(!core)return 0;let n=0;const ab=new THREE.Vector3(),ap=new THREE.Vector3();core.E.forEach(e=>{const A=core.V[e.a].p,B=core.V[e.b].p;ab.subVectors(B,A);const L2=ab.lengthSq();if(L2<1e-12)return;core.V.forEach((v,i)=>{if(i===e.a||i===e.b)return;const t=ap.subVectors(v.p,A).dot(ab)/L2;if(t<=.02||t>=.98)return;const q=A.clone().addScaledVector(ab,t);if(q.distanceTo(v.p)<1.5e-3)n++})});return n},dragpx:()=>({loop:(lcSnap&&lcSnap.px)||0,inset:(inSnap&&inSnap.px)||0}),faces:()=>core?core.F.map((f,i)=>({i,n:f.n.toArray().map(v=>+v.toFixed(2))})):[],fcent:()=>core?core.F.map(F=>{const c=new THREE.Vector3();let k=0;F.t.forEach(ti=>core.T[ti].v.forEach(vi=>{c.add(core.V[vi].p);k++}));return k?[+(c.x/k).toFixed(3),+(c.y/k).toFixed(3),+(c.z/k).toFixed(3)]:null}):[],selVset:(arr)=>{selV.clear();(arr||[]).forEach(i=>{if(core&&core.V[i])selV.add(i)});paintSel();hud();return selV.size},selFset:(arr)=>{selF.clear();(arr||[]).forEach(i=>{if(core&&core.F[i])selF.add(i)});paintSel();hud();return selF.size},selEset:(arr)=>{selE.clear();(arr||[]).forEach(i=>{if(core&&core.E[i])selE.add(i)});paintSel();hud();return selE.size},faceLoop:(fi)=>{if(!core)return null;const l=core.loopOf(fi);return l?l.slice():null},faceLoops:()=>core?core.F.map((f,i)=>core.loopOf(i)||[]):[],edges:()=>core?core.E.map(e=>({a:e.a,b:e.b,t:(e.t||[]).length,pa:core.V[e.a].p.toArray().map(v=>+v.toFixed(4)),pb:core.V[e.b].p.toArray().map(v=>+v.toFixed(4))})):[],state:()=>({on,mode,obj:obj&&obj.userData&&obj.userData.name,v:selV.size,e:selE.size,f:selF.size,V:core?core.V.length:0,E:core?core.E.length:0,F:core?core.F.length:0,T:core?core.T.length:0}),clearSel,snap:(on_,fix)=>{if(on_!==undefined)snapOn=!!on_;if(fix!==undefined)snapFix=+fix||0;paintSnap();return {on:snapOn,step:snapStep()}},snapState:()=>({on:snapOn,fix:snapFix,step:snapStep(),last:window.__snapLast||null}),cursor:()=>({on:window.cur3.on,p:window.cur3.p.toArray().map(v=>+v.toFixed(3)),armed:curArm}),arm:(v)=>{curArm=!!v;paintCur();return curArm},place:(x,y)=>{const r=placeCursor(x,y);if(r)curArm=false;paintCur();return {ok:r,p:window.cur3.p.toArray().map(v=>+v.toFixed(3))}},dragTest:(sx,sy,tx,ty)=>{if(!hitSel(sx,sy)||!startMove(sx,sy))return null;applyMove(tx,ty);const p=selVerts().map(i=>core.V[i].p.toArray().map(v=>+v.toFixed(3)));const l=window.__snapLast||null;dragMv=null;return {p,last:l}}};
 // keep the object's shading through edits: every op rebuilds the geometry (see reapplyShade)
 ['extrude','extrudeslide','inset','inseteach','insetregion','merge','weld','del','dissolve','insetslide','bevel','loopcut','loopslide','subdivide'].forEach(k=>{
  const f=window.edApi[k];
