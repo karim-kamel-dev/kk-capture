@@ -2205,16 +2205,23 @@ function bevelSel(){
    core.F[fi].t.forEach(ti=>{const r2=perMesh.get(core.T[ti].m);if(r2){r2.skip.add(core.T[ti].g);DBG.skipT++}});
   });
   // one chamfer strip per beveled edge, a grid over the profile (seg 1 is the plain chamfer)
-  // The point D inside every face plane that meets at a corner. The profile of a rounded chamfer is
-  // the arc of radius D round THIS point, not round the corner vertex: it is the only point the
-  // strip and the corner patch can both be measured from, so the two meet on the same surface.
+  // The profile of a rounded chamfer is an arc of radius D round a centre inside the edge, not round
+  // the corner vertex; the strip and the corner patch are both measured from that centre so they
+  // meet on the same surface.
   const c0map=new Map();
-  const c0At=vi=>{
-   if(c0map.has(vi))return c0map.get(vi);
-   const fs=(fv.get(vi)||[]).filter(fi=>core.F[fi]);
+  // The centre the profile is measured from: D inside the TWO faces the beveled edge joins, in the
+  // plane through the vertex across the edge. Taking every face at the vertex instead (a cube
+  // corner has three) pushes the centre off the cross-section and flattens the arc: a 0.1 bevel
+  // with 4 segments put its middle 0.084 from the edge line, where a circle of radius 0.1 sits at
+  // 0.0414 - barely rounder than the flat chamfer's 0.0707.
+  const c0At=(vi,f1,f2,u)=>{
+   const key=vi+'|'+f1+'|'+f2;
+   if(c0map.has(key))return c0map.get(key);
    let a00=0,a01=0,a02=0,a11=0,a12=0,a22=0,b0=0,b1=0,b2=0;
-   fs.forEach(fi=>{const n2=core.F[fi].n;const l=n2.length()||1;const x=n2.x/l,y=n2.y/l,z=n2.z/l;
-    a00+=x*x;a01+=x*y;a02+=x*z;a11+=y*y;a12+=y*z;a22+=z*z;b0-=D*x;b1-=D*y;b2-=D*z});
+   const push=(x,y,z,d)=>{a00+=x*x;a01+=x*y;a02+=x*z;a11+=y*y;a12+=y*z;a22+=z*z;b0+=d*x;b1+=d*y;b2+=d*z};
+   [f1,f2].forEach(fi=>{const n2=core.F[fi]&&core.F[fi].n;if(!n2)return;const l=n2.length()||1;
+    push(n2.x/l,n2.y/l,n2.z/l,-D)});
+   if(u){const l=u.length()||1;push(u.x/l,u.y/l,u.z/l,0)}
    a00+=1e-7;a11+=1e-7;a22+=1e-7;
    const det=a00*(a11*a22-a12*a12)-a01*(a01*a22-a12*a02)+a02*(a01*a12-a11*a02);
    let out=null;
@@ -2224,7 +2231,7 @@ function bevelSel(){
     const zz=(a00*(a11*b2-b1*a12)-a01*(a01*b2-b1*a02)+b0*(a01*a12-a11*a02))/det;
     out=core.V[vi].p.clone().add(new THREE.Vector3(xx,yy,zz));
    } else out=core.V[vi].p.clone();
-   c0map.set(vi,out);return out;
+   c0map.set(key,out);return out;
   };
   const stripEnd=new Map();   // ei|vi -> [Vector3] across the profile, face 1 to face 2
   core.E.forEach((e,ei)=>{
@@ -2246,28 +2253,38 @@ function bevelSel(){
     const nAvg=core.F[f1].n.clone().add(core.F[f2].n);
     const ends={};
     const PROF=window.BEVEL_PROF===undefined?0.5:+window.BEVEL_PROF;
-    const Rm=D*(1+(PROF-0.5)*0.8);               // radius the profile asks for at its middle
+    // Blender's profile: the cross-section is the superellipse |x|^r+|y|^r=1 between the two face
+    // offsets, with r = -ln2/ln(sqrt(profile)) (bmesh_bevel.cc:8276), so 0.5 is a circle (r=2),
+    // below it the curve is concave and above it bulges out; 0 would be the flat chord. Samples are
+    // spaced by even chord length, the way find_even_superellipse_chords does it, so a round bevel
+    // puts a vertex on the 45 degree point instead of bunching at the ends.
+    const rProf=(()=>{const p2=Math.min(0.98,Math.max(0.02,PROF));
+     const r=-Math.log(2)/Math.log(Math.sqrt(p2));return Math.min(40,Math.max(0.05,r))})();
+    const profUV=(()=>{
+     const N=64,raw=[];
+     for(let i=0;i<=N;i++){const x=i/N;
+      const y=rProf>=1?Math.pow(Math.max(0,1-Math.pow(x,rProf)),1/rProf)
+                      :1-Math.pow(Math.max(0,1-Math.pow(1-x,rProf)),1/rProf);
+      raw.push([x,y])}
+     const cum=[0];
+     for(let i=1;i<=N;i++)cum.push(cum[i-1]+Math.hypot(raw[i][0]-raw[i-1][0],raw[i][1]-raw[i-1][1]));
+     const L=cum[N]||1,out=[];
+     for(let s=0;s<=SEG;s++){
+      const t=(s/SEG)*L;let i=1;while(i<N&&cum[i]<t)i++;
+      const f=(t-cum[i-1])/((cum[i]-cum[i-1])||1);
+      out.push([raw[i-1][0]+(raw[i][0]-raw[i-1][0])*f,raw[i-1][1]+(raw[i][1]-raw[i-1][1])*f]);
+     }
+     return out;
+    })();
     [e.a,e.b].forEach(vi=>{
      const P1=cell(ei,f1,vi),P2=cell(ei,f2,vi);
-     const C0=c0At(vi);                          // D inside every face plane at this corner
-     const col=[];
-     for(let s=0;s<=SEG;s++){
-      const t=s/SEG;
-      const pt=P1.clone().lerp(P2,t);
-      if(SEG>1){
-       // the profile is radial about C0: at 0.5 every point of the middle sits exactly D from C0,
-       // which is the round arc; below 0.5 the radius shrinks toward C0 and takes more material,
-       // above 0.5 it grows and takes less. Measuring from C0 (not from the corner vertex) is what
-       // makes the strip and the corner patch describe the same surface.
-       const v=pt.clone().sub(C0),len=v.length();
-       if(len>1e-9){
-        const shape=4*t*(1-t);
-        const rad=len+(Rm-len)*shape;
-        pt.copy(C0).addScaledVector(v,rad/len);
-       }
-      }
-      col.push(pt);
-     }
+     const C0=c0At(vi,f1,f2,new THREE.Vector3().subVectors(core.V[e.b].p,core.V[e.a].p));                          // D inside every face plane at this corner
+     // place the profile in this corner's own frame: the two face offsets are the curve's ends, so
+     // the width the user asked for lands exactly on both faces at every profile value
+     const u1=P1.clone().sub(C0),u2=P2.clone().sub(C0);
+     const a1=u1.length()||1,a2=u2.length()||1;
+     u1.multiplyScalar(1/a1);u2.multiplyScalar(1/a2);
+     const col=profUV.map(uv=>C0.clone().addScaledVector(u1,uv[0]*a1).addScaledVector(u2,uv[1]*a2));
      ends[vi]=col;
      const prev=stripEnd.get(ei+'|'+vi);if(!prev||prev.length<col.length)stripEnd.set(ei+'|'+vi,col);
     });
